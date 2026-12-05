@@ -265,7 +265,7 @@ when `CMakeLists.txt`, the header macros and the CI matrix stop agreeing.
 include(FetchContent)
 FetchContent_Declare(axiam-c-sdk
   GIT_REPOSITORY https://github.com/ilpanich/axiam-c-sdk.git
-  GIT_TAG v1.4.1)
+  GIT_TAG v1.4.2)
 FetchContent_MakeAvailable(axiam-c-sdk)
 
 target_link_libraries(my_app PRIVATE axiam::axiam)
@@ -289,7 +289,7 @@ vcpkg install axiam-c-sdk --overlay-ports=./ports
 ### Conan
 
 ```sh
-conan create . --version=1.4.1
+conan create . --version=1.4.2
 ```
 
 ## Quickstart
