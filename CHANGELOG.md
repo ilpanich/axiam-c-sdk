@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-05
+
+### Changed
+
+- Maintenance release — no notable changes since v1.4.0.
+
 ## [1.4.0] - 2026-11-28
 
 ### Security
