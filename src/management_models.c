@@ -461,6 +461,8 @@ int axiam_mgmt_key_algorithm_from_wire(const char *value, axiam_mgmt_key_algorit
     if (!value || !out) return -1;
     if (strcmp(value, "Rsa4096") == 0) { *out = AXIAM_MGMT_KEY_ALGORITHM_RSA4096; return 0; }
     if (strcmp(value, "Ed25519") == 0) { *out = AXIAM_MGMT_KEY_ALGORITHM_ED25519; return 0; }
+    if (strcmp(value, "EcdsaP384") == 0) { *out = AXIAM_MGMT_KEY_ALGORITHM_ECDSA_P384; return 0; }
+    if (strcmp(value, "EcdsaP521") == 0) { *out = AXIAM_MGMT_KEY_ALGORITHM_ECDSA_P521; return 0; }
     /*
      * §27.11 rule 1: an unrecognised value decodes, it does not fail. Reporting it here
      * would make the caller drop the whole record over one field it did not ask about. It
@@ -475,6 +477,8 @@ const char *axiam_mgmt_key_algorithm_to_wire(axiam_mgmt_key_algorithm_t value) {
     switch (value) {
         case AXIAM_MGMT_KEY_ALGORITHM_RSA4096: return "Rsa4096";
         case AXIAM_MGMT_KEY_ALGORITHM_ED25519: return "Ed25519";
+        case AXIAM_MGMT_KEY_ALGORITHM_ECDSA_P384: return "EcdsaP384";
+        case AXIAM_MGMT_KEY_ALGORITHM_ECDSA_P521: return "EcdsaP521";
         /*
          * The empty string, which no server value is. Never sent: every operation whose
          * body can carry it refuses it locally first (_unsendable(), R-22).

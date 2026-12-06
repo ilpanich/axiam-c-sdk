@@ -11772,10 +11772,14 @@ static void test_key_algorithm_enum_round_trips(void) {
     static const char *const wire[] = {
         "Rsa4096",
         "Ed25519",
+        "EcdsaP384",
+        "EcdsaP521",
     };
     static const axiam_mgmt_key_algorithm_t constant[] = {
         AXIAM_MGMT_KEY_ALGORITHM_RSA4096,
         AXIAM_MGMT_KEY_ALGORITHM_ED25519,
+        AXIAM_MGMT_KEY_ALGORITHM_ECDSA_P384,
+        AXIAM_MGMT_KEY_ALGORITHM_ECDSA_P521,
     };
     axiam_mgmt_key_algorithm_t got;
     for (size_t i = 0; i < sizeof wire / sizeof wire[0]; i++) {

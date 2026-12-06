@@ -34,4 +34,32 @@ openssl x509 -req -in "$DIR/server.csr" \
     -extfile "$DIR/server_ext.cnf" \
     -out "$DIR/server.crt" -days 2 >/dev/null 2>&1
 
+# Contract 1.71 (§34.15 (d)/(e)): ECDSA P-384 and P-521 PKI, one tree per curve under
+# $DIR/ec384 and $DIR/ec521 -- a CA, a server certificate (loopback SAN) and a client
+# identity, every key a PEM PKCS#8 private key of that curve (genpkey writes PKCS#8),
+# every signature made with the curve's own key. Test-only and generated at build time
+# like everything above; nothing here is committed.
+for CURVE in 384 521; do
+    D="$DIR/ec$CURVE"
+    mkdir -p "$D"
+    case "$CURVE" in 384) MD=-sha384 ;; *) MD=-sha512 ;; esac
+    for NAME in ca server client; do
+        openssl genpkey -algorithm ec -pkeyopt "ec_paramgen_curve:P-$CURVE" \
+            -out "$D/$NAME.key" >/dev/null 2>&1
+    done
+    openssl req -x509 -new -key "$D/ca.key" $MD -out "$D/ca.crt" -days 2 \
+        -subj "/CN=AXIAM Test CA P-$CURVE" >/dev/null 2>&1
+    openssl req -new -key "$D/server.key" -out "$D/server.csr" \
+        -subj "/CN=localhost" >/dev/null 2>&1
+    openssl x509 -req -in "$D/server.csr" $MD \
+        -CA "$D/ca.crt" -CAkey "$D/ca.key" -CAcreateserial \
+        -extfile "$DIR/server_ext.cnf" \
+        -out "$D/server.crt" -days 2 >/dev/null 2>&1
+    openssl req -new -key "$D/client.key" -out "$D/client.csr" \
+        -subj "/CN=test-device-p$CURVE" >/dev/null 2>&1
+    openssl x509 -req -in "$D/client.csr" $MD \
+        -CA "$D/ca.crt" -CAkey "$D/ca.key" -CAcreateserial \
+        -out "$D/client.crt" -days 2 >/dev/null 2>&1
+done
+
 echo "generated test PKI in $DIR"

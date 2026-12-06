@@ -513,6 +513,10 @@ target_compile_definitions(test_contract_159_docs PRIVATE AXIAM_REPO_ROOT="${CMA
 axiam_add_test(test_contract_160 test_contract_160.c management_test_util.c)
 # Contract 1.61 (§27.11 rule 5): Certificate.user_id on both requests and every read.
 axiam_add_test(test_contract_161 test_contract_161.c management_test_util.c)
+# Contract 1.71 (§34.15 (a)-(c), (f)): KeyAlgorithm's EcdsaP384 / EcdsaP521, open decoding of
+# key_algorithm on a record and a list, and R-22 for an unknown value. The §6.1 half (d)/(e)
+# is in test_mtls and test_tls_server on the gen_pki fixture's ec384/ec521 trees.
+axiam_add_test(test_contract_171 test_contract_171.c management_test_util.c)
 # Contract 1.62 (§36.8, the `network` namespace): the five required assertions, and §36.4's
 # `reason_code` / SDK-Q02's `action` and `resource_id` on the error. Reads
 # management-registry.json and the generated sources, so it needs the repository root.

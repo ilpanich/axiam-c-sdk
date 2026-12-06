@@ -39,6 +39,26 @@ framework-agnostic route guard and declarative authorization helpers.
 > **Manifest pruning: not offered in any namespace** (§27.10; §27.6 rule 4 makes it a MAY).
 > Omission from a manifest is never deletion.
 >
+> **Contract 1.71** (§34.15; no new operation, the section list above is unchanged). This SDK
+> conforms to contract 1.71 §34.15, clauses (a)–(f); the version in the statement above stays
+> 1.69 because contract 1.70's §6.2 is not part of this release. `axiam_mgmt_key_algorithm_t`
+> gains `AXIAM_MGMT_KEY_ALGORITHM_ECDSA_P384` (`"EcdsaP384"`) and `_ECDSA_P521` (`"EcdsaP521"`),
+> regenerated from the re-vendored `openapi.json`. `key_algorithm` on `CaCertificate`,
+> `GeneratedCaCertificate`, `Certificate`, `GeneratedCertificate` and every page of them decodes
+> openly, as `cert_type` does (§27.13 rule 2): a value this SDK does not know is
+> `AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN` and never fails the record or the page, and an `_UNKNOWN`
+> value in a request is refused locally and never sent (R-22). Both new values are sent as
+> given; nothing refuses them client-side. **Rebuild:** `_UNKNOWN` stays the last constant, so
+> its numeric value moved from 2 to 4; compare by name, never by number. §6.1 (d): a PEM PKCS#8
+> ECDSA **P-384 and P-521** client key both load and are presented (libcurl over OpenSSL signs
+> with either curve, so construction refuses neither and no process-global TLS setting is
+> touched). §6 (e): a P-384 or P-521 server certificate under a P-384 or P-521 CA, trusted
+> through `axiam_client_config_set_custom_ca()`, verifies like any other — both are covered by
+> a real loopback mTLS handshake in `test_tls_server`. A libcurl built on a TLS backend other
+> than OpenSSL is outside what this SDK tests. **For a `Server` certificate a browser will
+> validate, issue `EcdsaP384`** (or `Rsa4096`): browsers refuse Ed25519 chains and a P-521 TLS
+> leaf.
+>
 > **Contract 1.69** (§34.13; no new operation, the section list above is unchanged, no API
 > change). `axiam_verify_logout_token()` selects the signing key **by the token's `kid`**
 > (§12.7.3 rule 1): the server's logout token carries `{"alg":"EdDSA","typ":"logout+jwt",
@@ -371,6 +391,9 @@ Strict server verification is **always on** and cannot be disabled — there is 
       axiam_device_auth_result_dispose(&out);
   }
   ```
+  The key may be RSA, Ed25519 or ECDSA **P-384 or P-521** (contract 1.71 §34.15 (d)), as PEM
+  PKCS#8; an ECDSA server chain of either curve trusted through the custom CA verifies too
+  (§34.15 (e)).
   Presenting a client certificate never relaxes server verification. The call
   is reachable only on a client built with a certificate — no certificate, no
   wire call, `AXIAM_ERR_AUTH` client-side (rule 7). There is no refresh token
