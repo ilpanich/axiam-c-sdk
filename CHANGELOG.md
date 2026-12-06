@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-06
+
 ### Added
 
 - **Contract 1.71 (§34.15): ECDSA P-384 and P-521 keys.** `CONTRACT.md`, `openapi.json` and
@@ -25,6 +27,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CA and presents the ECDSA client key. Nothing under `src/` changed for this: libcurl over OpenSSL
   already signs with both curves.
 
+- Conform to contract 1.71 (§34.15: ECDSA P-384 and P-521 keys)
+
 ### Changed
 
 - **`AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN` is now 4 (was 2).** `_UNKNOWN` stays the last constant of
@@ -35,6 +39,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `_UNKNOWN` (2) and read `EcdsaP384` as unknown and `_UNKNOWN` as a valid key algorithm; the new
   SONAME makes the loader refuse it until it is rebuilt. The `abi_soname` test pins
   `libaxiam.so.4`. Same reasoning, and the same bump, as the C++ SDK.
+
+### Fixed
+
+- SONAME libaxiam.so.4 for the renumbered KEY_ALGORITHM_UNKNOWN
 
 ## [1.4.2] - 2026-12-05
 
