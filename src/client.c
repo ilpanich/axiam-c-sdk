@@ -117,6 +117,29 @@ axiam_client_t *axiam_client_new(const axiam_client_config_t *cfg, axiam_error_t
     return c;
 }
 
+/* CONTRACT.md §6.2 rules 4 and 5. The bundled transport is the only one this SDK
+ * configures; a caller-supplied one (cfg->transport) has no curl_ctx and reports 0. */
+static void *pq_curl_ctx(const axiam_client_t *client) {
+    axiam_client_t *c = (axiam_client_t *)client;
+    pthread_mutex_lock(&c->state_mtx);
+    void *ctx = c->closed ? NULL : c->curl_ctx;
+    pthread_mutex_unlock(&c->state_mtx);
+    return ctx;
+}
+
+axiam_post_quantum_kex_t axiam_post_quantum_kex_available(const axiam_client_t *client) {
+    axiam_post_quantum_kex_t out = {0};
+    if (!client) out.rest = axiam_curl_pq_group_list() != NULL;
+    else out.rest = axiam_curl_ctx_offers_pq(pq_curl_ctx(client));
+    return out;
+}
+
+int axiam_client_negotiated_key_exchange_group(const axiam_client_t *client, char *buf,
+                                               size_t buf_len) {
+    if (!client) return 0;
+    return axiam_curl_ctx_kex_group(pq_curl_ctx(client), buf, buf_len);
+}
+
 static void jwks_free(struct axiam_jwk *j) {
     while (j) {
         struct axiam_jwk *n = j->next;

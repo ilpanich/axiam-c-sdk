@@ -475,6 +475,13 @@ void *axiam_curl_ctx_new(const axiam_client_config_t *cfg);
 void  axiam_curl_ctx_free(void *ctx);
 int   axiam_curl_transport(void *ctx, const axiam_http_request_t *req,
                            axiam_http_response_t *resp);
+/* CONTRACT.md §6.2: the group list the default transport offers in this runtime (X25519MLKEM768
+ * first), or NULL when libcurl's TLS stack cannot offer the hybrid group. No network I/O. */
+const char *axiam_curl_pq_group_list(void);
+/* Nonzero when this ctx offers X25519MLKEM768 (§6.2 rule 4). */
+int   axiam_curl_ctx_offers_pq(void *ctx);
+/* Copy the group the last handshake on this ctx negotiated (§6.2 rule 5); 0 when unknown. */
+int   axiam_curl_ctx_kex_group(void *ctx, char *buf, size_t buf_len);
 
 /* Internal: perform a non-state-changing GET and return the body on 2xx. */
 /**
