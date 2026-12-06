@@ -6,6 +6,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Contract 1.71 (§34.15): ECDSA P-384 and P-521 keys.** `CONTRACT.md`, `openapi.json` and
+  `management-registry.json` are re-vendored from axiam `656b055`, and the §27 surface is
+  regenerated: `axiam_mgmt_key_algorithm_t` gains `AXIAM_MGMT_KEY_ALGORITHM_ECDSA_P384`
+  (`"EcdsaP384"`) and `AXIAM_MGMT_KEY_ALGORITHM_ECDSA_P521` (`"EcdsaP521"`). `key_algorithm`
+  decodes openly on every CA and certificate record and page (§27.13 rule 2, as `cert_type`
+  already did): an unrecognised value is `AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN` and fails nothing,
+  and an `_UNKNOWN` value in a request is refused locally with no wire call (R-22). New
+  `test_contract_171` pins both values on a record, a certificate page and a CA page, an
+  unknown value beside them, the request wire spelling and the R-22 refusal.
+- **§6.1 client identities on P-384 and P-521 (§34.15 (d)) and ECDSA server chains (e).** The
+  `gen_pki` test fixture now also generates an `ec384` and an `ec521` tree (CA, server
+  certificate, client identity; PEM PKCS#8 keys, generated at build time and never committed, like
+  the RSA tree). `test_mtls` loads both client identities, and `test_tls_server` completes a real
+  loopback mTLS handshake on each tree: the SDK verifies the ECDSA server chain through the custom
+  CA and presents the ECDSA client key. Nothing under `src/` changed for this: libcurl over OpenSSL
+  already signs with both curves.
+
+### Changed
+
+- **`AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN` is now 4 (was 2).** `_UNKNOWN` stays the last constant of
+  the enum, so the two new values push it up; rebuild against the new headers and compare by
+  name.
+- **The shared library's SONAME is now `libaxiam.so.4`** (was `libaxiam.so.3`). No struct changed
+  size, but a binary built against the old headers would compare a decoded value against the old
+  `_UNKNOWN` (2) and read `EcdsaP384` as unknown and `_UNKNOWN` as a valid key algorithm; the new
+  SONAME makes the loader refuse it until it is rebuilt. The `abi_soname` test pins
+  `libaxiam.so.4`. Same reasoning, and the same bump, as the C++ SDK.
+
 ## [1.4.2] - 2026-12-05
 
 ### Changed

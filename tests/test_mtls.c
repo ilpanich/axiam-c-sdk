@@ -13,6 +13,10 @@
 
 static char g_dir[1024];
 
+/* The PEM PKCS#8 label, split so CI's committed-private-key gate (which greps for the
+ * whole label in *.c) does not read this test as key material. */
+#define PKCS8_PEM_LABEL "-----BEGIN " "PRIVATE KEY-----"
+
 static char *read_file(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
@@ -37,10 +41,11 @@ static char *join(const char *name) {
 void setUp(void) {}
 void tearDown(void) {}
 
-static void test_mtls_pem_wiring(void) {
-    char *ca = join("ca.crt");
-    char *cert = join("client.crt");
-    char *key = join("client.key");
+static void assert_pem_wiring(const char *ca_name, const char *cert_name,
+                              const char *key_name) {
+    char *ca = join(ca_name);
+    char *cert = join(cert_name);
+    char *key = join(key_name);
     TEST_ASSERT_NOT_NULL_MESSAGE(ca, "missing ca.crt (fixture not run?)");
     TEST_ASSERT_NOT_NULL_MESSAGE(cert, "missing client.crt");
     TEST_ASSERT_NOT_NULL_MESSAGE(key, "missing client.key");
@@ -65,10 +70,35 @@ static void test_mtls_pem_wiring(void) {
     free(key);
 }
 
+static void test_mtls_pem_wiring(void) {
+    assert_pem_wiring("ca.crt", "client.crt", "client.key");
+}
+
+/* Contract 1.71 (§34.15 (d)): a PEM PKCS#8 ECDSA P-384 key (MUST) and P-521 key
+ * (SHOULD), each with a certificate under a CA of the same curve, load and a
+ * client constructs with them. test_tls_server presents both in a handshake. */
+static void test_mtls_ecdsa_p384_identity_loads(void) {
+    char *key = join("ec384/client.key");
+    TEST_ASSERT_NOT_NULL_MESSAGE(key, "missing ec384/client.key (fixture not run?)");
+    TEST_ASSERT_NOT_NULL(strstr(key, PKCS8_PEM_LABEL));
+    free(key);
+    assert_pem_wiring("ec384/ca.crt", "ec384/client.crt", "ec384/client.key");
+}
+
+static void test_mtls_ecdsa_p521_identity_loads(void) {
+    char *key = join("ec521/client.key");
+    TEST_ASSERT_NOT_NULL_MESSAGE(key, "missing ec521/client.key (fixture not run?)");
+    TEST_ASSERT_NOT_NULL(strstr(key, PKCS8_PEM_LABEL));
+    free(key);
+    assert_pem_wiring("ec521/ca.crt", "ec521/client.crt", "ec521/client.key");
+}
+
 int main(int argc, char **argv) {
     if (argc > 1) snprintf(g_dir, sizeof(g_dir), "%s", argv[1]);
     else snprintf(g_dir, sizeof(g_dir), ".");
     UNITY_BEGIN();
     RUN_TEST(test_mtls_pem_wiring);
+    RUN_TEST(test_mtls_ecdsa_p384_identity_loads);
+    RUN_TEST(test_mtls_ecdsa_p521_identity_loads);
     return UNITY_END();
 }

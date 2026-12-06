@@ -12,6 +12,10 @@
  *       with the fixture client cert + key (CURLOPT_SSLCERT_BLOB /
  *       CURLOPT_SSLKEY_BLOB) and the round-trip succeeds only because the
  *       client presented its certificate.
+ *   (3) contract 1.71 (§34.15 (d)/(e)): both of the above again on an ECDSA
+ *       P-384 and an ECDSA P-521 tree -- a server certificate under a CA of the
+ *       same curve, trusted through the custom CA, and a PEM PKCS#8 client key
+ *       of that curve presented by the SDK.
  *
  * PKI (CA, server cert w/ IP:127.0.0.1 SAN, client cert/key) is generated at
  * build time by the gen_pki CTest fixture (argv[1] = its output dir). No
@@ -165,11 +169,25 @@ static void *tls_server_thread(void *arg) {
 void setUp(void) {}
 void tearDown(void) {}
 
+/* Point the server's CA / certificate / key and the client identity at one
+ * PKI tree: the fixture root (RSA, tree NULL) or one of its ec384 / ec521
+ * subdirectories (contract 1.71). */
+static char g_tree_dir[1100]; /* g_pki_dir + "/ec521" */
+
+static void use_tree(const char *tree) {
+    if (tree) snprintf(g_tree_dir, sizeof(g_tree_dir), "%s/%s", g_pki_dir, tree);
+    else snprintf(g_tree_dir, sizeof(g_tree_dir), "%s", g_pki_dir);
+    snprintf(g_ca_path, sizeof(g_ca_path), "%s/ca.crt", g_tree_dir);
+    snprintf(g_server_crt, sizeof(g_server_crt), "%s/server.crt", g_tree_dir);
+    snprintf(g_server_key, sizeof(g_server_key), "%s/server.key", g_tree_dir);
+}
+
 /* Shared driver: stand up the TLS server, point a real SDK client at it over
  * https://127.0.0.1:<port>, perform one GET, and return results. */
-static void run_roundtrip(int require_client_cert, const char *resp_body,
-                          int with_client_cert, axiam_error_kind_t *out_kind,
-                          char **out_body, tls_srv_t *out_srv) {
+static void run_roundtrip_in(const char *tree, int require_client_cert, const char *resp_body,
+                             int with_client_cert, axiam_error_kind_t *out_kind,
+                             char **out_body, tls_srv_t *out_srv) {
+    use_tree(tree);
     char *ca = read_file(g_ca_path);
     char *ccert = read_file(g_server_crt); /* just to prove fixture ran */
     TEST_ASSERT_NOT_NULL_MESSAGE(ca, "missing ca.crt (gen_pki fixture not run?)");
@@ -201,8 +219,8 @@ static void run_roundtrip(int require_client_cert, const char *resp_body,
 
     if (with_client_cert) {
         char cpath[2048], kpath[2048];
-        snprintf(cpath, sizeof(cpath), "%s/client.crt", g_pki_dir);
-        snprintf(kpath, sizeof(kpath), "%s/client.key", g_pki_dir);
+        snprintf(cpath, sizeof(cpath), "%s/client.crt", g_tree_dir);
+        snprintf(kpath, sizeof(kpath), "%s/client.key", g_tree_dir);
         char *cert = read_file(cpath);
         char *key = read_file(kpath);
         TEST_ASSERT_NOT_NULL_MESSAGE(cert, "missing client.crt");
@@ -229,6 +247,13 @@ static void run_roundtrip(int require_client_cert, const char *resp_body,
     *out_kind = k;
     *out_body = body;
     *out_srv = srv;
+}
+
+static void run_roundtrip(int require_client_cert, const char *resp_body,
+                          int with_client_cert, axiam_error_kind_t *out_kind,
+                          char **out_body, tls_srv_t *out_srv) {
+    run_roundtrip_in(NULL, require_client_cert, resp_body, with_client_cert, out_kind,
+                     out_body, out_srv);
 }
 
 /* (1) Plain server-auth HTTPS: real handshake against the fixture CA, no client
@@ -268,6 +293,35 @@ static void test_mtls_https_roundtrip(void) {
     free(body);
 }
 
+/* (3) Contract 1.71 (§34.15 (d) and (e)): the server presents an ECDSA
+ * certificate under a CA of the same curve, trusted through the custom CA, and
+ * REQUIRES a client certificate; the SDK presents a PEM PKCS#8 key of that
+ * curve. The round-trip succeeds only if libcurl + OpenSSL verified the ECDSA
+ * chain and signed CertificateVerify with the ECDSA client key. */
+static void assert_ecdsa_mtls_roundtrip(const char *tree) {
+    axiam_error_kind_t k;
+    char *body = NULL;
+    tls_srv_t srv;
+    run_roundtrip_in(tree, /*require_client_cert=*/1, "{\"ok\":true}",
+                     /*with_client_cert=*/1, &k, &body, &srv);
+
+    TEST_ASSERT_TRUE_MESSAGE(srv.handshake_ok, "ECDSA mTLS handshake failed server-side");
+    TEST_ASSERT_TRUE_MESSAGE(srv.saw_client_cert,
+                             "server did not receive the ECDSA client certificate");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_OK, k, "SDK did not report ECDSA mTLS success");
+    TEST_ASSERT_NOT_NULL(body);
+    TEST_ASSERT_EQUAL_STRING("{\"ok\":true}", body);
+    free(body);
+}
+
+static void test_ecdsa_p384_chain_and_client_identity(void) {
+    assert_ecdsa_mtls_roundtrip("ec384");
+}
+
+static void test_ecdsa_p521_chain_and_client_identity(void) {
+    assert_ecdsa_mtls_roundtrip("ec521");
+}
+
 int main(int argc, char **argv) {
     /* A server write to a client-closed socket must not kill the test process. */
     signal(SIGPIPE, SIG_IGN);
@@ -281,5 +335,7 @@ int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_server_auth_https_roundtrip);
     RUN_TEST(test_mtls_https_roundtrip);
+    RUN_TEST(test_ecdsa_p384_chain_and_client_identity);
+    RUN_TEST(test_ecdsa_p521_chain_and_client_identity);
     return UNITY_END();
 }

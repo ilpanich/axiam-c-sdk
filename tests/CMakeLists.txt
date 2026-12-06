@@ -513,6 +513,10 @@ target_compile_definitions(test_contract_159_docs PRIVATE AXIAM_REPO_ROOT="${CMA
 axiam_add_test(test_contract_160 test_contract_160.c management_test_util.c)
 # Contract 1.61 (§27.11 rule 5): Certificate.user_id on both requests and every read.
 axiam_add_test(test_contract_161 test_contract_161.c management_test_util.c)
+# Contract 1.71 (§34.15 (a)-(c), (f)): KeyAlgorithm's EcdsaP384 / EcdsaP521, open decoding of
+# key_algorithm on a record and a list, and R-22 for an unknown value. The §6.1 half (d)/(e)
+# is in test_mtls and test_tls_server on the gen_pki fixture's ec384/ec521 trees.
+axiam_add_test(test_contract_171 test_contract_171.c management_test_util.c)
 # Contract 1.62 (§36.8, the `network` namespace): the five required assertions, and §36.4's
 # `reason_code` / SDK-Q02's `action` and `resource_id` on the error. Reads
 # management-registry.json and the generated sources, so it needs the repository root.
@@ -523,11 +527,12 @@ target_compile_definitions(test_contract_162_network
 axiam_add_test(test_manifest_network test_manifest_network.c management_test_util.c)
 # C162-01: the shared library's ABI version. Four caller-allocated structs grew in 1.1.0, so
 # the SONAME is libaxiam.so.2 from 1.1.0 (the loader refuses a binary built against 1.0.x) and
-# libaxiam.so.3 from contract 1.65 (C165-02: members inserted inside nine structs).
+# libaxiam.so.3 from contract 1.65 (C165-02: members inserted inside nine structs), and
+# libaxiam.so.4 from contract 1.71 (§34.15: AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN renumbered).
 # Reads the dynamic section of the built library; ELF only.
 if(AXIAM_BUILD_SHARED AND UNIX AND NOT APPLE)
     add_test(NAME abi_soname
         COMMAND ${CMAKE_COMMAND}
-            -DLIB=$<TARGET_FILE:axiam> -DEXPECTED=libaxiam.so.3
+            -DLIB=$<TARGET_FILE:axiam> -DEXPECTED=libaxiam.so.4
             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_soname.cmake)
 endif()
