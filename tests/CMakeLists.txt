@@ -255,6 +255,47 @@ endif()
 add_test(NAME test_tls_server COMMAND test_tls_server ${AXIAM_PKI_DIR})
 set_tests_properties(test_tls_server PROPERTIES FIXTURES_REQUIRED AXIAM_PKI)
 
+# ---- CONTRACT.md §6.2 (contract 1.70): post-quantum key exchange, the three required
+# tests against real loopback TLS 1.3 servers. The hybrid-only peer that does not depend on
+# the linked OpenSSL is a small Go program (Go's crypto/tls has X25519MLKEM768 from 1.24),
+# built here at TEST time when a Go >= 1.24 toolchain is found, and passed as argv[2]; with
+# no such toolchain the test still runs every part that needs no Go server, and an in-process
+# OpenSSL server stands in where the linked OpenSSL has the group (3.5+).
+set(AXIAM_PQ_TLS_SERVER "")
+find_program(AXIAM_GO_EXECUTABLE go)
+if(AXIAM_GO_EXECUTABLE)
+    execute_process(COMMAND ${AXIAM_GO_EXECUTABLE} env GOVERSION
+                    OUTPUT_VARIABLE AXIAM_GO_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE
+                    ERROR_QUIET RESULT_VARIABLE AXIAM_GO_RC)
+    string(REGEX MATCH "^go([0-9]+)\\.([0-9]+)" _go_ver "${AXIAM_GO_VERSION}")
+    if(AXIAM_GO_RC EQUAL 0 AND _go_ver AND
+       (CMAKE_MATCH_1 GREATER 1 OR (CMAKE_MATCH_1 EQUAL 1 AND CMAKE_MATCH_2 GREATER_EQUAL 24)))
+        set(AXIAM_PQ_TLS_SERVER ${CMAKE_CURRENT_BINARY_DIR}/pq_tls_server)
+        add_test(NAME build_pq_tls_server
+                 COMMAND ${CMAKE_COMMAND} -E env GOTOOLCHAIN=local
+                         ${AXIAM_GO_EXECUTABLE} build -o ${AXIAM_PQ_TLS_SERVER}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/pq_tls_server/main.go)
+        set_tests_properties(build_pq_tls_server PROPERTIES FIXTURES_SETUP AXIAM_PQ_SERVER)
+        message(STATUS "AXIAM C SDK: §6.2 hybrid-only test server built with ${AXIAM_GO_VERSION}")
+    else()
+        message(STATUS "AXIAM C SDK: ${AXIAM_GO_VERSION} is older than 1.24; the §6.2 Go test server is skipped")
+    endif()
+else()
+    message(STATUS "AXIAM C SDK: no Go toolchain; the §6.2 Go test server is skipped")
+endif()
+add_executable(test_pq_kex test_pq_kex.c)
+target_include_directories(test_pq_kex PRIVATE ${AXIAM_TEST_INCLUDES})
+target_link_libraries(test_pq_kex PRIVATE ${AXIAM_TEST_LINK})
+if(AXIAM_ENABLE_COVERAGE)
+    target_link_options(test_pq_kex PRIVATE --coverage)
+endif()
+add_test(NAME test_pq_kex COMMAND test_pq_kex ${AXIAM_PKI_DIR} "${AXIAM_PQ_TLS_SERVER}")
+if(AXIAM_PQ_TLS_SERVER)
+    set_tests_properties(test_pq_kex PROPERTIES FIXTURES_REQUIRED "AXIAM_PKI;AXIAM_PQ_SERVER")
+else()
+    set_tests_properties(test_pq_kex PROPERTIES FIXTURES_REQUIRED AXIAM_PKI)
+endif()
+
 # ---- CONTRACT.md §6.1 rule 6: the device login withholds a stale cookie, against
 # a real loopback TLS server and the real libcurl cookie engine (see the file's
 # header comment for why a fake transport cannot test this honestly). Same

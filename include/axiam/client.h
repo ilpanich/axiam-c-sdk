@@ -364,6 +364,51 @@ axiam_error_kind_t axiam_batch_check(axiam_client_t *client,
                                      size_t *out_count,
                                      axiam_error_t *err);
 
+/**
+ * CONTRACT.md §6.2 (contract 1.70): which of this SDK's TLS transports offer the hybrid
+ * post-quantum key-exchange group `X25519MLKEM768`. One member per transport the SDK
+ * ships; this SDK ships REST only (no gRPC, no AMQP). A member is nonzero when that
+ * transport offers the group, as its FIRST preference, in this runtime as configured.
+ */
+typedef struct axiam_post_quantum_kex {
+    /** REST over the bundled libcurl transport: nonzero when it offers X25519MLKEM768. */
+    int rest;
+} axiam_post_quantum_kex_t;
+
+/**
+ * CONTRACT.md §6.2 rule 4 capability query. Performs no network I/O.
+ *
+ * The answer is derived from the stack actually in use, never hard-coded: `rest` is
+ * nonzero only when libcurl runs on OpenSSL, on the same OpenSSL this library is linked
+ * to, and that OpenSSL accepts the hybrid group list (OpenSSL 3.5 or later, or an
+ * earlier one with a provider that implements the group) -- that is, when the SDK has
+ * actually configured its own handle to offer `X25519MLKEM768` first.
+ *
+ * - `client` NULL: reports on the bundled transport as a new client would build it.
+ * - A client built with axiam_client_config_set_transport(): the transport is the
+ *   caller's, the SDK does not touch it and cannot establish what it offers, so `rest`
+ *   is 0 (rule 3, reported honestly). A closed client also reports 0.
+ *
+ * Below the floor the handshake proceeds with classical key exchange and nothing fails;
+ * the SDK never requires the hybrid group (rule 2).
+ */
+axiam_post_quantum_kex_t axiam_post_quantum_kex_available(const axiam_client_t *client);
+
+/**
+ * CONTRACT.md §6.2 rule 5 (diagnostics): copy the key-exchange group the most recent
+ * TLS handshake of this client's bundled transport negotiated, as its TLS NamedGroup
+ * name -- `"X25519MLKEM768"`, `"x25519"`, `"secp256r1"`, ... -- into `buf`
+ * (NUL-terminated). Not a secret.
+ *
+ * Returns 1 when a name was copied; 0 when none is known (no request has completed a
+ * handshake yet, the last one failed before its handshake finished, the client uses a
+ * caller-supplied transport or is closed, the stack cannot report it) or `buf_len` is
+ * too small (64 bytes always suffices). Updated on every request, including one that
+ * reuses a pooled connection.
+ */
+int axiam_client_negotiated_key_exchange_group(const axiam_client_t *client, char *buf,
+                                               size_t buf_len);
+
 #ifdef __cplusplus
 }
 #endif

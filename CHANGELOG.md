@@ -6,6 +6,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Contract 1.70 (§6.2): post-quantum key exchange.** The bundled libcurl transport offers
+  `X25519MLKEM768` as its first key-exchange group, X25519 as the fallback (with its own key share)
+  and then P-256, P-384 and P-521, wherever libcurl runs on OpenSSL 3.5 or later (or an earlier
+  OpenSSL whose provider implements the group). It is set with `CURLOPT_SSL_EC_CURVES` on the
+  SDK's own easy handle only; no process-global TLS state is touched. Below that floor nothing
+  changes: the handshake uses OpenSSL's default, classical groups and nothing fails. The group is
+  never required.
+- **`axiam_post_quantum_kex_available()`** (§6.2 rule 4): returns an `axiam_post_quantum_kex_t`
+  whose `rest` member says whether the REST transport offers the hybrid group in this runtime, as
+  configured. Probed from the stack in use (libcurl's TLS backend, the linked OpenSSL, whether it
+  accepts the group list), with no network I/O; a client on a caller-supplied transport reports 0.
+- **`axiam_client_negotiated_key_exchange_group()`** (§6.2 rule 5): the group the most recent
+  handshake negotiated (`"X25519MLKEM768"`, `"x25519"`, ...), read from the connection each request
+  uses; needs libcurl 7.80.0 or later.
+- **`test_pq_kex`**: §6.2's three required tests against real loopback TLS 1.3 servers, with a
+  test-only Go hybrid-only peer (`tests/pq_tls_server`, built at test time when Go 1.24 or later is
+  found) and an in-process OpenSSL server where the linked OpenSSL has the group. CI installs Go in
+  the `build-test` and `gcc 16` legs, so the `false` answer (OpenSSL 3.0) and the `true` answer
+  (OpenSSL 3.5) are both exercised.
+
 ## [1.5.0] - 2026-12-06
 
 ### Added

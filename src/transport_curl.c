@@ -1,6 +1,10 @@
 #include <curl/curl.h>
+#include <openssl/crypto.h>
+#include <openssl/err.h>
+#include <openssl/ssl.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -16,6 +20,13 @@ typedef struct {
     size_t key_len;
     long timeout_ms;
     long connect_timeout_ms;
+    /* CONTRACT.md §6.2: the group list this handle offers (one of PQ_GROUP_LISTS, set with
+     * CURLOPT_SSL_EC_CURVES on every request), or NULL when the stack in use cannot offer
+     * X25519MLKEM768 and libcurl's default groups are left alone. */
+    const char *pq_groups;
+    /* §6.2 rule 5: the group the most recent TLS handshake on this handle negotiated, as its
+     * NamedGroup name ("X25519MLKEM768", "x25519"); empty until one completes. Guarded by mtx. */
+    char kex_group[64];
 } curl_ctx_t;
 
 typedef struct {
@@ -95,6 +106,112 @@ static size_t header_cb(char *buffer, size_t size, size_t nitems, void *userdata
     return total;
 }
 
+/*
+ * CONTRACT.md §6.2 (contract 1.70): post-quantum key exchange.
+ *
+ * AXIAM's listeners take the first group IN THE CLIENT'S ORDER, so a session is post-quantum
+ * only if this transport asks for X25519MLKEM768 first. The list is applied per easy handle
+ * with CURLOPT_SSL_EC_CURVES, which libcurl hands to SSL_CTX_set1_groups_list() on the
+ * SSL_CTX it creates for this handle's connections -- never to a process-global setting
+ * (rule 3: no OPENSSL_CONF, no default-context or config-file change).
+ *
+ * The first list is OpenSSL >= 3.5 syntax: '*' asks for a key share, so an X25519 share is
+ * sent beside the hybrid one and a classical-only server answers without a
+ * HelloRetryRequest (rule 1's SHOULD). The second is the plain form, for an OpenSSL that
+ * knows the group (through a provider) but not the '*' syntax. X25519 stays offered as the
+ * fallback, then P-256, P-384 and P-521. Below OpenSSL 3.5 both lists are refused, nothing
+ * is set, and the handshake uses OpenSSL's default (classical) groups exactly as before.
+ */
+static const char *const PQ_GROUP_LISTS[] = {
+    "*X25519MLKEM768:*X25519:secp256r1:secp384r1:secp521r1",
+    "X25519MLKEM768:X25519:secp256r1:secp384r1:secp521r1",
+};
+
+/* Length of the leading version token of `s` ("3.5.1" of "3.5.1 1 Jul 2025"). */
+static size_t version_token_len(const char *s) {
+    return strspn(s, "0123456789.");
+}
+
+const char *axiam_curl_pq_group_list(void) {
+    /* libcurl >= 7.73.0 has CURLOPT_SSL_EC_CURVES. */
+    const curl_version_info_data *vi = curl_version_info(CURLVERSION_NOW);
+    if (!vi || vi->version_num < 0x074900 || !vi->ssl_version) return NULL;
+    /* libcurl must be on OpenSSL -- the library this file probes -- and on the same one: a
+     * libcurl on another backend, or on a second copy of OpenSSL, is a stack whose answer
+     * this SDK cannot establish, which rule 4 makes `false`. */
+    if (strncmp(vi->ssl_version, "OpenSSL/", 8) != 0) return NULL;
+    const char *ours = OpenSSL_version(OPENSSL_VERSION);
+    if (!ours || strncmp(ours, "OpenSSL ", 8) != 0) return NULL;
+    const char *cv = vi->ssl_version + 8;
+    const char *ov = ours + 8;
+    size_t cn = version_token_len(cv);
+    if (cn == 0 || cn != version_token_len(ov) || strncmp(cv, ov, cn) != 0) return NULL;
+
+    /* Ask this OpenSSL whether it accepts the list, on a throwaway SSL_CTX. The error mark
+     * keeps the refusal of an unknown group off the calling thread's OpenSSL error queue. */
+    SSL_CTX *probe = SSL_CTX_new(TLS_client_method());
+    if (!probe) return NULL;
+    const char *chosen = NULL;
+    ERR_set_mark();
+    for (size_t i = 0; i < sizeof(PQ_GROUP_LISTS) / sizeof(PQ_GROUP_LISTS[0]); i++) {
+        if (SSL_CTX_set1_groups_list(probe, PQ_GROUP_LISTS[i]) == 1) {
+            chosen = PQ_GROUP_LISTS[i];
+            break;
+        }
+    }
+    ERR_pop_to_mark();
+    SSL_CTX_free(probe);
+    return chosen;
+}
+
+/* §6.2 rule 5: read the negotiated group off the connection this transfer is about to use.
+ * Called from CURLOPT_PREREQFUNCTION, i.e. after the handshake (or on the reused connection)
+ * and while the connection is certainly alive, which CURLINFO_TLS_SSL_PTR requires. */
+static void record_kex_group(curl_ctx_t *ctx) {
+    ctx->kex_group[0] = '\0';
+    struct curl_tlssessioninfo *ti = NULL;
+    if (curl_easy_getinfo(ctx->curl, CURLINFO_TLS_SSL_PTR, &ti) != CURLE_OK || !ti ||
+        ti->backend != CURLSSLBACKEND_OPENSSL || !ti->internals)
+        return;
+    SSL *ssl = ti->internals;
+    const char *name = NULL;
+#if OPENSSL_VERSION_NUMBER >= 0x30200000L
+    name = SSL_get0_group_name(ssl);
+#else
+    int nid = SSL_get_negotiated_group(ssl);
+    if (nid != 0) name = SSL_group_to_name(ssl, nid);
+#endif
+    if (name) snprintf(ctx->kex_group, sizeof(ctx->kex_group), "%s", name);
+}
+
+#if LIBCURL_VERSION_NUM >= 0x075000 /* 7.80.0: CURLOPT_PREREQFUNCTION */
+static int prereq_cb(void *clientp, char *conn_primary_ip, char *conn_local_ip,
+                     int conn_primary_port, int conn_local_port) {
+    (void)conn_primary_ip;
+    (void)conn_local_ip;
+    (void)conn_primary_port;
+    (void)conn_local_port;
+    record_kex_group(clientp);
+    return CURL_PREREQFUNC_OK;
+}
+#endif
+
+int axiam_curl_ctx_offers_pq(void *vctx) {
+    curl_ctx_t *ctx = vctx;
+    return ctx && ctx->pq_groups ? 1 : 0;
+}
+
+int axiam_curl_ctx_kex_group(void *vctx, char *buf, size_t buf_len) {
+    curl_ctx_t *ctx = vctx;
+    if (!ctx || !buf || buf_len == 0) return 0;
+    pthread_mutex_lock(&ctx->mtx);
+    size_t n = strlen(ctx->kex_group);
+    int ok = n > 0 && n < buf_len;
+    if (ok) memcpy(buf, ctx->kex_group, n + 1);
+    pthread_mutex_unlock(&ctx->mtx);
+    return ok;
+}
+
 void *axiam_curl_ctx_new(const axiam_client_config_t *cfg) {
     curl_ctx_t *ctx = calloc(1, sizeof(*ctx));
     if (!ctx) return NULL;
@@ -118,6 +235,12 @@ void *axiam_curl_ctx_new(const axiam_client_config_t *cfg) {
     }
     /* §4: enable the per-handle in-memory cookie engine. */
     curl_easy_setopt(ctx->curl, CURLOPT_COOKIEFILE, "");
+    /* §6.2: offer X25519MLKEM768 first where this stack can. The setopt is tried here once so
+     * that a libcurl refusing the option makes the capability query answer `false` rather
+     * than every request fail; the per-request setopt below then cannot be refused. */
+    const char *groups = axiam_curl_pq_group_list();
+    if (groups && curl_easy_setopt(ctx->curl, CURLOPT_SSL_EC_CURVES, groups) == CURLE_OK)
+        ctx->pq_groups = groups;
     return ctx;
 }
 
@@ -162,6 +285,15 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 2L);
     curl_easy_setopt(c, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2);
+
+    /* §6.2: hybrid group first, on this handle only. Never required (rule 2): a server that
+     * picks X25519 or P-256 is answered as before. */
+    if (ctx->pq_groups) curl_easy_setopt(c, CURLOPT_SSL_EC_CURVES, ctx->pq_groups);
+    ctx->kex_group[0] = '\0';
+#if LIBCURL_VERSION_NUM >= 0x075000
+    curl_easy_setopt(c, CURLOPT_PREREQFUNCTION, prereq_cb);
+    curl_easy_setopt(c, CURLOPT_PREREQDATA, ctx);
+#endif
 
     if (ctx->timeout_ms > 0)
         curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, ctx->timeout_ms);

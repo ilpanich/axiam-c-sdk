@@ -1131,7 +1131,7 @@ supported answer, and "declines on transport X, because …" is.
 | php | _pending_ | _pending_ | _pending_ |
 | go | _pending_ | _pending_ | _pending_ |
 | swift | _pending_ | _pending_ | _pending_ |
-| c | _pending_ | _pending_ | _pending_ |
+| c | libcurl on OpenSSL / declines gRPC, because this SDK ships no gRPC transport / declines AMQP, because this SDK ships no AMQP transport | REST: OpenSSL 3.5 (or an earlier OpenSSL whose provider implements the group) under libcurl ≥ 7.73.0, set per easy handle with `CURLOPT_SSL_EC_CURVES` (`*X25519MLKEM768:*X25519:secp256r1:secp384r1:secp521r1`); negotiated group from libcurl ≥ 7.80.0 | Classical key exchange with OpenSSL's default groups, left untouched; `rest` = 0; nothing fails. Also `rest` = 0 for a libcurl on another TLS backend or another OpenSSL copy, and for a caller-supplied transport |
 | cplusplus | _pending_ | _pending_ | _pending_ |
 
 ---

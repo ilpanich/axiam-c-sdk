@@ -13,7 +13,7 @@ framework-agnostic route guard and declarative authorization helpers.
 
 **Platform documentation:** <https://ilpanich.github.io/axiam/> — getting started, the authorization model, the OAuth2/OIDC surface, and the operations guides. This README covers the SDK; the site covers the server it talks to.
 
-> **This SDK conforms to CONTRACT.md 1.69 §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
+> **This SDK conforms to CONTRACT.md 1.71 §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
 >
 > Sections are named individually rather than folded into ranges: widening a
 > range silently turns a statement that was true when written into a different
@@ -40,9 +40,15 @@ framework-agnostic route guard and declarative authorization helpers.
 > **Manifest pruning: not offered in any namespace** (§27.10; §27.6 rule 4 makes it a MAY).
 > Omission from a manifest is never deletion.
 >
+> **Contract 1.70** (§6.2, post-quantum key exchange; no new operation). This SDK conforms to
+> contract 1.70 §6.2 on the one TLS transport it ships, REST: the bundled libcurl transport offers
+> `X25519MLKEM768` first, X25519 as the fallback, wherever libcurl runs on OpenSSL 3.5 or later,
+> and never requires it. `axiam_post_quantum_kex_available()` (rule 4) and
+> `axiam_client_negotiated_key_exchange_group()` (rule 5) are new; see
+> [Post-quantum key exchange](#post-quantum-key-exchange-62-contract-170) for the floor.
+>
 > **Contract 1.71** (§34.15; no new operation, the section list above is unchanged). This SDK
-> conforms to contract 1.71 §34.15, clauses (a)–(f); the version in the statement above stays
-> 1.69 because contract 1.70's §6.2 is not part of this release. `axiam_mgmt_key_algorithm_t`
+> conforms to contract 1.71 §34.15, clauses (a)–(f). `axiam_mgmt_key_algorithm_t`
 > gains `AXIAM_MGMT_KEY_ALGORITHM_ECDSA_P384` (`"EcdsaP384"`) and `_ECDSA_P521` (`"EcdsaP521"`),
 > regenerated from the re-vendored `openapi.json`. `key_algorithm` on `CaCertificate`,
 > `GeneratedCaCertificate`, `Certificate`, `GeneratedCertificate` and every page of them decodes
@@ -417,6 +423,66 @@ Strict server verification is **always on** and cannot be disabled — there is 
   splitting it into a certificate-carrying and a non-carrying variant) for the
   sake of one operation would touch every other call in the library. The rule
   itself names the client-side `AuthError` as conforming.
+
+### Post-quantum key exchange (§6.2, contract 1.70)
+
+AXIAM's TLS listeners (REST and gRPC, device mTLS included) support the hybrid group
+`X25519MLKEM768` (ML-KEM-768 + X25519) beside X25519, P-256 and P-384, and take the first group
+**in the client's order**. So a session is post-quantum only if the client asks first, and this
+SDK does: on the REST transport it ships, with or without a §6.1 client certificate.
+
+| Transport | TLS stack | Offers `X25519MLKEM768` (first) from | Below that floor |
+|---|---|---|---|
+| REST | libcurl ≥ 7.73.0 on OpenSSL | **OpenSSL 3.5** (or an earlier OpenSSL whose provider implements the group) | classical key exchange (OpenSSL's default groups, untouched), `rest` = 0, nothing fails |
+| gRPC, AMQP | — | not shipped by this SDK | — |
+
+**How.** When the stack can, the bundled transport sets `CURLOPT_SSL_EC_CURVES` on **its own
+easy handle** to `*X25519MLKEM768:*X25519:secp256r1:secp384r1:secp521r1`: the hybrid group first,
+X25519 as the fallback (with its own key share, so a classical-only server answers without a
+`HelloRetryRequest`), then P-256, P-384 and P-521. OpenSSL 3.5 would put the hybrid group first
+by default too; the SDK sets it explicitly so the order does not depend on a distribution's
+`openssl.cnf`. Nothing process-global is touched (rule 3): no `OPENSSL_CONF`, no config file, no
+default library context, no `curl_global_*` setting.
+
+Whether the stack can is **probed, not assumed**: libcurl must run on OpenSSL (its
+`curl_version_info()` TLS backend), on the same OpenSSL this library links, and that OpenSSL must
+accept the group list on a throwaway `SSL_CTX`. A libcurl on GnuTLS, NSS, wolfSSL, mbedTLS,
+LibreSSL, BoringSSL or a second copy of OpenSSL is a stack whose answer the SDK cannot establish:
+it leaves the groups alone and reports 0. Below the floor the handshake uses OpenSSL's default,
+classical groups, exactly as before this release.
+
+**Never required (rule 2).** A server that picks X25519 or P-256 is answered as before; there is
+no "require post-quantum" switch.
+
+```c
+axiam_post_quantum_kex_t pq = axiam_post_quantum_kex_available(client); /* no network I/O */
+if (!pq.rest) { /* this runtime will negotiate classical key exchange */ }
+
+/* after a request: the group its handshake negotiated (rule 5, diagnostics, not a secret) */
+char group[64];
+if (axiam_client_negotiated_key_exchange_group(client, group, sizeof group))
+    printf("negotiated %s\n", group);    /* "X25519MLKEM768", "x25519", "secp256r1", ... */
+```
+
+- `axiam_post_quantum_kex_available(NULL)` reports on the bundled transport as a new client
+  would build it.
+- **A caller-supplied transport is reported honestly as 0.** A client built with
+  `axiam_client_config_set_transport()` performs its HTTP through your function; the SDK does not
+  touch it and cannot know what it offers, so `rest` is 0 and the negotiated group is unknown.
+  The same holds for §22 reactors, whose I/O is yours.
+- **The negotiated group** is read off the connection each request uses (through
+  `CURLINFO_TLS_SSL_PTR` from a `CURLOPT_PREREQFUNCTION` callback, libcurl ≥ 7.80.0), so it is
+  also right for a request on a pooled connection. It reports 0 before any handshake, after one
+  that failed, on a closed client, and with a libcurl older than 7.80.0.
+
+Tested by `test_pq_kex` against real loopback TLS 1.3 servers: a hybrid-only server (asserted by
+the query: `rest` = 1 must succeed and read `X25519MLKEM768`, `rest` = 0 must fail the handshake),
+an X25519-only server (succeeds everywhere, with and without mTLS, and reads `x25519`), and a check
+that a fresh, unrelated `SSL_CTX` sees the same global OpenSSL defaults afterwards. The hybrid-only
+peer is a small Go program (`tests/pq_tls_server`, built at test time when Go ≥ 1.24 is found,
+because Go's `crypto/tls` has the group whatever OpenSSL the SDK links) and, where the linked
+OpenSSL has the group, an in-process OpenSSL server; with neither, that one test is reported as
+ignored with the reason.
 
 ### RFC 8705 §5 `mtls_endpoint_aliases` (contract 1.40, CONTRACT.md §21.3 rule 2)
 
