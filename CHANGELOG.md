@@ -29,7 +29,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **`AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN` is now 4 (was 2).** `_UNKNOWN` stays the last constant of
   the enum, so the two new values push it up; rebuild against the new headers and compare by
-  name. No struct changed size, so the SONAME is unchanged.
+  name.
+- **The shared library's SONAME is now `libaxiam.so.4`** (was `libaxiam.so.3`). No struct changed
+  size, but a binary built against the old headers would compare a decoded value against the old
+  `_UNKNOWN` (2) and read `EcdsaP384` as unknown and `_UNKNOWN` as a valid key algorithm; the new
+  SONAME makes the loader refuse it until it is rebuilt. The `abi_soname` test pins
+  `libaxiam.so.4`. Same reasoning, and the same bump, as the C++ SDK.
 
 ## [1.4.2] - 2026-12-05
 

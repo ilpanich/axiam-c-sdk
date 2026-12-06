@@ -32,7 +32,8 @@ framework-agnostic route guard and declarative authorization helpers.
 > A struct that grows bumps the shared library's `SOVERSION` (its ABI version), which moves
 > independently of the package's Semantic Version: a 1.1.x release is `libaxiam.so.1.1.x` and
 > ships SONAME `libaxiam.so.2`; the next release, the contract-1.65 one (the 1.2 line, D-N32), ships
-> `libaxiam.so.3`. A binary built against 1.0.x keeps loading `libaxiam.so.1` and one built against
+> `libaxiam.so.3`, and the contract-1.71 one ships `libaxiam.so.4` (an enum constant renumbered).
+> A binary built against 1.0.x keeps loading `libaxiam.so.1` and one built against
 > 1.1.x keeps loading `libaxiam.so.2`, and the loader refuses to run either against a library with a
 > newer SONAME until it is rebuilt.
 >
@@ -49,7 +50,8 @@ framework-agnostic route guard and declarative authorization helpers.
 > `AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN` and never fails the record or the page, and an `_UNKNOWN`
 > value in a request is refused locally and never sent (R-22). Both new values are sent as
 > given; nothing refuses them client-side. **Rebuild:** `_UNKNOWN` stays the last constant, so
-> its numeric value moved from 2 to 4; compare by name, never by number. §6.1 (d): a PEM PKCS#8
+> its numeric value moved from 2 to 4, and the SONAME is now `libaxiam.so.4` so the loader refuses a
+> binary built against the old headers; compare by name, never by number. §6.1 (d): a PEM PKCS#8
 > ECDSA **P-384 and P-521** client key both load and are presented (libcurl over OpenSSL signs
 > with either curve, so construction refuses neither and no process-global TLS setting is
 > touched). §6 (e): a P-384 or P-521 server certificate under a P-384 or P-521 CA, trusted
