@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-07
+
 ### Added
 
 - **Contract 1.70 (§6.2): post-quantum key exchange.** The bundled libcurl transport offers
@@ -27,6 +29,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   found) and an in-process OpenSSL server where the linked OpenSSL has the group. CI installs Go in
   the `build-test` and `gcc 16` legs, so the `false` answer (OpenSSL 3.0) and the `true` answer
   (OpenSSL 3.5) are both exercised.
+
+- Conform to contract 1.70 (§6.2: post-quantum key exchange)
+
+### Changed
+
+- re-sync CONTRACT.md at contract version 1.71
+
+- re-sync CONTRACT.md with all eleven §6.2 posture rows
 
 ## [1.5.0] - 2026-12-06
 
