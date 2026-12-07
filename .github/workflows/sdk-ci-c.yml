@@ -53,6 +53,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake libcurl4-openssl-dev libssl-dev
 
+      # CONTRACT.md §6.2's hybrid-only test peer (tests/pq_tls_server) is a Go program: Go's
+      # crypto/tls has X25519MLKEM768 from 1.24 whatever OpenSSL the SDK links, so on this
+      # runner's OpenSSL 3.0 it proves the capability query's `false` honest (the handshake
+      # must fail), and on OpenSSL 3.5 its `true`. Without Go the test still runs, minus that
+      # peer. Test-time only; nothing the library builds or ships needs Go.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
       - name: Configure
         env:
           CC: ${{ matrix.cc }}
@@ -110,6 +120,14 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends cmake libcurl4-openssl-dev libssl-dev openssl
           gcc --version
+
+      # The §6.2 hybrid-only Go test peer again (see build-test). On this image's OpenSSL 3.5
+      # the SDK offers X25519MLKEM768, so here it proves the capability query's `true`: the
+      # handshake succeeds and negotiates the hybrid group.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version: stable
+          cache: false
 
       - name: Configure
         env:
