@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.5.5] - 2026-12-10
+
+### Changed
+
+- Bump softprops/action-gh-release
+
 ## [1.5.1] - 2026-12-07
 
 ### Added
