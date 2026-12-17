@@ -6,6 +6,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- **The OPAQUE library is never handed to `dlopen()` by bare name on macOS (SB-31,
+  audit lead N27).** With `AXIAM_OPAQUE_LIBRARY` unset, the loader passed
+  `libaxiam_opaque_ffi.dylib` as a leaf name, leaving dyld's search — which may
+  include the working directory — to pick the image that later receives the password.
+  On macOS the only default is now `libaxiam_opaque_ffi.dylib` beside the image that
+  holds this SDK, by absolute path; with neither that file nor the variable, OPAQUE
+  reports unavailable. Linux keeps the loader's search, which never reads the
+  working directory.
+- **`AXIAM_OPAQUE_LIBRARY` must be an absolute path** on every platform. A relative
+  value was resolved against the working directory; it is now refused and OPAQUE
+  reports unavailable.
+- **Upgrade note (macOS):** a library installed only on dyld's default search path
+  (for example `/usr/local/lib` while `libaxiam` lives elsewhere) is no longer found;
+  set `AXIAM_OPAQUE_LIBRARY` to its absolute path.
+
 ## [1.6.0] - 2026-12-17
 
 ### Security

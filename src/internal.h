@@ -726,6 +726,27 @@ typedef struct axiam_opaque_native {
  */
 const axiam_opaque_native_t *axiam_opaque_native(void);
 
+/** The loader's platform rule, injectable so a Linux test can run the macOS one. */
+typedef enum axiam_opaque_os {
+    AXIAM_OPAQUE_OS_ELF = 0,   /**< glibc & co.: the loader never searches the CWD. */
+    AXIAM_OPAQUE_OS_DARWIN = 1 /**< dyld: a bare name may resolve from the CWD. */
+} axiam_opaque_os_t;
+
+/**
+ * The exact string the loader hands to dlopen() (SB-31, N27). Returns 0 and
+ * fills `out`, or -1 when nothing may be loaded at all:
+ *  - `override` (AXIAM_OPAQUE_LIBRARY) set: used as given if absolute, refused
+ *    if relative;
+ *  - otherwise on Darwin: `<sdk_dir>/libaxiam_opaque_ffi.dylib` when `sdk_dir`
+ *    is absolute, else refused — never the bare name;
+ *  - otherwise on ELF: the bare `libaxiam_opaque_ffi.so`.
+ */
+int axiam_opaque_library_path(axiam_opaque_os_t os, const char *override,
+                              const char *sdk_dir, char *out, size_t out_len);
+
+/** The absolute directory of the image that holds this SDK (dladdr + realpath). */
+int axiam_opaque_sdk_dir(char *out, size_t out_len);
+
 /** Install a binding, bypassing the loader. Test-only. */
 void axiam_opaque_native_set_for_tests(const axiam_opaque_native_t *native);
 

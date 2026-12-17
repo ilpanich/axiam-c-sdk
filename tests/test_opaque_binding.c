@@ -25,8 +25,11 @@
  * refusal, and the string/handle ownership rules all run against a real dynamic
  * object rather than a function-pointer table this file wrote by hand.
  */
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "unity.h"
 #include "axiam/axiam.h"
@@ -174,6 +177,104 @@ static void test_the_real_loader_resolves_every_symbol_of_a_real_library(void) {
     /* And it is memoized: a second call is the same pointer, not a second
      * dlopen(). */
     TEST_ASSERT_EQUAL_PTR(lib, axiam_opaque_native());
+}
+
+/* ------------------------------------------------------------------------
+ * Which file the loader is allowed to open (SB-31, N27)
+ *
+ * dyld may resolve a slash-free name from the working directory, so on macOS
+ * the loader must never hand dlopen() a bare name: it is the override, as an
+ * absolute path, or the library beside this SDK's own image, or nothing. No
+ * runner of this repository is macOS, so the Darwin rule is driven through the
+ * injectable axiam_opaque_library_path(); the relative-override refusal is
+ * observable on Linux and is driven through the real loader.
+ * ---------------------------------------------------------------------- */
+
+static void test_a_relative_override_is_refused_not_resolved_against_the_cwd(void) {
+    char stub_dir[PATH_MAX];
+    snprintf(stub_dir, sizeof(stub_dir), "%s", AXIAM_OPAQUE_STUB_PATH);
+    char *slash = strrchr(stub_dir, '/');
+    TEST_ASSERT_NOT_NULL(slash);
+    *slash = '\0';
+
+    char cwd[PATH_MAX];
+    TEST_ASSERT_NOT_NULL(getcwd(cwd, sizeof(cwd)));
+    TEST_ASSERT_EQUAL_INT(0, chdir(stub_dir));
+
+    /* The stub IS in the working directory; a relative name must not find it. */
+    load_stub("./libaxiam_opaque_stub.so");
+    const axiam_opaque_native_t *lib = axiam_opaque_native();
+
+    TEST_ASSERT_EQUAL_INT(0, chdir(cwd));
+    TEST_ASSERT_NULL_MESSAGE(lib, "a relative AXIAM_OPAQUE_LIBRARY was resolved against the CWD");
+}
+
+static void test_darwin_resolves_beside_the_sdk_image_by_absolute_path(void) {
+    char out[PATH_MAX];
+    TEST_ASSERT_EQUAL_INT(0, axiam_opaque_library_path(AXIAM_OPAQUE_OS_DARWIN, NULL,
+                                                       "/opt/axiam/lib", out, sizeof(out)));
+    TEST_ASSERT_EQUAL_STRING("/opt/axiam/lib/libaxiam_opaque_ffi.dylib", out);
+    TEST_ASSERT_EQUAL_INT(0, axiam_opaque_library_path(AXIAM_OPAQUE_OS_DARWIN, "",
+                                                       "/opt/axiam/lib", out, sizeof(out)));
+    TEST_ASSERT_EQUAL_CHAR('/', out[0]);
+}
+
+static void test_darwin_without_an_absolute_directory_refuses_never_a_bare_name(void) {
+    char out[PATH_MAX];
+    TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_DARWIN, NULL, NULL,
+                                                        out, sizeof(out)));
+    TEST_ASSERT_EQUAL_STRING("", out);
+    TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_DARWIN, NULL, "",
+                                                        out, sizeof(out)));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_DARWIN, NULL, "lib",
+                                                        out, sizeof(out)));
+    TEST_ASSERT_EQUAL_STRING("", out);
+}
+
+static void test_an_override_must_be_absolute_on_every_platform(void) {
+    char out[PATH_MAX];
+    axiam_opaque_os_t oses[] = { AXIAM_OPAQUE_OS_ELF, AXIAM_OPAQUE_OS_DARWIN };
+    for (size_t i = 0; i < 2; i++) {
+        TEST_ASSERT_EQUAL_INT(0, axiam_opaque_library_path(oses[i], "/srv/libx.dylib",
+                                                           "/ignored", out, sizeof(out)));
+        TEST_ASSERT_EQUAL_STRING("/srv/libx.dylib", out);
+        TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(oses[i], "libx.dylib", "/ignored",
+                                                            out, sizeof(out)));
+        TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(oses[i], "./libx.dylib", NULL,
+                                                            out, sizeof(out)));
+    }
+}
+
+static void test_elf_keeps_the_loader_search_which_never_reads_the_cwd(void) {
+    char out[PATH_MAX];
+    TEST_ASSERT_EQUAL_INT(0, axiam_opaque_library_path(AXIAM_OPAQUE_OS_ELF, NULL, NULL,
+                                                       out, sizeof(out)));
+    TEST_ASSERT_EQUAL_STRING("libaxiam_opaque_ffi.so", out);
+}
+
+static void test_a_path_that_does_not_fit_is_refused_not_truncated(void) {
+    char out[16];
+    TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_DARWIN, NULL,
+                                                        "/a/long/directory", out, sizeof(out)));
+    TEST_ASSERT_EQUAL_STRING("", out);
+    TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_ELF,
+                                                        "/a/long/override/path.so", NULL,
+                                                        out, sizeof(out)));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_ELF, NULL, NULL, NULL, 8));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_ELF, NULL, NULL, out, 0));
+}
+
+static void test_the_sdk_directory_is_absolute_and_exists(void) {
+    char dir[PATH_MAX];
+    TEST_ASSERT_EQUAL_INT(0, axiam_opaque_sdk_dir(dir, sizeof(dir)));
+    TEST_ASSERT_EQUAL_CHAR('/', dir[0]);
+    struct stat st;
+    TEST_ASSERT_EQUAL_INT(0, stat(dir, &st));
+    TEST_ASSERT_TRUE(S_ISDIR(st.st_mode));
+
+    char tiny[2];
+    TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_sdk_dir(tiny, sizeof(tiny)));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_sdk_dir(NULL, 0));
 }
 
 static void test_a_library_missing_one_export_is_refused(void) {
@@ -693,6 +794,13 @@ int main(void) {
     RUN_TEST(test_the_real_loader_reports_absent_and_memoizes_that);
     RUN_TEST(test_the_real_loader_resolves_every_symbol_of_a_real_library);
     RUN_TEST(test_a_library_missing_one_export_is_refused);
+    RUN_TEST(test_a_relative_override_is_refused_not_resolved_against_the_cwd);
+    RUN_TEST(test_darwin_resolves_beside_the_sdk_image_by_absolute_path);
+    RUN_TEST(test_darwin_without_an_absolute_directory_refuses_never_a_bare_name);
+    RUN_TEST(test_an_override_must_be_absolute_on_every_platform);
+    RUN_TEST(test_elf_keeps_the_loader_search_which_never_reads_the_cwd);
+    RUN_TEST(test_a_path_that_does_not_fit_is_refused_not_truncated);
+    RUN_TEST(test_the_sdk_directory_is_absolute_and_exists);
     RUN_TEST(test_a_library_that_reports_itself_unusable_is_not_adopted);
     RUN_TEST(test_a_full_round_trip_through_the_real_binding);
     RUN_TEST(test_a_real_library_refusal_reports_its_own_message);

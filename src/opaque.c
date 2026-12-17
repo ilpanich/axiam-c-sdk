@@ -25,6 +25,7 @@
  *     file never frees one afterwards.
  */
 #include <dlfcn.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,13 +39,76 @@
  * Loading
  * ---------------------------------------------------------------------- */
 
-/* The platform default. A bare name, so the dynamic loader resolves it from
- * its own search path — dlopen() is handed the string as-is. */
+/* The library's file name on each platform. On ELF platforms it is handed to
+ * dlopen() as a bare name: glibc's search (LD_LIBRARY_PATH, the ld.so cache,
+ * the system directories) never includes the working directory. On Apple it is
+ * NEVER handed over bare — dyld's leaf-name search may consult the working
+ * directory — and is only ever joined to an absolute directory
+ * (axiam_opaque_library_path() below; SB-31, N27). */
+#define AXIAM_OPAQUE_ELF_LIBRARY "libaxiam_opaque_ffi.so"
+#define AXIAM_OPAQUE_DARWIN_LIBRARY "libaxiam_opaque_ffi.dylib"
+
 #if defined(__APPLE__)
-#define AXIAM_OPAQUE_DEFAULT_LIBRARY "libaxiam_opaque_ffi.dylib"
+#define AXIAM_OPAQUE_HOST_OS AXIAM_OPAQUE_OS_DARWIN
 #else
-#define AXIAM_OPAQUE_DEFAULT_LIBRARY "libaxiam_opaque_ffi.so"
+#define AXIAM_OPAQUE_HOST_OS AXIAM_OPAQUE_OS_ELF
 #endif
+
+int axiam_opaque_library_path(axiam_opaque_os_t os, const char *override,
+                              const char *sdk_dir, char *out, size_t out_len) {
+    if (!out || out_len == 0) return -1;
+    out[0] = '\0';
+
+    int n;
+    if (override && override[0]) {
+        /* An operator's override is taken as given — but only as an absolute
+         * path. A relative one is resolved against the working directory,
+         * which is exactly the search this function exists to keep out. */
+        if (override[0] != '/') return -1;
+        n = snprintf(out, out_len, "%s", override);
+    } else if (os == AXIAM_OPAQUE_OS_DARWIN) {
+        /* Beside the image that holds this SDK (libaxiam.dylib, or the
+         * executable it is linked into), or nothing: no bare-name fallback. */
+        if (!sdk_dir || sdk_dir[0] != '/') return -1;
+        n = snprintf(out, out_len, "%s/%s", sdk_dir, AXIAM_OPAQUE_DARWIN_LIBRARY);
+    } else {
+        n = snprintf(out, out_len, "%s", AXIAM_OPAQUE_ELF_LIBRARY);
+    }
+    if (n < 0 || (size_t)n >= out_len) {
+        out[0] = '\0';
+        return -1;
+    }
+    return 0;
+}
+
+int axiam_opaque_sdk_dir(char *out, size_t out_len) {
+    if (!out || out_len == 0) return -1;
+    out[0] = '\0';
+
+    /* Any function of this SDK names the image it was linked into. The memcpy
+     * is the same function-to-object pointer conversion resolve_all() makes in
+     * the other direction. */
+    int (*self)(void) = axiam_opaque_available;
+    void *addr;
+    memcpy(&addr, &self, sizeof(addr));
+
+    Dl_info info;
+    if (dladdr(addr, &info) == 0 || !info.dli_fname) return -1;
+
+    char resolved[PATH_MAX];
+    if (!realpath(info.dli_fname, resolved) || resolved[0] != '/') return -1;
+
+    char *slash = strrchr(resolved, '/');
+    if (slash == resolved) slash[1] = '\0'; /* the image sits in "/" */
+    else *slash = '\0';
+
+    int n = snprintf(out, out_len, "%s", resolved);
+    if (n < 0 || (size_t)n >= out_len) {
+        out[0] = '\0';
+        return -1;
+    }
+    return 0;
+}
 
 /* The resolved vtable. `g_attempted` memoizes FAILURE as well as success:
  * retrying dlopen() on every login is a per-request filesystem walk for a file
@@ -94,7 +158,16 @@ static const axiam_opaque_native_t *load_locked(void) {
     g_attempted = 1;
 
     const char *override = getenv(AXIAM_OPAQUE_LIBRARY_ENV);
-    const char *path = (override && override[0]) ? override : AXIAM_OPAQUE_DEFAULT_LIBRARY;
+    /* Computed on every platform (once per process: the outcome is memoized)
+     * and consulted only where the rule needs it. An empty string on failure
+     * is not absolute, so the Darwin rule then refuses. */
+    char sdk_dir[PATH_MAX];
+    (void)axiam_opaque_sdk_dir(sdk_dir, sizeof(sdk_dir));
+
+    /* SB-31 (N27): the one string dlopen() is handed comes from here. */
+    char path[PATH_MAX];
+    if (axiam_opaque_library_path(AXIAM_OPAQUE_HOST_OS, override, sdk_dir, path, sizeof(path)) != 0)
+        return NULL;
 
     /* RTLD_NOW so a missing symbol is a failure to load rather than a crash at
      * the first login. No dlclose(): the vtable is memoized for the process
@@ -286,9 +359,10 @@ static axiam_error_kind_t start(axiam_opaque_exchange_t *x, const char *password
          * reset a password that works. */
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0,
                         "OPAQUE is not available: the shared library `libaxiam_opaque_ffi` "
-                        "could not be loaded. Download the asset for your platform, then put "
-                        "it on the system library path or set " AXIAM_OPAQUE_LIBRARY_ENV
-                        " to its full path.");
+                        "could not be loaded. Download the asset for your platform, then set "
+                        AXIAM_OPAQUE_LIBRARY_ENV " to its absolute path (on Linux, the system "
+                        "library path also works; on macOS the only default is the directory "
+                        "of the image that holds this SDK).");
         return AXIAM_ERR_NETWORK;
     }
 
