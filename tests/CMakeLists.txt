@@ -90,6 +90,14 @@ target_compile_definitions(test_opaque_binding PRIVATE
     AXIAM_OPAQUE_STUB_PATH="$<TARGET_FILE:axiam_opaque_stub>"
     AXIAM_OPAQUE_STUB_INCOMPLETE_PATH="$<TARGET_FILE:axiam_opaque_stub_incomplete>")
 
+# glibc reports the main executable's dladdr name as argv[0], as given. Start the binary by a
+# RELATIVE path and require the whole suite (including the SDK-directory test) to still pass.
+if(UNIX AND NOT APPLE)
+    add_test(NAME test_opaque_binding_relative_launch
+        COMMAND sh -c "cd \"$1\" && ./\"$2\"" sh
+                "$<TARGET_FILE_DIR:test_opaque_binding>" "$<TARGET_FILE_NAME:test_opaque_binding>")
+endif()
+
 # ---- D5: §16 retry, §17 decision memo, §18 close(), §19 telemetry.
 # Reaches into internal.h for the injected PRNG / injected sleep seams §16.7
 # requires; the assertions themselves go through the public check_access

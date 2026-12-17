@@ -116,12 +116,22 @@ int axiam_opaque_sdk_dir(char *out, size_t out_len) {
 
     Dl_info info;
     if (dladdr(addr, &info) == 0 || !info.dli_fname) return -1;
-    /* A relative name would be resolved by realpath() against the working
-     * directory: refuse rather than guess where the image is. */
-    if (info.dli_fname[0] != '/') return -1;
-
     char resolved[PATH_MAX];
-    if (!realpath(info.dli_fname, resolved) || resolved[0] != '/') return -1;
+    if (info.dli_fname[0] == '/') {
+        if (!realpath(info.dli_fname, resolved) || resolved[0] != '/') return -1;
+    } else {
+#if defined(__linux__)
+        /* glibc reports the main executable's name as argv[0], as given, so a
+         * relative name is normal there. realpath() would resolve it against the
+         * working directory, which the caller can point anywhere; the kernel's
+         * own record of the running image does not depend on it. */
+        if (!realpath("/proc/self/exe", resolved) || resolved[0] != '/') return -1;
+#else
+        /* A relative name would be resolved by realpath() against the working
+         * directory: refuse rather than guess where the image is. */
+        return -1;
+#endif
+    }
 
     char *slash = strrchr(resolved, '/');
     if (slash == resolved) slash[1] = '\0'; /* the image sits in "/" */
