@@ -90,6 +90,14 @@ target_compile_definitions(test_opaque_binding PRIVATE
     AXIAM_OPAQUE_STUB_PATH="$<TARGET_FILE:axiam_opaque_stub>"
     AXIAM_OPAQUE_STUB_INCOMPLETE_PATH="$<TARGET_FILE:axiam_opaque_stub_incomplete>")
 
+# glibc reports the main executable's dladdr name as argv[0], as given. Start the binary by a
+# RELATIVE path and require the whole suite (including the SDK-directory test) to still pass.
+if(UNIX AND NOT APPLE)
+    add_test(NAME test_opaque_binding_relative_launch
+        COMMAND sh -c "cd \"$1\" && ./\"$2\"" sh
+                "$<TARGET_FILE_DIR:test_opaque_binding>" "$<TARGET_FILE_NAME:test_opaque_binding>")
+endif()
+
 # ---- D5: §16 retry, §17 decision memo, §18 close(), §19 telemetry.
 # Reaches into internal.h for the injected PRNG / injected sleep seams §16.7
 # requires; the assertions themselves go through the public check_access
@@ -577,3 +585,12 @@ if(AXIAM_BUILD_SHARED AND UNIX AND NOT APPLE)
             -DLIB=$<TARGET_FILE:axiam> -DEXPECTED=libaxiam.so.4
             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_soname.cmake)
 endif()
+
+# CONTRACT.md §3a (N12): the inbound double-submit CSRF check in the framework-agnostic guard (N20).
+add_executable(test_guard_csrf test_guard_csrf.c)
+target_include_directories(test_guard_csrf PRIVATE ${AXIAM_TEST_INCLUDES})
+target_link_libraries(test_guard_csrf PRIVATE ${AXIAM_TEST_LINK} axiam_jwtfix)
+if(AXIAM_ENABLE_COVERAGE)
+    target_link_options(test_guard_csrf PRIVATE --coverage)
+endif()
+add_test(NAME test_guard_csrf COMMAND test_guard_csrf)

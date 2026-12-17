@@ -6,9 +6,37 @@
 #include "cJSON.h"
 #include "internal.h"
 
-/* Extract the bearer/cookie session token from request headers. Returns a
- * heap copy (caller frees) or NULL when absent. */
-static char *extract_token(const axiam_headers_t *headers) {
+/* Where the guard's credential came from (CONTRACT §3a rule 1). */
+typedef enum { CRED_NONE = 0, CRED_BEARER, CRED_COOKIE } cred_source_t;
+
+/* Find the value of the cookie NAMED `name` in a Cookie header value: an exact
+ * name match on a pair boundary (start of header, or after ';' / spaces), never a
+ * substring ("x_axiam_access=" is not "axiam_access="). The value ends at ';' or
+ * a space. Returns a heap copy (caller frees) or NULL when absent or empty. */
+static char *cookie_value(const char *cookie, const char *name) {
+    size_t nlen = strlen(name);
+    const char *p = cookie;
+    while (*p) {
+        while (*p == ' ' || *p == ';') p++;
+        if (strncmp(p, name, nlen) == 0 && p[nlen] == '=') {
+            const char *pos = p + nlen + 1;
+            const char *end = pos;
+            while (*end && *end != ';' && *end != ' ') end++;
+            if (end == pos) return NULL;
+            size_t n = (size_t)(end - pos);
+            char *v = malloc(n + 1);
+            if (v) { memcpy(v, pos, n); v[n] = '\0'; }
+            return v;
+        }
+        while (*p && *p != ';') p++;
+    }
+    return NULL;
+}
+
+/* Extract the bearer/cookie session token from request headers, recording which
+ * source supplied it. Returns a heap copy (caller frees) or NULL when absent. */
+static char *extract_credential(const axiam_headers_t *headers, cred_source_t *source) {
+    *source = CRED_NONE;
     const char *auth = axiam_kv_get(headers, "Authorization");
     if (auth) {
         const char *p = auth;
@@ -16,25 +44,48 @@ static char *extract_token(const axiam_headers_t *headers) {
         if (strncasecmp(p, "Bearer ", 7) == 0) {
             p += 7;
             while (*p == ' ') p++;
-            if (*p) return axiam_strdup0(p);
+            if (*p) { *source = CRED_BEARER; return axiam_strdup0(p); }
         }
     }
     const char *cookie = axiam_kv_get(headers, "Cookie");
     if (cookie) {
-        const char *needle = "axiam_access=";
-        const char *pos = strstr(cookie, needle);
-        if (pos) {
-            pos += strlen(needle);
-            const char *end = pos;
-            while (*end && *end != ';' && *end != ' ') end++;
-            if (end > pos) {
-                size_t n = (size_t)(end - pos);
-                char *tok = malloc(n + 1);
-                if (tok) { memcpy(tok, pos, n); tok[n] = '\0'; return tok; }
-            }
-        }
+        char *tok = cookie_value(cookie, "axiam_access");
+        if (tok) { *source = CRED_COOKIE; return tok; }
     }
     return NULL;
+}
+
+/* Constant-time equality over two NUL-terminated strings (length is not secret). */
+static int ct_str_equal(const char *a, const char *b) {
+    size_t la = strlen(a), lb = strlen(b);
+    unsigned char diff = (unsigned char)(la != lb);
+    size_t n = la < lb ? la : lb;
+    for (size_t i = 0; i < n; i++) diff |= (unsigned char)(a[i] ^ b[i]);
+    return diff == 0;
+}
+
+static int method_is_safe(const char *method) {
+    /* Exact, case-sensitive (HTTP methods are): "get" is not GET, and a
+     * locale-folded comparison could equate other spellings with it. */
+    return strcmp(method, "GET") == 0 || strcmp(method, "HEAD") == 0 ||
+           strcmp(method, "OPTIONS") == 0;
+}
+
+/* CONTRACT §3a: a cookie-sourced credential on a non-safe method needs
+ * X-CSRF-Token equal (constant time) to the axiam_csrf cookie. `method` NULL means
+ * the caller used an entry point that cannot say — a cookie credential is then
+ * refused outright, because the request might be state-changing. Returns 1 when
+ * the request may proceed. Bearer credentials are exempt and never reach here. */
+static int cookie_request_allowed(const axiam_headers_t *headers, const char *method) {
+    if (!method || !method[0]) return 0;
+    if (method_is_safe(method)) return 1;
+    const char *hdr = axiam_kv_get(headers, "X-CSRF-Token");
+    const char *cookie = axiam_kv_get(headers, "Cookie");
+    if (!hdr || !hdr[0] || !cookie) return 0;
+    char *csrf = cookie_value(cookie, "axiam_csrf");
+    int ok = csrf && ct_str_equal(hdr, csrf);
+    free(csrf);
+    return ok;
 }
 
 /* Verify the request token and return its claims JSON (caller frees).
@@ -46,10 +97,18 @@ static char *extract_token(const axiam_headers_t *headers) {
  * trust anchor is organization-wide, so without the tenant assertion a token
  * minted for a sibling tenant would be admitted; without the expiry check an
  * expired token would be admitted forever. Every one fails closed (401). */
-static char *verify_and_claims(axiam_client_t *client, const axiam_headers_t *headers,
+static char *verify_and_claims(axiam_client_t *client, const char *method,
+                               const axiam_headers_t *headers,
                                axiam_guard_status_t *status) {
-    char *token = extract_token(headers);
+    cred_source_t source;
+    char *token = extract_credential(headers, &source);
     if (!token) { *status = AXIAM_GUARD_UNAUTHENTICATED; return NULL; }
+    /* §3a rule 2: before any verification or §11 decision can admit the request. */
+    if (source == CRED_COOKIE && !cookie_request_allowed(headers, method)) {
+        free(token);
+        *status = AXIAM_GUARD_DENIED;
+        return NULL;
+    }
     char *claims = NULL;
     axiam_error_t err;
     axiam_error_kind_t k = axiam_jwt_verify_ex(client, token, AXIAM_JWT_VERIFY_STRICT,
@@ -62,13 +121,18 @@ static char *verify_and_claims(axiam_client_t *client, const axiam_headers_t *he
     return NULL;
 }
 
-axiam_guard_status_t axiam_require_auth(axiam_client_t *client,
-                                        const axiam_headers_t *headers) {
+axiam_guard_status_t axiam_require_auth_ex(axiam_client_t *client, const char *method,
+                                           const axiam_headers_t *headers) {
     if (!client) return AXIAM_GUARD_UNAVAILABLE;
     axiam_guard_status_t st;
-    char *claims = verify_and_claims(client, headers, &st);
+    char *claims = verify_and_claims(client, method, headers, &st);
     free(claims);
-    return st; /* ALLOW / UNAUTHENTICATED / UNAVAILABLE */
+    return st; /* ALLOW / UNAUTHENTICATED / DENIED (§3a) / UNAVAILABLE */
+}
+
+axiam_guard_status_t axiam_require_auth(axiam_client_t *client,
+                                        const axiam_headers_t *headers) {
+    return axiam_require_auth_ex(client, NULL, headers);
 }
 
 /*
@@ -117,7 +181,7 @@ static char *mint_challenge(axiam_client_t *client,
  * axiam_require_access_uma() is this with one. One body, so the two entry points
  * cannot drift on the outcome mapping.
  */
-static axiam_guard_status_t require_access_impl(axiam_client_t *client,
+static axiam_guard_status_t require_access_impl(axiam_client_t *client, const char *method,
                                                 const axiam_headers_t *headers,
                                                 const char *action, const char *resource_id,
                                                 const char *scope,
@@ -130,8 +194,8 @@ static axiam_guard_status_t require_access_impl(axiam_client_t *client,
     if (!resource_id || resource_id[0] == '\0') return AXIAM_GUARD_BAD_REQUEST;
 
     axiam_guard_status_t st;
-    char *claims = verify_and_claims(client, headers, &st);
-    if (!claims) return st; /* 401 or 503 */
+    char *claims = verify_and_claims(client, method, headers, &st);
+    if (!claims) return st; /* 401, 403 (§3a) or 503 */
 
     /* §11.2(2): subject propagation — check on behalf of the authenticated user. */
     char *subject = NULL;
@@ -170,11 +234,30 @@ static axiam_guard_status_t require_access_impl(axiam_client_t *client,
     return out;
 }
 
+axiam_guard_status_t axiam_require_access_ex(axiam_client_t *client, const char *method,
+                                             const axiam_headers_t *headers,
+                                             const char *action, const char *resource_id,
+                                             const char *scope) {
+    return require_access_impl(client, method, headers, action, resource_id, scope,
+                               NULL, NULL, NULL);
+}
+
 axiam_guard_status_t axiam_require_access(axiam_client_t *client,
                                           const axiam_headers_t *headers,
                                           const char *action, const char *resource_id,
                                           const char *scope) {
-    return require_access_impl(client, headers, action, resource_id, scope, NULL, NULL, NULL);
+    return axiam_require_access_ex(client, NULL, headers, action, resource_id, scope);
+}
+
+axiam_guard_status_t axiam_require_access_uma_ex(axiam_client_t *client, const char *method,
+                                                 const axiam_headers_t *headers,
+                                                 const char *action, const char *resource_id,
+                                                 const char *scope,
+                                                 const axiam_uma_challenger_t *challenger,
+                                                 char **out_challenge) {
+    if (out_challenge) *out_challenge = NULL;
+    return require_access_impl(client, method, headers, action, resource_id, scope,
+                               challenger, out_challenge, NULL);
 }
 
 axiam_guard_status_t axiam_require_access_uma(axiam_client_t *client,
@@ -183,17 +266,16 @@ axiam_guard_status_t axiam_require_access_uma(axiam_client_t *client,
                                               const char *scope,
                                               const axiam_uma_challenger_t *challenger,
                                               char **out_challenge) {
-    if (out_challenge) *out_challenge = NULL;
-    return require_access_impl(client, headers, action, resource_id, scope,
-                               challenger, out_challenge, NULL);
+    return axiam_require_access_uma_ex(client, NULL, headers, action, resource_id, scope,
+                                       challenger, out_challenge);
 }
 
-axiam_guard_status_t axiam_require_role(axiam_client_t *client,
-                                        const axiam_headers_t *headers,
-                                        const char *const *roles, size_t n_roles) {
+axiam_guard_status_t axiam_require_role_ex(axiam_client_t *client, const char *method,
+                                           const axiam_headers_t *headers,
+                                           const char *const *roles, size_t n_roles) {
     if (!client) return AXIAM_GUARD_UNAVAILABLE;
     axiam_guard_status_t st;
-    char *claims = verify_and_claims(client, headers, &st);
+    char *claims = verify_and_claims(client, method, headers, &st);
     if (!claims) return st;
 
     int matched = 0;
@@ -214,6 +296,12 @@ axiam_guard_status_t axiam_require_role(axiam_client_t *client,
     }
     free(claims);
     return matched ? AXIAM_GUARD_ALLOW : AXIAM_GUARD_DENIED;
+}
+
+axiam_guard_status_t axiam_require_role(axiam_client_t *client,
+                                        const axiam_headers_t *headers,
+                                        const char *const *roles, size_t n_roles) {
+    return axiam_require_role_ex(client, NULL, headers, roles, n_roles);
 }
 
 /*
@@ -241,7 +329,8 @@ axiam_guard_status_t axiam_require_role(axiam_client_t *client,
  * the exact extraction the verification path uses, so this can never
  * disagree with it about what counts as "presented". */
 static int credential_was_presented(const axiam_headers_t *headers) {
-    char *token = extract_token(headers);
+    cred_source_t source;
+    char *token = extract_credential(headers, &source);
     int present = token != NULL;
     free(token);
     return present;
@@ -262,11 +351,11 @@ static char *challenge_for_401(axiam_client_t *client, const axiam_headers_t *he
     return axiam_bearer_challenge(&opts, &err);
 }
 
-axiam_guard_status_t axiam_require_auth_mcp(axiam_client_t *client,
-                                            const axiam_headers_t *headers,
-                                            char **out_challenge) {
+axiam_guard_status_t axiam_require_auth_mcp_ex(axiam_client_t *client, const char *method,
+                                               const axiam_headers_t *headers,
+                                               char **out_challenge) {
     if (out_challenge) *out_challenge = NULL;
-    axiam_guard_status_t st = axiam_require_auth(client, headers);
+    axiam_guard_status_t st = axiam_require_auth_ex(client, method, headers);
     if (!client || !out_challenge) return st;
     /* §28.5 rule 4: every 401 the guard emits carries the challenge.
      * Rule 7: no other response is touched — not ALLOW (200), not
@@ -277,14 +366,14 @@ axiam_guard_status_t axiam_require_auth_mcp(axiam_client_t *client,
     return st;
 }
 
-axiam_guard_status_t axiam_require_access_mcp(axiam_client_t *client,
-                                              const axiam_headers_t *headers,
-                                              const char *action, const char *resource_id,
-                                              const char *scope,
-                                              char **out_challenge) {
+axiam_guard_status_t axiam_require_access_mcp_ex(axiam_client_t *client, const char *method,
+                                                 const axiam_headers_t *headers,
+                                                 const char *action, const char *resource_id,
+                                                 const char *scope,
+                                                 char **out_challenge) {
     if (out_challenge) *out_challenge = NULL;
     char *reason_code = NULL;
-    axiam_guard_status_t st = require_access_impl(client, headers, action, resource_id, scope,
+    axiam_guard_status_t st = require_access_impl(client, method, headers, action, resource_id, scope,
                                                   NULL, NULL, &reason_code);
     if (!client || !out_challenge) {
         free(reason_code);
@@ -309,4 +398,19 @@ axiam_guard_status_t axiam_require_access_mcp(axiam_client_t *client,
     }
     free(reason_code);
     return st;
+}
+
+axiam_guard_status_t axiam_require_auth_mcp(axiam_client_t *client,
+                                            const axiam_headers_t *headers,
+                                            char **out_challenge) {
+    return axiam_require_auth_mcp_ex(client, NULL, headers, out_challenge);
+}
+
+axiam_guard_status_t axiam_require_access_mcp(axiam_client_t *client,
+                                              const axiam_headers_t *headers,
+                                              const char *action, const char *resource_id,
+                                              const char *scope,
+                                              char **out_challenge) {
+    return axiam_require_access_mcp_ex(client, NULL, headers, action, resource_id, scope,
+                                       out_challenge);
 }

@@ -47,7 +47,21 @@ typedef enum axiam_guard_status {
  * from the real request. The guard reads:
  *   - "Authorization: Bearer <jwt>"  or
  *   - "Cookie: axiam_access=<jwt>"   (session cookie)
- * to obtain the caller's identity token.
+ * to obtain the caller's identity token, and, for a cookie-sourced credential on
+ * a state-changing request, "X-CSRF-Token" and "Cookie: axiam_csrf=<value>".
+ *
+ * CONTRACT §3a (contract 1.68, N12 — the SECURITY CHANGE in 1.6.0): a credential
+ * taken from the `axiam_access` cookie is admitted on a method other than GET,
+ * HEAD or OPTIONS only when `X-CSRF-Token` is present and equals (constant time)
+ * the `axiam_csrf` cookie; otherwise the guard returns AXIAM_GUARD_DENIED (403),
+ * before any verification or authorization decision. A Bearer credential is exempt.
+ *
+ * The check needs the request method, which the original entry points
+ * (axiam_require_auth, axiam_require_role, axiam_require_access, ..._uma,
+ * ..._mcp, and the AXIAM_REQUIRE_* macros) never received. They therefore
+ * REFUSE a cookie-sourced credential outright with AXIAM_GUARD_DENIED — they
+ * cannot tell a read from a write. Bearer behaviour is unchanged. To admit
+ * cookie sessions, call the `_ex` entry points below, which take the method.
  */
 typedef axiam_kv_t axiam_headers_t;
 
@@ -213,7 +227,58 @@ axiam_guard_status_t axiam_require_access_mcp(axiam_client_t *client,
                                               const char *scope,
                                               char **out_challenge);
 
-/* --- §11 convenience macros (C analog of annotations). --- */
+/* --- §3a method-aware entry points (1.6.0) ---------------------------------
+ *
+ * Each `_ex` function is the same-named guard plus a `method` argument (the HTTP
+ * method, compared exactly and case-sensitively; "GET", "HEAD", "OPTIONS" are safe, anything else is
+ * state-changing). A NULL or empty `method` is treated as unknown: a Bearer
+ * credential is still admitted, a cookie-sourced one is refused (403). They share
+ * one implementation with the originals, so no outcome other than the cookie rule
+ * differs.
+ */
+
+/** axiam_require_auth() with the §3a double-submit check. */
+axiam_guard_status_t axiam_require_auth_ex(axiam_client_t *client, const char *method,
+                                           const axiam_headers_t *headers);
+
+/** axiam_require_role() with the §3a double-submit check. */
+axiam_guard_status_t axiam_require_role_ex(axiam_client_t *client, const char *method,
+                                           const axiam_headers_t *headers,
+                                           const char *const *roles, size_t n_roles);
+
+/** axiam_require_access() with the §3a double-submit check. */
+axiam_guard_status_t axiam_require_access_ex(axiam_client_t *client, const char *method,
+                                             const axiam_headers_t *headers,
+                                             const char *action, const char *resource_id,
+                                             const char *scope);
+
+/** axiam_require_access_uma() with the §3a double-submit check. */
+axiam_guard_status_t axiam_require_access_uma_ex(axiam_client_t *client, const char *method,
+                                                 const axiam_headers_t *headers,
+                                                 const char *action, const char *resource_id,
+                                                 const char *scope,
+                                                 const axiam_uma_challenger_t *challenger,
+                                                 char **out_challenge);
+
+/** axiam_require_auth_mcp() with the §3a double-submit check. A §3a 403 carries no challenge. */
+axiam_guard_status_t axiam_require_auth_mcp_ex(axiam_client_t *client, const char *method,
+                                               const axiam_headers_t *headers,
+                                               char **out_challenge);
+
+/** axiam_require_access_mcp() with the §3a double-submit check. A §3a 403 carries no challenge. */
+axiam_guard_status_t axiam_require_access_mcp_ex(axiam_client_t *client, const char *method,
+                                                 const axiam_headers_t *headers,
+                                                 const char *action, const char *resource_id,
+                                                 const char *scope,
+                                                 char **out_challenge);
+
+/* --- §11 convenience macros (C analog of annotations). ---
+ *
+ * The AXIAM_REQUIRE_* macros below expand to the ORIGINAL guards, which take no
+ * method: they admit Bearer credentials only and REFUSE a cookie-sourced one
+ * (§3a — the request might be state-changing). For cookie sessions use the
+ * AXIAM_REQUIRE_*_EX variants, which pass the HTTP method to the `_ex` entry points.
+ */
 
 /** Evaluate to the guard status for (action, resource, scope). */
 #define AXIAM_REQUIRE_ACCESS(client, headers, action, resource, scope) \
@@ -226,6 +291,18 @@ axiam_guard_status_t axiam_require_access_mcp(axiam_client_t *client,
 /** Evaluate to the guard status for a local role check over a role array. */
 #define AXIAM_REQUIRE_ROLE(client, headers, roles, n) \
     axiam_require_role((client), (headers), (roles), (n))
+
+/** AXIAM_REQUIRE_ACCESS with the HTTP method, so a cookie credential can pass §3a. */
+#define AXIAM_REQUIRE_ACCESS_EX(client, method, headers, action, resource, scope) \
+    axiam_require_access_ex((client), (method), (headers), (action), (resource), (scope))
+
+/** AXIAM_REQUIRE_AUTH with the HTTP method, so a cookie credential can pass §3a. */
+#define AXIAM_REQUIRE_AUTH_EX(client, method, headers) \
+    axiam_require_auth_ex((client), (method), (headers))
+
+/** AXIAM_REQUIRE_ROLE with the HTTP method, so a cookie credential can pass §3a. */
+#define AXIAM_REQUIRE_ROLE_EX(client, method, headers, roles, n) \
+    axiam_require_role_ex((client), (method), (headers), (roles), (n))
 
 #ifdef __cplusplus
 }

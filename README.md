@@ -293,7 +293,7 @@ when `CMakeLists.txt`, the header macros and the CI matrix stop agreeing.
 include(FetchContent)
 FetchContent_Declare(axiam-c-sdk
   GIT_REPOSITORY https://github.com/ilpanich/axiam-c-sdk.git
-  GIT_TAG v1.5.7)
+  GIT_TAG v1.6.0)
 FetchContent_MakeAvailable(axiam-c-sdk)
 
 target_link_libraries(my_app PRIVATE axiam::axiam)
@@ -317,7 +317,7 @@ vcpkg install axiam-c-sdk --overlay-ports=./ports
 ### Conan
 
 ```sh
-conan create . --version=1.5.7
+conan create . --version=1.6.0
 ```
 
 ## Quickstart
@@ -774,6 +774,29 @@ Enforcement is unchanged: `axiam_require_access` returns `AXIAM_GUARD_DENIED`
 (403) for both refusals. The clause is about reporting, and the guard must not
 vary its behaviour on the code.
 
+### Cookie sessions and the §3a CSRF check (`_ex` guards, 1.6.0)
+
+A credential read from the `axiam_access` cookie is a browser-driven credential, so CONTRACT §3a
+requires the guard to run the double-submit check on every request that is not `GET`, `HEAD` or
+`OPTIONS`: `X-CSRF-Token` must be present and equal (constant time) to the `axiam_csrf` cookie, or
+the guard returns `AXIAM_GUARD_DENIED` (403) before verifying the token or asking for any
+authorization decision. A `Authorization: Bearer` credential is exempt.
+
+The check needs the request method, so the guards come in two forms:
+
+```c
+/* Pass the method your server gives you: */
+axiam_guard_status_t st = axiam_require_access_ex(client, "POST", headers,
+                                                  "orders:write", order_id, NULL);
+```
+
+`axiam_require_auth_ex`, `axiam_require_role_ex`, `axiam_require_access_ex`,
+`axiam_require_access_uma_ex`, `axiam_require_auth_mcp_ex` and `axiam_require_access_mcp_ex` are the
+`_ex` forms. The original functions, and the `AXIAM_REQUIRE_*` macros that call them, cannot know the
+method and therefore **refuse any cookie-sourced credential with 403**; Bearer requests behave as
+before. If your application authenticates browsers by cookie, move to the `_ex` forms. A NULL method
+is treated as unknown and refused for a cookie credential.
+
 ### Emitting a UMA challenge from the §11 guard (§20.3)
 
 `axiam_require_access_uma()` is `axiam_require_access()` plus one thing: on a denial, with a
@@ -902,8 +925,25 @@ The library is a **per-platform release asset** of
 [`ilpanich/axiam-opaque`](https://github.com/ilpanich/axiam-opaque), resolved
 with `dlopen()` at **run time** rather than linked. A consumer who never uses
 OPAQUE therefore needs nothing extra — and `axiam_opaque_available()` can
-honestly answer `0`. Install the library where the dynamic loader looks, or
-point `AXIAM_OPAQUE_LIBRARY` at it:
+honestly answer `0`. Where it is looked for:
+
+- **`AXIAM_OPAQUE_LIBRARY`**, when set, is the only candidate. It must be an
+  **absolute** path; a relative one is refused (it would resolve against the
+  process working directory).
+- **macOS:** otherwise only `libaxiam_opaque_ffi.dylib` in the directory of the
+  image that holds this SDK — `libaxiam.dylib`, or your executable when you link
+  `libaxiam.a` — opened by absolute path. The SDK never hands `dlopen()` a bare
+  name there, because dyld's leaf-name search may consult the working directory.
+  If that file is absent, OPAQUE is unavailable until `AXIAM_OPAQUE_LIBRARY` is set.
+- **Linux and other ELF platforms:** otherwise the bare `libaxiam_opaque_ffi.so`
+  through the dynamic loader's own search (`LD_LIBRARY_PATH`, the `ld.so` cache,
+  the system directories). That search does not include the working directory,
+  with two caveats: an **empty or relative element in `LD_LIBRARY_PATH`** (`a::b`, a
+  leading or trailing `:`, `lib`) is read against it, so the SDK **refuses** the bare
+  name then — OPAQUE is unavailable, with an error naming both variables, until you
+  fix `LD_LIBRARY_PATH` or set `AXIAM_OPAQUE_LIBRARY`; and a **relative `DT_RUNPATH`
+  / `DT_RPATH`** baked into your executable is outside the SDK's control, so build
+  without one (or set `AXIAM_OPAQUE_LIBRARY`).
 
 ```sh
 export AXIAM_OPAQUE_LIBRARY=/usr/local/lib/libaxiam_opaque_ffi.so

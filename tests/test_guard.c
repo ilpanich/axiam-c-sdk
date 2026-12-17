@@ -168,8 +168,12 @@ static void test_cookie_sourced_token(void) {
     char cookie[2048];
     snprintf(cookie, sizeof(cookie), "axiam_access=%s; other=1", g_token);
     axiam_headers_t *h = axiam_kv_append(NULL, "Cookie", cookie);
-    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW,
+    /* §3a (N20): the method-less entry point cannot tell a read from a write, so it
+     * refuses a cookie credential; a safe method through the _ex entry point admits it. */
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_DENIED,
         axiam_require_access(c, h, "a", "44444444-4444-4444-4444-444444444444", NULL));
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW,
+        axiam_require_access_ex(c, "GET", h, "a", "44444444-4444-4444-4444-444444444444", NULL));
     axiam_kv_free(h);
     axiam_client_free(c);
 }

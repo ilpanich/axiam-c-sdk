@@ -154,7 +154,7 @@ static void test_cookie_axiam_access_value_ends_at_space(void) {
     snprintf(v, sizeof(v), "axiam_access=%s other=1", g_token);
     axiam_headers_t *h = axiam_kv_append(NULL, "Cookie", v);
     axiam_client_t *c = make_client();
-    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, axiam_require_auth(c, h));
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, axiam_require_auth_ex(c, "GET", h));
     axiam_kv_free(h);
     axiam_client_free(c);
 }
@@ -166,7 +166,7 @@ static void test_cookie_axiam_access_value_ends_at_string_end(void) {
     snprintf(v, sizeof(v), "axiam_access=%s", g_token);
     axiam_headers_t *h = axiam_kv_append(NULL, "Cookie", v);
     axiam_client_t *c = make_client();
-    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, axiam_require_auth(c, h));
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, axiam_require_auth_ex(c, "GET", h));
     axiam_kv_free(h);
     axiam_client_free(c);
 }

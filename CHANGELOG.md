@@ -6,6 +6,62 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Contract 1.72: re-vendored `CONTRACT.md`. §12.8 now binds the Go SDK's login glue; no new rule, no
+  new operation.
+
+### Security
+
+- **The OPAQUE library is never handed to `dlopen()` by bare name on macOS (SB-31,
+  audit lead N27).** With `AXIAM_OPAQUE_LIBRARY` unset, the loader passed
+  `libaxiam_opaque_ffi.dylib` as a leaf name, leaving dyld's search — which may
+  include the working directory — to pick the image that later receives the password.
+  On macOS the only default is now `libaxiam_opaque_ffi.dylib` beside the image that
+  holds this SDK, by absolute path; with neither that file nor the variable, OPAQUE
+  reports unavailable. Linux keeps the loader's search, which reads the working
+  directory only through an empty or relative `LD_LIBRARY_PATH` element (refused
+  below) or a relative `DT_RUNPATH`/`DT_RPATH` in the host binary (the deployer's).
+- **`AXIAM_OPAQUE_LIBRARY` must be an absolute path** on every platform. A relative
+  value was resolved against the working directory; it is now refused and OPAQUE
+  reports unavailable.
+- **Linux: an `LD_LIBRARY_PATH` with an empty or relative element is refused** when
+  `AXIAM_OPAQUE_LIBRARY` is unset (wave-7 review): the loader reads such an element as
+  the working directory, so the bare name could find a planted library. OPAQUE then
+  reports unavailable, naming both variables.
+- **Guard (wave-7 review):** the §3a safe-method test is exact and case-sensitive
+  (`get` is state-changing); `AXIAM_REQUIRE_*_EX` macros take the method, and the
+  method-less macros are documented as refusing cookie credentials. The SDK
+  directory helper refuses a non-absolute `dli_fname`.
+- **Upgrade note (macOS):** a library installed only on dyld's default search path
+  (for example `/usr/local/lib` while `libaxiam` lives elsewhere) is no longer found;
+  set `AXIAM_OPAQUE_LIBRARY` to its absolute path.
+
+## [1.6.0] - 2026-12-17
+
+### Security
+
+- **The framework-agnostic guard now applies the CONTRACT §3a double-submit CSRF check
+  (N12 / audit lead N20).** A credential taken from the `axiam_access` cookie was admitted
+  on any request, because the guard API carried no request method and never compared
+  `X-CSRF-Token` with the `axiam_csrf` cookie. A cookie-only `POST` was admitted by
+  `axiam_require_auth`, `axiam_require_role` and `axiam_require_access` (and the UMA and
+  MCP variants). The cookie name is also now matched exactly on a cookie-pair boundary
+  rather than by substring.
+- **Behaviour change for cookie sessions.** The existing entry points cannot know the
+  method, so they now refuse a cookie-sourced credential with `AXIAM_GUARD_DENIED` (403).
+  Bearer-authenticated requests are unaffected. Integrators who admit cookie sessions
+  must switch to the new `_ex` entry points, passing the request method.
+
+### Added
+
+- `axiam_require_auth_ex`, `axiam_require_role_ex`, `axiam_require_access_ex`,
+  `axiam_require_access_uma_ex`, `axiam_require_auth_mcp_ex` and
+  `axiam_require_access_mcp_ex`: the same guards with a `method` argument. A cookie
+  credential on a method other than GET/HEAD/OPTIONS needs `X-CSRF-Token` equal
+  (constant time) to the `axiam_csrf` cookie, else 403, checked before verification and
+  before any authorization decision; a NULL method is treated as unknown and refused.
+
 ## [1.5.7] - 2026-12-15
 
 ### Changed
