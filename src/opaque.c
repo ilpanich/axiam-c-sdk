@@ -41,7 +41,11 @@
 
 /* The library's file name on each platform. On ELF platforms it is handed to
  * dlopen() as a bare name: glibc's search (LD_LIBRARY_PATH, the ld.so cache,
- * the system directories) never includes the working directory. On Apple it is
+ * the system directories) does not include the working directory UNLESS
+ * LD_LIBRARY_PATH holds an empty or relative element (an empty element means
+ * "."), and a relative DT_RUNPATH/DT_RPATH of the host binary is resolved the
+ * same way. The first is refused here (axiam_opaque_ld_path_is_safe); the
+ * second is the deployer's build, outside this SDK's reach. On Apple it is
  * NEVER handed over bare — dyld's leaf-name search may consult the working
  * directory — and is only ever joined to an absolute directory
  * (axiam_opaque_library_path() below; SB-31, N27). */
@@ -54,8 +58,22 @@
 #define AXIAM_OPAQUE_HOST_OS AXIAM_OPAQUE_OS_ELF
 #endif
 
+int axiam_opaque_ld_path_is_safe(const char *ld_library_path) {
+    if (!ld_library_path || !ld_library_path[0]) return 1; /* unset or empty variable: no elements */
+    const char *p = ld_library_path;
+    for (;;) {
+        /* An element is empty (read as the working directory) or relative
+         * (resolved against it); both let a planted file be found. */
+        if (*p != '/') return 0;
+        const char *colon = strchr(p, ':');
+        if (!colon) return 1;
+        p = colon + 1; /* a trailing colon leaves an empty last element: *p == '\0' */
+    }
+}
+
 int axiam_opaque_library_path(axiam_opaque_os_t os, const char *override,
-                              const char *sdk_dir, char *out, size_t out_len) {
+                              const char *sdk_dir, const char *ld_library_path,
+                              char *out, size_t out_len) {
     if (!out || out_len == 0) return -1;
     out[0] = '\0';
 
@@ -72,6 +90,10 @@ int axiam_opaque_library_path(axiam_opaque_os_t os, const char *override,
         if (!sdk_dir || sdk_dir[0] != '/') return -1;
         n = snprintf(out, out_len, "%s/%s", sdk_dir, AXIAM_OPAQUE_DARWIN_LIBRARY);
     } else {
+        /* The bare name goes through the loader's search, which reads the
+         * working directory when LD_LIBRARY_PATH names it, explicitly (a
+         * relative element) or by omission (an empty one). Refuse then. */
+        if (!axiam_opaque_ld_path_is_safe(ld_library_path)) return -1;
         n = snprintf(out, out_len, "%s", AXIAM_OPAQUE_ELF_LIBRARY);
     }
     if (n < 0 || (size_t)n >= out_len) {
@@ -94,6 +116,9 @@ int axiam_opaque_sdk_dir(char *out, size_t out_len) {
 
     Dl_info info;
     if (dladdr(addr, &info) == 0 || !info.dli_fname) return -1;
+    /* A relative name would be resolved by realpath() against the working
+     * directory: refuse rather than guess where the image is. */
+    if (info.dli_fname[0] != '/') return -1;
 
     char resolved[PATH_MAX];
     if (!realpath(info.dli_fname, resolved) || resolved[0] != '/') return -1;
@@ -166,7 +191,8 @@ static const axiam_opaque_native_t *load_locked(void) {
 
     /* SB-31 (N27): the one string dlopen() is handed comes from here. */
     char path[PATH_MAX];
-    if (axiam_opaque_library_path(AXIAM_OPAQUE_HOST_OS, override, sdk_dir, path, sizeof(path)) != 0)
+    if (axiam_opaque_library_path(AXIAM_OPAQUE_HOST_OS, override, sdk_dir,
+                                  getenv("LD_LIBRARY_PATH"), path, sizeof(path)) != 0)
         return NULL;
 
     /* RTLD_NOW so a missing symbol is a failure to load rather than a crash at
@@ -361,8 +387,10 @@ static axiam_error_kind_t start(axiam_opaque_exchange_t *x, const char *password
                         "OPAQUE is not available: the shared library `libaxiam_opaque_ffi` "
                         "could not be loaded. Download the asset for your platform, then set "
                         AXIAM_OPAQUE_LIBRARY_ENV " to its absolute path (on Linux, the system "
-                        "library path also works; on macOS the only default is the directory "
-                        "of the image that holds this SDK).");
+                        "library path also works unless LD_LIBRARY_PATH has an empty or relative "
+                        "element, which is refused: fix it or set " AXIAM_OPAQUE_LIBRARY_ENV
+                        "; on macOS the only default is the directory of the image that holds "
+                        "this SDK).");
         return AXIAM_ERR_NETWORK;
     }
 

@@ -728,7 +728,7 @@ const axiam_opaque_native_t *axiam_opaque_native(void);
 
 /** The loader's platform rule, injectable so a Linux test can run the macOS one. */
 typedef enum axiam_opaque_os {
-    AXIAM_OPAQUE_OS_ELF = 0,   /**< glibc & co.: the loader never searches the CWD. */
+    AXIAM_OPAQUE_OS_ELF = 0,   /**< glibc & co.: searches the CWD only via an empty/relative LD_LIBRARY_PATH element. */
     AXIAM_OPAQUE_OS_DARWIN = 1 /**< dyld: a bare name may resolve from the CWD. */
 } axiam_opaque_os_t;
 
@@ -739,10 +739,17 @@ typedef enum axiam_opaque_os {
  *    if relative;
  *  - otherwise on Darwin: `<sdk_dir>/libaxiam_opaque_ffi.dylib` when `sdk_dir`
  *    is absolute, else refused — never the bare name;
- *  - otherwise on ELF: the bare `libaxiam_opaque_ffi.so`.
+ *  - otherwise on ELF: the bare `libaxiam_opaque_ffi.so`, unless `ld_library_path`
+ *    (the LD_LIBRARY_PATH value, read by the caller) has an empty or non-absolute
+ *    element — the loader would then search the working directory — in which case
+ *    refused.
  */
 int axiam_opaque_library_path(axiam_opaque_os_t os, const char *override,
-                              const char *sdk_dir, char *out, size_t out_len);
+                              const char *sdk_dir, const char *ld_library_path,
+                              char *out, size_t out_len);
+
+/** 1 when every element of an LD_LIBRARY_PATH value is absolute (NULL/empty: 1). */
+int axiam_opaque_ld_path_is_safe(const char *ld_library_path);
 
 /** The absolute directory of the image that holds this SDK (dladdr + realpath). */
 int axiam_opaque_sdk_dir(char *out, size_t out_len);

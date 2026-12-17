@@ -937,7 +937,13 @@ honestly answer `0`. Where it is looked for:
   If that file is absent, OPAQUE is unavailable until `AXIAM_OPAQUE_LIBRARY` is set.
 - **Linux and other ELF platforms:** otherwise the bare `libaxiam_opaque_ffi.so`
   through the dynamic loader's own search (`LD_LIBRARY_PATH`, the `ld.so` cache,
-  the system directories), which never includes the working directory.
+  the system directories). That search does not include the working directory,
+  with two caveats: an **empty or relative element in `LD_LIBRARY_PATH`** (`a::b`, a
+  leading or trailing `:`, `lib`) is read against it, so the SDK **refuses** the bare
+  name then — OPAQUE is unavailable, with an error naming both variables, until you
+  fix `LD_LIBRARY_PATH` or set `AXIAM_OPAQUE_LIBRARY`; and a **relative `DT_RUNPATH`
+  / `DT_RPATH`** baked into your executable is outside the SDK's control, so build
+  without one (or set `AXIAM_OPAQUE_LIBRARY`).
 
 ```sh
 export AXIAM_OPAQUE_LIBRARY=/usr/local/lib/libaxiam_opaque_ffi.so

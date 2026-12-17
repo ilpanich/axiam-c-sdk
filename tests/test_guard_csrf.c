@@ -131,11 +131,15 @@ static void four_case(guard_fn g) {
     h = bearer_headers();
     TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, g(c, "POST", h));
     axiam_kv_free(h);
-    /* 4. GET (and HEAD/OPTIONS, any case) with the cookie and no header -> admitted. */
+    /* 4. GET, HEAD, OPTIONS (exact, upper case) with the cookie and no header -> admitted. */
     h = cookie_headers("x", NULL);
     TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, g(c, "GET", h));
-    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, g(c, "head", h));
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, g(c, "HEAD", h));
     TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, g(c, "OPTIONS", h));
+    /* Case-sensitive: "get" and a dotless-i "OPT\xC4\xB1ONS" are not safe methods (N-a). */
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_DENIED, g(c, "get", h));
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_DENIED, g(c, "Head", h));
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_DENIED, g(c, "OPT\xC4\xB1ONS", h));
     /* Unknown method: refused, never guessed safe. */
     TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_DENIED, g(c, NULL, h));
     TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_DENIED, g(c, "", h));
@@ -158,6 +162,23 @@ static void test_old_entry_points_still_admit_bearer(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, axiam_require_auth(c, h));
     TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, axiam_require_role(c, h, roles, 1));
     TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, axiam_require_access(c, h, "a", RES, NULL));
+    axiam_kv_free(h);
+    axiam_client_free(c);
+}
+
+/* The AXIAM_REQUIRE_*_EX macros take the method: a cookie session passes with a matching CSRF
+ * header, and the method-less macros still refuse it (N-b). */
+static void test_ex_macros_compile_and_work_for_cookie_sessions(void) {
+    axiam_client_t *c = make_client();
+    const char *roles[] = {"admin"};
+    axiam_headers_t *h = cookie_headers("x", "x");
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, AXIAM_REQUIRE_AUTH_EX(c, "POST", h));
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, AXIAM_REQUIRE_ROLE_EX(c, "POST", h, roles, 1));
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW, AXIAM_REQUIRE_ACCESS_EX(c, "POST", h, "a", RES, NULL));
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_DENIED, AXIAM_REQUIRE_AUTH(c, h));
+    axiam_kv_free(h);
+    h = cookie_headers("x", NULL);
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_DENIED, AXIAM_REQUIRE_AUTH_EX(c, "POST", h));
     axiam_kv_free(h);
     axiam_client_free(c);
 }
@@ -195,6 +216,7 @@ int main(void) {
     RUN_TEST(test_four_case_require_auth_mcp);
     RUN_TEST(test_four_case_require_access_mcp);
     RUN_TEST(test_old_entry_points_still_admit_bearer);
+    RUN_TEST(test_ex_macros_compile_and_work_for_cookie_sessions);
     RUN_TEST(test_cookie_names_match_exactly);
     return UNITY_END();
 }

@@ -230,7 +230,7 @@ axiam_guard_status_t axiam_require_access_mcp(axiam_client_t *client,
 /* --- §3a method-aware entry points (1.6.0) ---------------------------------
  *
  * Each `_ex` function is the same-named guard plus a `method` argument (the HTTP
- * method, case-insensitive; "GET", "HEAD", "OPTIONS" are safe, anything else is
+ * method, compared exactly and case-sensitively; "GET", "HEAD", "OPTIONS" are safe, anything else is
  * state-changing). A NULL or empty `method` is treated as unknown: a Bearer
  * credential is still admitted, a cookie-sourced one is refused (403). They share
  * one implementation with the originals, so no outcome other than the cookie rule
@@ -272,7 +272,13 @@ axiam_guard_status_t axiam_require_access_mcp_ex(axiam_client_t *client, const c
                                                  const char *scope,
                                                  char **out_challenge);
 
-/* --- §11 convenience macros (C analog of annotations). --- */
+/* --- §11 convenience macros (C analog of annotations). ---
+ *
+ * The AXIAM_REQUIRE_* macros below expand to the ORIGINAL guards, which take no
+ * method: they admit Bearer credentials only and REFUSE a cookie-sourced one
+ * (§3a — the request might be state-changing). For cookie sessions use the
+ * AXIAM_REQUIRE_*_EX variants, which pass the HTTP method to the `_ex` entry points.
+ */
 
 /** Evaluate to the guard status for (action, resource, scope). */
 #define AXIAM_REQUIRE_ACCESS(client, headers, action, resource, scope) \
@@ -285,6 +291,18 @@ axiam_guard_status_t axiam_require_access_mcp_ex(axiam_client_t *client, const c
 /** Evaluate to the guard status for a local role check over a role array. */
 #define AXIAM_REQUIRE_ROLE(client, headers, roles, n) \
     axiam_require_role((client), (headers), (roles), (n))
+
+/** AXIAM_REQUIRE_ACCESS with the HTTP method, so a cookie credential can pass §3a. */
+#define AXIAM_REQUIRE_ACCESS_EX(client, method, headers, action, resource, scope) \
+    axiam_require_access_ex((client), (method), (headers), (action), (resource), (scope))
+
+/** AXIAM_REQUIRE_AUTH with the HTTP method, so a cookie credential can pass §3a. */
+#define AXIAM_REQUIRE_AUTH_EX(client, method, headers) \
+    axiam_require_auth_ex((client), (method), (headers))
+
+/** AXIAM_REQUIRE_ROLE with the HTTP method, so a cookie credential can pass §3a. */
+#define AXIAM_REQUIRE_ROLE_EX(client, method, headers, roles, n) \
+    axiam_require_role_ex((client), (method), (headers), (roles), (n))
 
 #ifdef __cplusplus
 }

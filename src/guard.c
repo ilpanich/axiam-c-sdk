@@ -65,8 +65,10 @@ static int ct_str_equal(const char *a, const char *b) {
 }
 
 static int method_is_safe(const char *method) {
-    return strcasecmp(method, "GET") == 0 || strcasecmp(method, "HEAD") == 0 ||
-           strcasecmp(method, "OPTIONS") == 0;
+    /* Exact, case-sensitive (HTTP methods are): "get" is not GET, and a
+     * locale-folded comparison could equate other spellings with it. */
+    return strcmp(method, "GET") == 0 || strcmp(method, "HEAD") == 0 ||
+           strcmp(method, "OPTIONS") == 0;
 }
 
 /* CONTRACT §3a: a cookie-sourced credential on a non-safe method needs

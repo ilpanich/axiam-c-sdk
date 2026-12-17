@@ -212,22 +212,22 @@ static void test_a_relative_override_is_refused_not_resolved_against_the_cwd(voi
 static void test_darwin_resolves_beside_the_sdk_image_by_absolute_path(void) {
     char out[PATH_MAX];
     TEST_ASSERT_EQUAL_INT(0, axiam_opaque_library_path(AXIAM_OPAQUE_OS_DARWIN, NULL,
-                                                       "/opt/axiam/lib", out, sizeof(out)));
+                                                       "/opt/axiam/lib", NULL, out, sizeof(out)));
     TEST_ASSERT_EQUAL_STRING("/opt/axiam/lib/libaxiam_opaque_ffi.dylib", out);
     TEST_ASSERT_EQUAL_INT(0, axiam_opaque_library_path(AXIAM_OPAQUE_OS_DARWIN, "",
-                                                       "/opt/axiam/lib", out, sizeof(out)));
+                                                       "/opt/axiam/lib", NULL, out, sizeof(out)));
     TEST_ASSERT_EQUAL_CHAR('/', out[0]);
 }
 
 static void test_darwin_without_an_absolute_directory_refuses_never_a_bare_name(void) {
     char out[PATH_MAX];
     TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_DARWIN, NULL, NULL,
-                                                        out, sizeof(out)));
+                                                        NULL, out, sizeof(out)));
     TEST_ASSERT_EQUAL_STRING("", out);
     TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_DARWIN, NULL, "",
-                                                        out, sizeof(out)));
+                                                        NULL, out, sizeof(out)));
     TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_DARWIN, NULL, "lib",
-                                                        out, sizeof(out)));
+                                                        NULL, out, sizeof(out)));
     TEST_ASSERT_EQUAL_STRING("", out);
 }
 
@@ -236,32 +236,53 @@ static void test_an_override_must_be_absolute_on_every_platform(void) {
     axiam_opaque_os_t oses[] = { AXIAM_OPAQUE_OS_ELF, AXIAM_OPAQUE_OS_DARWIN };
     for (size_t i = 0; i < 2; i++) {
         TEST_ASSERT_EQUAL_INT(0, axiam_opaque_library_path(oses[i], "/srv/libx.dylib",
-                                                           "/ignored", out, sizeof(out)));
+                                                           "/ignored", NULL, out, sizeof(out)));
         TEST_ASSERT_EQUAL_STRING("/srv/libx.dylib", out);
         TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(oses[i], "libx.dylib", "/ignored",
-                                                            out, sizeof(out)));
+                                                            NULL, out, sizeof(out)));
         TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(oses[i], "./libx.dylib", NULL,
-                                                            out, sizeof(out)));
+                                                            NULL, out, sizeof(out)));
     }
 }
 
-static void test_elf_keeps_the_loader_search_which_never_reads_the_cwd(void) {
+static void test_elf_keeps_the_bare_name_when_ld_library_path_is_unset_or_all_absolute(void) {
     char out[PATH_MAX];
-    TEST_ASSERT_EQUAL_INT(0, axiam_opaque_library_path(AXIAM_OPAQUE_OS_ELF, NULL, NULL,
-                                                       out, sizeof(out)));
-    TEST_ASSERT_EQUAL_STRING("libaxiam_opaque_ffi.so", out);
+    const char *ok[] = { NULL, "", "/usr/local/lib", "/usr/local/lib:/opt/axiam/lib", "/a:/b:/c" };
+    for (size_t i = 0; i < sizeof(ok) / sizeof(ok[0]); i++) {
+        TEST_ASSERT_EQUAL_INT(0, axiam_opaque_library_path(AXIAM_OPAQUE_OS_ELF, NULL, NULL, ok[i],
+                                                           out, sizeof(out)));
+        TEST_ASSERT_EQUAL_STRING("libaxiam_opaque_ffi.so", out);
+    }
+}
+
+/* Review N-L1: an empty LD_LIBRARY_PATH element means "." and a relative one is resolved
+ * against the working directory; the bare name would then find a planted file there. */
+static void test_elf_refuses_the_bare_name_when_ld_library_path_has_an_empty_or_relative_element(void) {
+    char out[PATH_MAX];
+    const char *bad[] = { "/usr/local/lib:", ":/usr/local/lib", "/a::/b", "lib", "/a:rel/dir",
+                          ".", "/a:.", ":", "::" };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        TEST_ASSERT_EQUAL_INT_MESSAGE(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_ELF, NULL, NULL,
+                                                                    bad[i], out, sizeof(out)),
+                                      bad[i]);
+        TEST_ASSERT_EQUAL_STRING("", out);
+    }
+    /* An explicit absolute override is unaffected: it never goes through the search. */
+    TEST_ASSERT_EQUAL_INT(0, axiam_opaque_library_path(AXIAM_OPAQUE_OS_ELF, "/srv/lib.so", NULL,
+                                                       ":", out, sizeof(out)));
+    TEST_ASSERT_EQUAL_STRING("/srv/lib.so", out);
 }
 
 static void test_a_path_that_does_not_fit_is_refused_not_truncated(void) {
     char out[16];
     TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_DARWIN, NULL,
-                                                        "/a/long/directory", out, sizeof(out)));
+                                                        "/a/long/directory", NULL, out, sizeof(out)));
     TEST_ASSERT_EQUAL_STRING("", out);
     TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_ELF,
                                                         "/a/long/override/path.so", NULL,
-                                                        out, sizeof(out)));
-    TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_ELF, NULL, NULL, NULL, 8));
-    TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_ELF, NULL, NULL, out, 0));
+                                                        NULL, out, sizeof(out)));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_ELF, NULL, NULL, NULL, NULL, 8));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_opaque_library_path(AXIAM_OPAQUE_OS_ELF, NULL, NULL, NULL, out, 0));
 }
 
 static void test_the_sdk_directory_is_absolute_and_exists(void) {
@@ -798,7 +819,8 @@ int main(void) {
     RUN_TEST(test_darwin_resolves_beside_the_sdk_image_by_absolute_path);
     RUN_TEST(test_darwin_without_an_absolute_directory_refuses_never_a_bare_name);
     RUN_TEST(test_an_override_must_be_absolute_on_every_platform);
-    RUN_TEST(test_elf_keeps_the_loader_search_which_never_reads_the_cwd);
+    RUN_TEST(test_elf_keeps_the_bare_name_when_ld_library_path_is_unset_or_all_absolute);
+    RUN_TEST(test_elf_refuses_the_bare_name_when_ld_library_path_has_an_empty_or_relative_element);
     RUN_TEST(test_a_path_that_does_not_fit_is_refused_not_truncated);
     RUN_TEST(test_the_sdk_directory_is_absolute_and_exists);
     RUN_TEST(test_a_library_that_reports_itself_unusable_is_not_adopted);
