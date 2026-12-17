@@ -251,7 +251,7 @@ set_tests_properties(test_transport_curl_extra PROPERTIES FIXTURES_REQUIRED AXIA
 
 # ---- C3: real loopback TLS/mTLS handshake round-trip through the default
 # libcurl transport (server-auth via CAINFO_BLOB + mTLS via SSLCERT/SSLKEY_BLOB),
-# and the §6.3 (contract 1.72) TLS 1.3 floor: TLS 1.2-only server refused, TLS 1.3 accepted.
+# and the §6.3 (contract 1.73) TLS 1.3 floor: TLS 1.2-only server refused, TLS 1.3 accepted.
 # Uses an in-process OpenSSL SSL_accept server; needs the PKI fixture. Built the
 # same way as test_mtls (raw add_executable) because the test binary takes the
 # PKI directory as argv[1], which the axiam_add_test() helper cannot pass.

@@ -16,7 +16,7 @@
  *       P-384 and an ECDSA P-521 tree -- a server certificate under a CA of the
  *       same curve, trusted through the custom CA, and a PEM PKCS#8 client key
  *       of that curve presented by the SDK.
- *   (4) contract 1.72 (§6.3 rule 5): a server capped at TLS 1.2 is refused, with
+ *   (4) contract 1.73 (§6.3 rule 5): a server capped at TLS 1.2 is refused, with
  *       and without a client certificate, and a TLS 1.3-only server succeeds.
  *
  * PKI (CA, server cert w/ IP:127.0.0.1 SAN, client cert/key) is generated at
@@ -336,7 +336,7 @@ static void test_ecdsa_p521_chain_and_client_identity(void) {
     assert_ecdsa_mtls_roundtrip("ec521");
 }
 
-/* (4) Contract 1.72 (§6.3 rules 1, 3 and 5): the SDK's floor is TLS 1.3. A
+/* (4) Contract 1.73 (§6.3 rules 1, 3 and 5): the SDK's floor is TLS 1.3. A
  * server capped at TLS 1.2 fails the handshake -- the existing network error,
  * whose message carries OpenSSL's protocol-version reason -- and nothing is
  * sent; a server that speaks only TLS 1.3 succeeds. */

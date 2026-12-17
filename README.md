@@ -13,7 +13,7 @@ framework-agnostic route guard and declarative authorization helpers.
 
 **Platform documentation:** <https://ilpanich.github.io/axiam/> — getting started, the authorization model, the OAuth2/OIDC surface, and the operations guides. This README covers the SDK; the site covers the server it talks to.
 
-> **This SDK conforms to CONTRACT.md 1.72 §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
+> **This SDK conforms to CONTRACT.md 1.73 §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
 >
 > Sections are named individually rather than folded into ranges: widening a
 > range silently turns a statement that was true when written into a different
@@ -47,13 +47,13 @@ framework-agnostic route guard and declarative authorization helpers.
 > `axiam_client_negotiated_key_exchange_group()` (rule 5) are new; see
 > [Post-quantum key exchange](#post-quantum-key-exchange-62-contract-170) for the floor.
 >
-> **Contract 1.72** (§6.3, TLS 1.3 minimum; §34.16; no new operation). This SDK conforms to
-> contract 1.72 §34.16 clauses (a), (b) and (d) on the one TLS transport it ships, REST (JWKS and
+> **Contract 1.73** (§6.3, TLS 1.3 minimum; §34.17; no new operation). This SDK conforms to
+> contract 1.73 §34.17 clauses (a), (b) and (d) on the one TLS transport it ships, REST (JWKS and
 > discovery fetches and §6.1 mTLS included): the bundled libcurl transport sets TLS 1.3 as the
 > minimum on its own easy handle, with no API that lowers it, and a TLS 1.2-only peer is the
 > ordinary `AXIAM_ERR_NETWORK`. Clause (c): a caller-supplied transport and the §22 reactor
 > transport own their TLS, so their floor is enforced by the caller. See
-> [TLS 1.3 minimum](#tls-13-minimum-63-contract-172).
+> [TLS 1.3 minimum](#tls-13-minimum-63-contract-173).
 >
 > **Contract 1.71** (§34.15; no new operation, the section list above is unchanged). This SDK
 > conforms to contract 1.71 §34.15, clauses (a)–(f). `axiam_mgmt_key_algorithm_t`
@@ -492,7 +492,7 @@ because Go's `crypto/tls` has the group whatever OpenSSL the SDK links) and, whe
 OpenSSL has the group, an in-process OpenSSL server; with neither, that one test is reported as
 ignored with the reason.
 
-### TLS 1.3 minimum (§6.3, contract 1.72)
+### TLS 1.3 minimum (§6.3, contract 1.73)
 
 The bundled libcurl transport sets `CURLOPT_SSLVERSION` to `CURL_SSLVERSION_TLSv1_3` on **its own
 easy handle** for every request it makes: REST calls, JWKS and discovery fetches, and every §6.1

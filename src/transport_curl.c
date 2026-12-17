@@ -284,7 +284,7 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     /* §6 TLS policy: strict verification, ALWAYS ON. Never 0. */
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 2L);
-    /* §6.3 (contract 1.72): TLS 1.3 floor on this handle, no opt-out. Every request the SDK
+    /* §6.3 (contract 1.73): TLS 1.3 floor on this handle, no opt-out. Every request the SDK
      * makes -- REST, JWKS and discovery fetches, §6.1 mTLS -- goes through here; a peer that
      * offers only TLS 1.2 or older fails the handshake. */
     curl_easy_setopt(c, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_3);
