@@ -19,7 +19,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake libcurl4-openssl-dev libssl-dev lcov
-          pip install --user gcovr
+          pip install --user --only-binary=:all: gcovr==8.9
 
       - name: Configure with coverage
         env:

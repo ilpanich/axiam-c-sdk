@@ -728,24 +728,6 @@ static char *build_grant_form(const axiam_uma_exchange_params_t *p) {
     return buf;
 }
 
-/* Looks like a UUID: 8-4-4-4-12 hex. A tenant SLUG is not one, and §12.3
- * rule 4 forbids substituting it. */
-static int looks_like_uuid(const char *s) {
-    if (!s) return 0;
-    static const int groups[] = {8, 4, 4, 4, 12};
-    size_t at = 0;
-    for (int g = 0; g < 5; g++) {
-        for (int i = 0; i < groups[g]; i++) {
-            char ch = s[at++];
-            int hex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') ||
-                      (ch >= 'A' && ch <= 'F');
-            if (!hex) return 0;
-        }
-        if (g < 4 && s[at++] != '-') return 0;
-    }
-    return s[at] == '\0';
-}
-
 axiam_error_kind_t axiam_uma_exchange_ticket(axiam_client_t *client,
                                              const axiam_uma_exchange_params_t *params,
                                              axiam_uma_rpt_t *out, axiam_error_t *err) {
@@ -777,7 +759,8 @@ axiam_error_kind_t axiam_uma_exchange_ticket(axiam_client_t *client,
     }
 
     const char *tenant = params->tenant_id ? params->tenant_id : client->cfg->tenant_id;
-    if (!looks_like_uuid(tenant)) {
+    /* A tenant SLUG is not a UUID, and §12.3 rule 4 forbids substituting it. */
+    if (!oidc_is_uuid(tenant)) {
         axiam_error_set(err, AXIAM_ERR_AUTH, 0,
                         "the UMA ticket grant requires a tenant_id UUID for the /oauth2 query "
                         "parameter; a tenant slug cannot be substituted (§12.3 rule 4)");

@@ -97,7 +97,7 @@ void test_a_token_endpoint_that_already_has_a_query_gets_an_ampersand(void) {
     axiam_oidc_token_set_t set;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_login_client_credentials(c, NULL, NULL, &set, &err));
 
-    int i = oidc_last_call("/oauth2/token");
+    int i = oidc_recorded_call("/oauth2/token");
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.urls[i], "?v=2&tenant_id=" AXIAM_TEST_TENANT_ID));
     axiam_oidc_token_set_dispose(&set);
     axiam_client_free(c);
@@ -157,7 +157,7 @@ void test_contract_1_42_a_tenant_scoped_endpoint_is_not_doubled(void) {
     axiam_oidc_token_set_t set;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_login_client_credentials(c, NULL, NULL, &set, &err));
 
-    int i = oidc_last_call("/oauth2/token");
+    int i = oidc_recorded_call("/oauth2/token");
     TEST_ASSERT_EQUAL_INT(1, count_occurrences(g_oidc.urls[i], "tenant_id="));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.urls[i], "tenant_id=" AXIAM_TEST_TENANT_ID));
     TEST_ASSERT_NULL(strstr(g_oidc.urls[i], FOREIGN_TENANT));
@@ -181,7 +181,7 @@ void test_contract_1_42_a_tenant_scoped_endpoint_with_no_other_query_is_clean(vo
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_revoke(c, tok, NULL, NULL, &err));
     axiam_sensitive_free(tok);
 
-    int i = oidc_last_call("/oauth2/revoke");
+    int i = oidc_recorded_call("/oauth2/revoke");
     TEST_ASSERT_EQUAL_STRING(OIDC_BASE "/oauth2/revoke?tenant_id=" AXIAM_TEST_TENANT_ID,
                              g_oidc.urls[i]);
     axiam_client_free(c);
@@ -206,7 +206,7 @@ void test_contract_1_42_a_parameter_merely_prefixed_tenant_id_survives(void) {
     axiam_oidc_token_set_t set;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_login_client_credentials(c, NULL, NULL, &set, &err));
 
-    int i = oidc_last_call("/oauth2/token");
+    int i = oidc_recorded_call("/oauth2/token");
     TEST_ASSERT_EQUAL_STRING(
         OIDC_BASE "/oauth2/token?tenant_idx=keep&tenant_id=" AXIAM_TEST_TENANT_ID,
         g_oidc.urls[i]);
@@ -227,7 +227,7 @@ void test_an_empty_explicit_tenant_id_falls_back_to_the_configured_one(void) {
     axiam_error_t err;
     axiam_oidc_token_set_t set;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_login_client_credentials(c, NULL, "", &set, &err));
-    int i = oidc_last_call("/oauth2/token");
+    int i = oidc_recorded_call("/oauth2/token");
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.urls[i], "tenant_id=" AXIAM_TEST_TENANT_ID));
     axiam_oidc_token_set_dispose(&set);
     axiam_client_free(c);
@@ -631,7 +631,7 @@ void test_sso_start_sends_whichever_tenant_and_org_form_the_client_carries(void)
     axiam_error_t err;
     axiam_sso_start_result_t r;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_sso_start(c, "fed-1", OIDC_REDIRECT_URI, &r, &err));
-    int i = oidc_last_call("/federation/oidc/start");
+    int i = oidc_recorded_call("/federation/oidc/start");
     TEST_ASSERT_NULL(strstr(g_oidc.urls[i], "//api/v1"));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "\"tenant_id\":\"" AXIAM_TEST_TENANT_ID "\""));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "\"org_id\":"));
@@ -643,7 +643,7 @@ void test_sso_start_sends_whichever_tenant_and_org_form_the_client_carries(void)
     g_oidc.sso_start_answer = (oidc_answer_t){200, body, 0};
     c = sso_client(NULL, "acme", NULL, "globex");
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_sso_start(c, "fed-1", OIDC_REDIRECT_URI, &r, &err));
-    i = oidc_last_call("/federation/oidc/start");
+    i = oidc_recorded_call("/federation/oidc/start");
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "\"tenant_slug\":\"acme\""));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "\"org_slug\":\"globex\""));
     TEST_ASSERT_NULL(strstr(g_oidc.bodies[i], "\"org_id\""));
@@ -656,7 +656,7 @@ void test_sso_start_sends_whichever_tenant_and_org_form_the_client_carries(void)
     axiam_client_free(c);
     c = sso_client(NULL, "acme", NULL, NULL);
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_sso_start(c, "fed-1", OIDC_REDIRECT_URI, &r, &err));
-    i = oidc_last_call("/federation/oidc/start");
+    i = oidc_recorded_call("/federation/oidc/start");
     TEST_ASSERT_NULL(strstr(g_oidc.bodies[i], "\"org_"));
     axiam_sso_start_result_dispose(&r);
     axiam_client_free(c);

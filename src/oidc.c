@@ -141,7 +141,10 @@ int oidc_is_uuid(const char *s) {
                       (ch >= 'A' && ch <= 'F');
             if (!hex) return 0;
         }
-        if (g < 4 && s[at++] != '-') return 0;
+        if (g < 4) {
+            if (s[at] != '-') return 0;
+            at++;
+        }
     }
     return s[at] == '\0';
 }

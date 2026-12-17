@@ -208,7 +208,7 @@ void test_exchange_is_form_encoded_with_the_tenant_in_the_query(void) {
     axiam_oidc_token_set_t set;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_oidc_exchange(c, &p, &set, &err));
 
-    int i = oidc_last_call("/oauth2/token");
+    int i = oidc_recorded_call("/oauth2/token");
     /* §12.1 rule 1: form-encoded, not JSON. An SDK that posts JSON here is
      * non-conformant. */
     TEST_ASSERT_EQUAL_STRING("application/x-www-form-urlencoded", g_oidc.content_types[i]);
@@ -327,7 +327,7 @@ void test_client_credentials_omits_an_absent_scope_and_adopts_nothing(void) {
     axiam_oidc_token_set_t set;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_login_client_credentials(c, NULL, NULL, &set, &err));
 
-    int i = oidc_last_call("/oauth2/token");
+    int i = oidc_recorded_call("/oauth2/token");
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "grant_type=client_credentials"));
     /* §12.1: an optional field the caller did not supply is OMITTED, never sent
      * empty. A service account registers no scopes at all, so `scope=` would
@@ -464,7 +464,7 @@ void test_sso_start_carries_slug_context_in_a_json_body(void) {
     axiam_sso_start_result_t r;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_sso_start(c, "fed-1", OIDC_REDIRECT_URI, &r, &err));
 
-    int i = oidc_last_call("/federation/oidc/start");
+    int i = oidc_recorded_call("/federation/oidc/start");
     TEST_ASSERT_EQUAL_STRING("application/json", g_oidc.content_types[i]);
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "\"tenant_slug\":\"acme\""));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "\"federation_config_id\":\"fed-1\""));
@@ -484,7 +484,7 @@ void test_sso_complete_round_trips_state_and_returns_no_token_material(void) {
     axiam_sso_complete_result_t r;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_sso_complete(c, "the-code", "st-1", &r, &err));
 
-    int i = oidc_last_call("/federation/oidc/callback");
+    int i = oidc_recorded_call("/federation/oidc/callback");
     /* Rule: `state` is round-tripped UNMODIFIED. */
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "\"state\":\"st-1\""));
     TEST_ASSERT_EQUAL_STRING("u-1", r.user_id);

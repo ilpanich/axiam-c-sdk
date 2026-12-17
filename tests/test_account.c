@@ -183,6 +183,14 @@ static int last_call_to(const char *needle) {
     return -1;
 }
 
+/* As last_call_to(), for a request the test expects: fails the test when none was
+ * recorded, so the index is never -1. */
+static int recorded_call_to(const char *needle) {
+    int i = last_call_to(needle);
+    TEST_ASSERT_TRUE_MESSAGE(i >= 0, "expected request was not recorded");
+    return i;
+}
+
 void setUp(void) { memset(&g, 0, sizeof(g)); }
 void tearDown(void) {}
 
@@ -245,7 +253,7 @@ void test_mfa_enroll_returns_both_halves_wrapped(void) {
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_mfa_enroll(c, &e, &err));
     TEST_ASSERT_EQUAL_STRING(TOTP_SECRET, axiam_sensitive_reveal(e.secret_base32));
     TEST_ASSERT_EQUAL_STRING(TOTP_URI, axiam_sensitive_reveal(e.totp_uri));
-    TEST_ASSERT_EQUAL_STRING("POST", g.methods[last_call_to("/mfa/enroll")]);
+    TEST_ASSERT_EQUAL_STRING("POST", g.methods[recorded_call_to("/mfa/enroll")]);
 
     axiam_mfa_enrollment_dispose(&e);
     axiam_client_free(c);
@@ -304,7 +312,7 @@ void test_mfa_confirm_sends_the_code_and_reports_the_result(void) {
     int enabled = 0;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, "123456", &enabled, &err));
     TEST_ASSERT_EQUAL_INT(1, enabled);
-    TEST_ASSERT_NOT_NULL(strstr(g.bodies[last_call_to("/mfa/confirm")],
+    TEST_ASSERT_NOT_NULL(strstr(g.bodies[recorded_call_to("/mfa/confirm")],
                                 "\"totp_code\":\"123456\""));
 
     axiam_client_free(c);
@@ -347,7 +355,7 @@ void test_setup_enroll_uses_the_setup_token_and_needs_no_session(void) {
 
     axiam_mfa_enrollment_t e;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_mfa_setup_enroll(c, token, &e, &err));
-    TEST_ASSERT_NOT_NULL(strstr(g.bodies[last_call_to("/mfa/setup/enroll")],
+    TEST_ASSERT_NOT_NULL(strstr(g.bodies[recorded_call_to("/mfa/setup/enroll")],
                                 "\"setup_token\":\"" SETUP_TOKEN "\""));
 
     axiam_mfa_enrollment_dispose(&e);
@@ -369,7 +377,7 @@ void test_setup_confirm_adopts_credentials_exactly_as_login_does(void) {
     TEST_ASSERT_EQUAL_STRING("sess-1", r.session_id);
     TEST_ASSERT_EQUAL_INT(1, axiam_client_has_session(c));
 
-    int i = last_call_to("/mfa/setup/confirm");
+    int i = recorded_call_to("/mfa/setup/confirm");
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"setup_token\":\"" SETUP_TOKEN "\""));
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"totp_code\":\"123456\""));
 
@@ -420,7 +428,7 @@ void test_verify_email_carries_the_tenant_in_the_body(void) {
     TEST_ASSERT_EQUAL(AXIAM_OK,
         axiam_verify_email(c, token, AXIAM_TEST_TENANT_ID, &err));
 
-    int i = last_call_to("/verify-email");
+    int i = recorded_call_to("/verify-email");
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"tenant_id\":\"" AXIAM_TEST_TENANT_ID "\""));
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"token\":\"verify-token\""));
     TEST_ASSERT_NULL(strstr(g.urls[i], "tenant_id="));
@@ -452,7 +460,7 @@ void test_resend_verification_carries_the_tenant_in_the_body(void) {
     TEST_ASSERT_EQUAL(AXIAM_OK,
         axiam_resend_verification(c, "ada@acme.test", AXIAM_TEST_TENANT_ID, &err));
 
-    int i = last_call_to("/resend-verification");
+    int i = recorded_call_to("/resend-verification");
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"email\":\"ada@acme.test\""));
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"tenant_id\":\"" AXIAM_TEST_TENANT_ID "\""));
 
@@ -676,7 +684,7 @@ void test_request_password_reset_fills_the_workspace_from_the_client(void) {
     axiam_password_reset_request_t req = {"ada@acme.test", NULL, NULL, NULL};
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_request_password_reset(c, &req, &err));
 
-    int i = last_call_to("/auth/reset");
+    int i = recorded_call_to("/auth/reset");
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"org_slug\":\"acme-org\""));
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"tenant_id\":\"" AXIAM_TEST_TENANT_ID "\""));
 
@@ -691,7 +699,7 @@ void test_request_password_reset_takes_a_slug_override(void) {
     axiam_password_reset_request_t req = {"ada@acme.test", "other-org", NULL, "other-tenant"};
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_request_password_reset(c, &req, &err));
 
-    int i = last_call_to("/auth/reset");
+    int i = recorded_call_to("/auth/reset");
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"org_slug\":\"other-org\""));
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"tenant_slug\":\"other-tenant\""));
 
@@ -710,7 +718,7 @@ void test_reset_context_percent_encodes_the_token(void) {
     axiam_password_reset_context_t ctx;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_password_reset_context(c, token, &ctx, &err));
 
-    int i = last_call_to("/reset/context");
+    int i = recorded_call_to("/reset/context");
     TEST_ASSERT_EQUAL_STRING("GET", g.methods[i]);
     TEST_ASSERT_NOT_NULL(strstr(g.urls[i], "token="));
     TEST_ASSERT_NOT_NULL(strstr(g.urls[i], "%2F"));  /* the '/' */
@@ -799,7 +807,7 @@ void test_confirm_password_reset_sends_the_plaintext_shape(void) {
     axiam_password_reset_confirmation_t conf = {token, pw, AXIAM_TEST_TENANT_ID, NULL};
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_confirm_password_reset(c, &conf, &err));
 
-    int i = last_call_to("/reset/confirm");
+    int i = recorded_call_to("/reset/confirm");
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"token\":\"reset-token\""));
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"new_password\":\"new-password\""));
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"tenant_id\":\"" AXIAM_TEST_TENANT_ID "\""));
@@ -822,7 +830,7 @@ void test_confirm_password_reset_attaches_the_opaque_record_verbatim(void) {
         "{\"registration_record\":\"cmVjb3Jk\",\"suite\":\"ristretto255-SHA512\"}"};
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_confirm_password_reset(c, &conf, &err));
 
-    int i = last_call_to("/reset/confirm");
+    int i = recorded_call_to("/reset/confirm");
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"opaque\":"));
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "cmVjb3Jk"));
 
@@ -1053,7 +1061,7 @@ void test_the_workspace_falls_back_to_a_configured_org_id(void) {
     axiam_password_reset_request_t req = {"ada@acme.test", NULL, NULL, NULL};
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_request_password_reset(c, &req, &err));
 
-    int i = last_call_to("/auth/reset");
+    int i = recorded_call_to("/auth/reset");
     TEST_ASSERT_NOT_NULL(
         strstr(g.bodies[i], "\"org_id\":\"22222222-2222-2222-2222-222222222222\""));
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"tenant_slug\":\"acme-tenant\""));
@@ -1070,7 +1078,7 @@ void test_a_tenant_id_override_beats_the_configured_one(void) {
         "ada@acme.test", NULL, "33333333-3333-3333-3333-333333333333", NULL};
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_request_password_reset(c, &req, &err));
 
-    int i = last_call_to("/auth/reset");
+    int i = recorded_call_to("/auth/reset");
     TEST_ASSERT_NOT_NULL(
         strstr(g.bodies[i], "\"tenant_id\":\"33333333-3333-3333-3333-333333333333\""));
     TEST_ASSERT_NULL(strstr(g.bodies[i], AXIAM_TEST_TENANT_ID));

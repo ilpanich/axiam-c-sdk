@@ -330,7 +330,7 @@ void test_par_idp_hint_in_pushed_body(void) {
     axiam_client_free(c);
     c = oidc_make_client();
     TEST_ASSERT_EQUAL(AXIAM_OK, push(c, NULL, &req, &par, &err));
-    i = oidc_last_call("/oauth2/par");
+    i = oidc_recorded_call("/oauth2/par");
     TEST_ASSERT_NULL(strstr(g_oidc.bodies[i], "idp_hint"));
     parse(&q, par.url);
     TEST_ASSERT_EQUAL_INT(2, q.n);
@@ -344,7 +344,7 @@ void test_par_idp_hint_in_pushed_body(void) {
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_oidc_begin(c, &cfg, OIDC_REDIRECT_URI, "openid", &req, &err));
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_oidc_par_ex(c, &cfg, &req, OIDC_REDIRECT_URI, "openid", NULL,
                                                   NULL, &par, &err));
-    i = oidc_last_call("/oauth2/par");
+    i = oidc_recorded_call("/oauth2/par");
     TEST_ASSERT_NULL(strstr(g_oidc.bodies[i], "idp_hint"));
     axiam_pushed_authorization_request_dispose(&par);
     axiam_authorization_request_dispose(&req);
@@ -376,7 +376,7 @@ void test_par_idp_hint_bounds_refuse_before_the_push(void) {
     memset(h256, 'c', 256);
     h256[256] = '\0';
     TEST_ASSERT_EQUAL(AXIAM_OK, push(c, h256, &req, &par, &err));
-    int i = oidc_last_call("/oauth2/par");
+    int i = oidc_recorded_call("/oauth2/par");
     params_t q;
     parse(&q, g_oidc.bodies[i]);
     TEST_ASSERT_EQUAL_STRING(h256, value_of(&q, "axiam_idp_hint"));
@@ -442,7 +442,7 @@ void test_par_idp_hint_argument_wins(void) {
     begin_then_push("from-begin-url", "from-argument", &q);
     TEST_ASSERT_EQUAL_INT(1, count_of(&q, "axiam_idp_hint"));
     TEST_ASSERT_EQUAL_STRING("from-argument", value_of(&q, "axiam_idp_hint"));
-    TEST_ASSERT_NULL(strstr(g_oidc.bodies[oidc_last_call("/oauth2/par")], "from-begin-url"));
+    TEST_ASSERT_NULL(strstr(g_oidc.bodies[oidc_recorded_call("/oauth2/par")], "from-begin-url"));
 }
 
 int main(void) {

@@ -272,7 +272,7 @@ void test_introspect_falls_back_to_the_base_url_when_discovery_omits_the_endpoin
     axiam_sensitive_t *tok = axiam_sensitive_new("t");
     axiam_introspection_result_t r;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_introspect(c, tok, NULL, NULL, &r, &err));
-    int i = oidc_last_call("/oauth2/introspect");
+    int i = oidc_recorded_call("/oauth2/introspect");
     TEST_ASSERT_EQUAL_INT(0, strncmp(g_oidc.urls[i], OIDC_BASE, strlen(OIDC_BASE)));
     axiam_introspection_result_dispose(&r);
     axiam_sensitive_free(tok);
@@ -619,7 +619,7 @@ void test_a_slug_only_client_cannot_reach_any_of_the_five_scoped_operations(void
     /* §5 rule 2 still emits the SLUG header alongside the UUID query parameter,
      * and §12.1 note 2 says that disagreement is correct: the /oauth2 paths read the
      * tenant only from the query. */
-    int i = oidc_last_call("/oauth2/token");
+    int i = oidc_recorded_call("/oauth2/token");
     TEST_ASSERT_EQUAL_STRING("acme", g_oidc.tenant_headers[i]);
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.urls[i], "tenant_id=" AXIAM_TEST_TENANT_ID));
     axiam_oidc_token_set_dispose(&set);
@@ -667,7 +667,7 @@ void test_a_form_body_larger_than_the_initial_buffer_is_built_intact(void) {
     axiam_exchanged_token_t t;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_token_exchange(c, &p, &t, &err));
 
-    int i = oidc_last_call("/oauth2/token");
+    int i = oidc_recorded_call("/oauth2/token");
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], big));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "scope-one%20scope-two%20scope-three"));
 

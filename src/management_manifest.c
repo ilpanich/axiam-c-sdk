@@ -311,8 +311,7 @@ axiam_error_kind_t axiam_mgmt_manifest_validate(const axiam_mgmt_manifest_t *man
 /* Depth of an entity's dependency chain -- a parent sorts before its child. */
 static int depth_of(const axiam_mgmt_manifest_t *m, const axiam_mgmt_manifest_entity_t *e) {
     int depth = 0;
-    size_t guard = 0;
-    while (e && e->depends_on && guard++ <= m->count) {
+    for (size_t guard = 0; e && e->depends_on && guard <= m->count; guard++) {
         const axiam_mgmt_manifest_entity_t *parent = find_key(m, e->depends_on);
         if (!parent || parent->kind != e->kind) break;
         depth++;

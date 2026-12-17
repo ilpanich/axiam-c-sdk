@@ -296,6 +296,14 @@ static int oidc_last_call(const char *needle) {
     return -1;
 }
 
+/* As oidc_last_call(), for a request the test expects: fails the test when none was
+ * recorded, so the index is never -1. */
+static int oidc_recorded_call(const char *needle) {
+    int i = oidc_last_call(needle);
+    TEST_ASSERT_TRUE_MESSAGE(i >= 0, "expected request was not recorded");
+    return i;
+}
+
 /* 1 when the last request to `needle` carried `field=` in its form body. */
 static int oidc_body_has_field(const char *needle, const char *field) {
     int i = oidc_last_call(needle);

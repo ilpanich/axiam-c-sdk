@@ -141,7 +141,7 @@ void test_a_secret_never_goes_in_the_query_or_a_header(void) {
     axiam_error_t err;
     axiam_device_authorization_t a;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_device_authorize(c, NULL, NULL, &a, &err));
-    int i = oidc_last_call("/oauth2/device_authorization");
+    int i = oidc_recorded_call("/oauth2/device_authorization");
     TEST_ASSERT_NULL_MESSAGE(strstr(g_oidc.urls[i], OIDC_CLIENT_SECRET), "not in the URL");
     TEST_ASSERT_NULL_MESSAGE(strstr(g_oidc.urls[i], "client_secret"), "not in the query");
     TEST_ASSERT_EQUAL_STRING("", g_oidc.authorizations[i]);
@@ -219,10 +219,10 @@ void test_a_certificate_and_a_secret_both_go_as_the_other_token_requests_do(void
     axiam_error_t err;
     axiam_oidc_token_set_t set;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_device_login(c, NULL, NULL, NULL, NULL, &set, &err));
-    int i = oidc_last_call("/oauth2/device_authorization");
+    int i = oidc_recorded_call("/oauth2/device_authorization");
     char v[128];
     TEST_ASSERT_EQUAL_STRING(OIDC_CLIENT_SECRET, field_in(i, "client_secret", v, sizeof v));
-    i = oidc_last_call("/oauth2/token");
+    i = oidc_recorded_call("/oauth2/token");
     TEST_ASSERT_EQUAL_STRING(OIDC_CLIENT_SECRET, field_in(i, "client_secret", v, sizeof v));
     axiam_oidc_token_set_dispose(&set);
     axiam_client_free(c);
@@ -242,7 +242,7 @@ void test_every_poll_sends_client_id(void) {
     for (int k = 0; k < 3; k++) {
         axiam_error_kind_t rc = axiam_device_poll(c, code, NULL, &set, &err);
         TEST_ASSERT_EQUAL_INT(k < 2 ? AXIAM_ERR_AUTH : AXIAM_OK, rc);
-        int i = oidc_last_call("/oauth2/token");
+        int i = oidc_recorded_call("/oauth2/token");
         char v[128];
         TEST_ASSERT_EQUAL_STRING_MESSAGE(OIDC_CLIENT_ID, field_in(i, "client_id", v, sizeof v), "client_id on every poll");
         TEST_ASSERT_EQUAL_STRING("urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code",

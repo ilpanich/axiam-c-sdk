@@ -235,6 +235,14 @@ static int last_call_to(const char *needle) {
     return -1;
 }
 
+/* As last_call_to(), for a request the test expects: fails the test when none was
+ * recorded, so the index is never -1. */
+static int recorded_call_to(const char *needle) {
+    int i = last_call_to(needle);
+    TEST_ASSERT_TRUE_MESSAGE(i >= 0, "expected request was not recorded");
+    return i;
+}
+
 void setUp(void) { memset(&g, 0, sizeof(g)); }
 void tearDown(void) {}
 
@@ -254,7 +262,7 @@ void test_register_start_returns_the_options_untouched(void) {
      * object" — the same one, wrapper and member order included. */
     TEST_ASSERT_EQUAL_STRING(WA_CREATE_OPTIONS, ch.challenge_json);
     TEST_ASSERT_EQUAL_STRING(WA_STATE, axiam_sensitive_reveal(ch.state_token));
-    TEST_ASSERT_EQUAL_STRING("POST", g.methods[last_call_to("/register/start")]);
+    TEST_ASSERT_EQUAL_STRING("POST", g.methods[recorded_call_to("/register/start")]);
 
     axiam_webauthn_challenge_dispose(&ch);
     axiam_client_free(c);
@@ -468,7 +476,7 @@ void test_discoverable_start_accepts_a_tenant_slug(void) {
     axiam_webauthn_challenge_t ch;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_webauthn_discoverable_start(c, &ws, &ch, &err));
 
-    int i = last_call_to("/discoverable/start");
+    int i = recorded_call_to("/discoverable/start");
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"org_slug\":\"other-org\""));
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"tenant_slug\":\"other-tenant\""));
 
@@ -1319,7 +1327,7 @@ void test_the_workspace_prefers_ids_over_slugs_when_both_are_given(void) {
     axiam_webauthn_challenge_t ch;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_webauthn_discoverable_start(c, &ws, &ch, &err));
 
-    int i = last_call_to("/discoverable/start");
+    int i = recorded_call_to("/discoverable/start");
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"org_id\":\"org-uuid\""));
     TEST_ASSERT_NULL(strstr(g.bodies[i], "org_slug"));
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], "\"tenant_id\":\"tenant-uuid\""));
@@ -1342,7 +1350,7 @@ void test_the_workspace_falls_back_to_a_configured_tenant_slug(void) {
 
     axiam_webauthn_challenge_t ch;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_webauthn_discoverable_start(c, NULL, &ch, &err));
-    TEST_ASSERT_NOT_NULL(strstr(g.bodies[last_call_to("/discoverable/start")],
+    TEST_ASSERT_NOT_NULL(strstr(g.bodies[recorded_call_to("/discoverable/start")],
                                 "\"tenant_slug\":\"acme-tenant\""));
 
     axiam_webauthn_challenge_dispose(&ch);
@@ -1369,7 +1377,7 @@ void test_a_long_state_token_grows_the_body_builder(void) {
     TEST_ASSERT_EQUAL(AXIAM_OK,
         axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, &cred, &err));
 
-    int i = last_call_to("/register/finish");
+    int i = recorded_call_to("/register/finish");
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], long_token));
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], WA_RESPONSE));
 

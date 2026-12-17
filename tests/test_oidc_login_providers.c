@@ -110,7 +110,7 @@ static void test_providers_prefers_the_uuid_form_over_the_slug_form(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK,
         axiam_sso_providers(c, NULL, NULL, NULL, NULL, &list, &err));
 
-    int i = oidc_last_call("/federation/providers");
+    int i = oidc_recorded_call("/federation/providers");
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.urls[i], "org_id=33333333-3333-3333-3333-333333333333"));
     TEST_ASSERT_NULL(strstr(g_oidc.urls[i], "org_slug"));
 
@@ -133,7 +133,7 @@ static void test_providers_arguments_override_the_configured_workspace(void) {
         axiam_sso_providers(c, NULL, "typed by the user",
                             "99999999-9999-9999-9999-999999999999", NULL, &list, &err));
 
-    int i = oidc_last_call("/federation/providers");
+    int i = oidc_recorded_call("/federation/providers");
     /* And the value is percent-encoded, not pasted in raw. */
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.urls[i], "org_slug=typed%20by%20the%20user"));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.urls[i], "tenant_id=99999999-9999-9999-9999-999999999999"));
@@ -236,7 +236,7 @@ static void test_providers_sends_the_slug_forms_when_that_is_what_the_client_has
     TEST_ASSERT_EQUAL_INT(AXIAM_OK,
         axiam_sso_providers(c, NULL, NULL, NULL, NULL, &list, &err));
 
-    int i = oidc_last_call("/federation/providers");
+    int i = oidc_recorded_call("/federation/providers");
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.urls[i], "org_slug=acme"));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.urls[i], "tenant_slug=engineering"));
     TEST_ASSERT_NULL(strstr(g_oidc.urls[i], "tenant_id="));
@@ -304,7 +304,7 @@ static void test_no_workspace_at_all_still_reaches_the_wire_and_succeeds(void) {
     TEST_ASSERT_EQUAL_INT(1, g_oidc.sso_providers_calls);
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, err.kind);
 
-    int i = oidc_last_call("/federation/providers");
+    int i = oidc_recorded_call("/federation/providers");
     /* Nothing is invented for an organization the caller did not name. */
     TEST_ASSERT_NULL(strstr(g_oidc.urls[i], "org_"));
 
@@ -504,7 +504,7 @@ static void test_start_oauth2_sends_the_slug_forms_when_that_is_what_the_client_
     axiam_sso_start_result_t out;
     TEST_ASSERT_EQUAL_INT(AXIAM_OK,
         axiam_sso_start_oauth2(c, FED_CONFIG_ID, FED_REDIRECT, &out, &err));
-    int i = oidc_last_call("/federation/oauth2/start");
+    int i = oidc_recorded_call("/federation/oauth2/start");
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "\"tenant_slug\":\"engineering\""));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "\"org_slug\":\"acme\""));
 
@@ -518,7 +518,7 @@ static void test_start_oauth2_sends_the_slug_forms_when_that_is_what_the_client_
     TEST_ASSERT_NOT_NULL(c);
     TEST_ASSERT_EQUAL_INT(AXIAM_OK,
         axiam_sso_start_oauth2(c, FED_CONFIG_ID, FED_REDIRECT, &out, &err));
-    i = oidc_last_call("/federation/oauth2/start");
+    i = oidc_recorded_call("/federation/oauth2/start");
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i],
         "\"org_id\":\"33333333-3333-3333-3333-333333333333\""));
     TEST_ASSERT_NULL(strstr(g_oidc.bodies[i], "org_slug"));
@@ -543,7 +543,7 @@ static void test_complete_oauth2_posts_state_and_code_and_returns_no_token_mater
     TEST_ASSERT_EQUAL_INT(3600, (int)out.expires_in);
     TEST_ASSERT_EQUAL_STRING("https://app.test/dashboard", out.redirect_uri);
 
-    int i = oidc_last_call("/federation/oauth2/callback");
+    int i = oidc_recorded_call("/federation/oauth2/callback");
     TEST_ASSERT_EQUAL_STRING("POST", g_oidc.methods[i]);
     TEST_ASSERT_EQUAL_STRING("application/json", g_oidc.content_types[i]);
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "\"state\":\"the-state\""));
@@ -598,7 +598,7 @@ static void test_complete_handoff_posts_only_the_code(void) {
         axiam_sso_complete_handoff(c, "the-handoff-code", &out, &err));
     TEST_ASSERT_EQUAL_STRING("77777777-7777-7777-7777-777777777777", out.session_id);
 
-    int i = oidc_last_call("/federation/handoff");
+    int i = oidc_recorded_call("/federation/handoff");
     TEST_ASSERT_EQUAL_STRING("POST", g_oidc.methods[i]);
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "\"code\":\"the-handoff-code\""));
     /* The code is the whole request: no state, no workspace. */
