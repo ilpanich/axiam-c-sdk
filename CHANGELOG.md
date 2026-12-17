@@ -6,6 +6,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-17
+
+### Security
+
+- **The framework-agnostic guard now applies the CONTRACT §3a double-submit CSRF check
+  (N12 / audit lead N20).** A credential taken from the `axiam_access` cookie was admitted
+  on any request, because the guard API carried no request method and never compared
+  `X-CSRF-Token` with the `axiam_csrf` cookie. A cookie-only `POST` was admitted by
+  `axiam_require_auth`, `axiam_require_role` and `axiam_require_access` (and the UMA and
+  MCP variants). The cookie name is also now matched exactly on a cookie-pair boundary
+  rather than by substring.
+- **Behaviour change for cookie sessions.** The existing entry points cannot know the
+  method, so they now refuse a cookie-sourced credential with `AXIAM_GUARD_DENIED` (403).
+  Bearer-authenticated requests are unaffected. Integrators who admit cookie sessions
+  must switch to the new `_ex` entry points, passing the request method.
+
+### Added
+
+- `axiam_require_auth_ex`, `axiam_require_role_ex`, `axiam_require_access_ex`,
+  `axiam_require_access_uma_ex`, `axiam_require_auth_mcp_ex` and
+  `axiam_require_access_mcp_ex`: the same guards with a `method` argument. A cookie
+  credential on a method other than GET/HEAD/OPTIONS needs `X-CSRF-Token` equal
+  (constant time) to the `axiam_csrf` cookie, else 403, checked before verification and
+  before any authorization decision; a NULL method is treated as unknown and refused.
+
 ## [1.5.7] - 2026-12-15
 
 ### Changed
