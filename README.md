@@ -13,7 +13,7 @@ framework-agnostic route guard and declarative authorization helpers.
 
 **Platform documentation:** <https://ilpanich.github.io/axiam/> — getting started, the authorization model, the OAuth2/OIDC surface, and the operations guides. This README covers the SDK; the site covers the server it talks to.
 
-> **This SDK conforms to CONTRACT.md 1.71 §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
+> **This SDK conforms to CONTRACT.md 1.72 §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
 >
 > Sections are named individually rather than folded into ranges: widening a
 > range silently turns a statement that was true when written into a different
@@ -46,6 +46,14 @@ framework-agnostic route guard and declarative authorization helpers.
 > and never requires it. `axiam_post_quantum_kex_available()` (rule 4) and
 > `axiam_client_negotiated_key_exchange_group()` (rule 5) are new; see
 > [Post-quantum key exchange](#post-quantum-key-exchange-62-contract-170) for the floor.
+>
+> **Contract 1.72** (§6.3, TLS 1.3 minimum; §34.16; no new operation). This SDK conforms to
+> contract 1.72 §34.16 clauses (a), (b) and (d) on the one TLS transport it ships, REST (JWKS and
+> discovery fetches and §6.1 mTLS included): the bundled libcurl transport sets TLS 1.3 as the
+> minimum on its own easy handle, with no API that lowers it, and a TLS 1.2-only peer is the
+> ordinary `AXIAM_ERR_NETWORK`. Clause (c): a caller-supplied transport and the §22 reactor
+> transport own their TLS, so their floor is enforced by the caller. See
+> [TLS 1.3 minimum](#tls-13-minimum-63-contract-172).
 >
 > **Contract 1.71** (§34.15; no new operation, the section list above is unchanged). This SDK
 > conforms to contract 1.71 §34.15, clauses (a)–(f). `axiam_mgmt_key_algorithm_t`
@@ -483,6 +491,24 @@ peer is a small Go program (`tests/pq_tls_server`, built at test time when Go �
 because Go's `crypto/tls` has the group whatever OpenSSL the SDK links) and, where the linked
 OpenSSL has the group, an in-process OpenSSL server; with neither, that one test is reported as
 ignored with the reason.
+
+### TLS 1.3 minimum (§6.3, contract 1.72)
+
+The bundled libcurl transport sets `CURLOPT_SSLVERSION` to `CURL_SSLVERSION_TLSv1_3` on **its own
+easy handle** for every request it makes: REST calls, JWKS and discovery fetches, and every §6.1
+mTLS connection. TLS 1.2 and older are never offered, and nothing process-global is touched.
+There is **no opt-out**: a peer that offers only TLS 1.2 (for example a TLS-terminating load
+balancer in front of AXIAM) fails the handshake as `AXIAM_ERR_NETWORK`, and the message carries
+OpenSSL's reason (`... tlsv1 alert protocol version`).
+
+**Where the floor is the caller's (rule 4).** A client built with
+`axiam_client_config_set_transport()` performs its HTTP through your function, and a §22 reactor
+runs over the AMQP connection you supply; the SDK builds neither TLS stack, so the TLS 1.3 floor
+there is enforced by the caller.
+
+Tested by `test_tls_server` against loopback OpenSSL servers trusted through
+`axiam_client_config_set_custom_ca()`: a server capped at TLS 1.2 is refused (with and without a
+client certificate), and a TLS 1.3-only server succeeds.
 
 ### RFC 8705 §5 `mtls_endpoint_aliases` (contract 1.40, CONTRACT.md §21.3 rule 2)
 
