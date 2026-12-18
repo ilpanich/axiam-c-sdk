@@ -23,10 +23,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "axiam/axiam.h"
 #include "axiam/management_ops.h"
+#include "example_print.h"
 
 static const char *env_or(const char *key, const char *fallback) {
     const char *v = getenv(key);
@@ -36,23 +39,47 @@ static const char *env_or(const char *key, const char *fallback) {
 /*
  * Write a secret readable only by this user.
  *
- * The mode is applied by umask+open before any content is written, not by a chmod after:
- * between fopen and chmod the key sits on disk world-readable, and on a shared
- * provisioning host that window is enough.
+ * The mode is given to open() itself, before any content is written, not applied by a
+ * chmod after: between fopen and chmod the key sits on disk world-readable, and on a
+ * shared provisioning host that window is enough.
  */
 static int write_secret(const char *path, const char *contents) {
-    mode_t old = umask(0177);           /* 0666 & ~0177 == 0600 */
-    FILE *f = fopen(path, "wb");
-    umask(old);
-    if (!f) return -1;
+    /* O_NOFOLLOW: a symlink planted at `path` would otherwise redirect the key
+     * to wherever it points, with this process's rights. */
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    if (fd < 0) return -1;
+    FILE *f = fdopen(fd, "wb");
+    if (!f) { close(fd); return -1; }
     size_t n = strlen(contents);
     int ok = fwrite(contents, 1, n, f) == n;
-    fclose(f);
+    if (fclose(f) != 0) ok = 0;
     return ok ? 0 : -1;
+}
+
+/*
+ * The serial names two files and goes into a subject DN, so it is held to a
+ * shape that is safe in both: letters, digits, '.', '_' and '-', not starting
+ * with '.', at most 64 characters. Anything else ("../x", "a,O=Other", a
+ * newline) is refused rather than escaped.
+ */
+static int serial_is_valid(const char *s) {
+    size_t n = strlen(s);
+    if (n == 0 || n > 64 || s[0] == '.') return 0;
+    for (size_t i = 0; i < n; i++) {
+        char c = s[i];
+        int ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                 c == '.' || c == '_' || c == '-';
+        if (!ok) return 0;
+    }
+    return 1;
 }
 
 int main(void) {
     const char *serial = env_or("AXIAM_DEVICE_SERIAL", "device-001");
+    if (!serial_is_valid(serial)) {
+        fprintf(stderr, "AXIAM_DEVICE_SERIAL must be 1-64 of [A-Za-z0-9._-], not starting with '.'\n");
+        return 2;
+    }
     char cert_path[512], key_path[512];
     snprintf(cert_path, sizeof cert_path, "%s/%s.crt", env_or("AXIAM_DEVICE_DIR", "."), serial);
     snprintf(key_path, sizeof key_path, "%s/%s.key", env_or("AXIAM_DEVICE_DIR", "."), serial);
@@ -139,12 +166,12 @@ int main(void) {
     if (issued->private_key_pem && issued->public_cert_pem) {
         if (write_secret(key_path, axiam_sensitive_reveal(issued->private_key_pem)) != 0 ||
             write_secret(cert_path, issued->public_cert_pem) != 0) {
-            fprintf(stderr, "could not write %s / %s\n", cert_path, key_path);
+            fprintf(stderr, "could not write %s / %s\n", ex_printable(cert_path), ex_printable(key_path));
             axiam_mgmt_generated_certificate_free(issued);
             axiam_client_free(op);
             return 1;
         }
-        printf("wrote %s and %s (0600)\n", cert_path, key_path);
+        printf("wrote %s and %s (0600)\n", ex_printable(cert_path), ex_printable(key_path));
     }
 
     /* ---- give the device an identity ------------------------------------

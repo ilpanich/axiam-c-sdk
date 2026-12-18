@@ -955,7 +955,9 @@ honestly answer `0`. Where it is looked for:
 
 - **`AXIAM_OPAQUE_LIBRARY`**, when set, is the only candidate. It must be an
   **absolute** path; a relative one is refused (it would resolve against the
-  process working directory).
+  process working directory). In a set-user-ID or set-group-ID program it is
+  ignored, as is `LD_LIBRARY_PATH` below: the environment there belongs to the
+  invoking user, not the operator.
 - **macOS:** otherwise only `libaxiam_opaque_ffi.dylib` in the directory of the
   image that holds this SDK — `libaxiam.dylib`, or your executable when you link
   `libaxiam.a` — opened by absolute path. The SDK never hands `dlopen()` a bare

@@ -17,6 +17,7 @@
 
 #include "axiam/axiam.h"
 #include "axiam/management_ops.h"
+#include "example_print.h"
 
 static const char *env_or(const char *key, const char *fallback) {
     const char *v = getenv(key);
@@ -108,7 +109,7 @@ int main(void) {
         if (axiam_users_list(c, &filtered, &p, &err) != AXIAM_OK || !p) break;
         if (p->count == 0) { axiam_mgmt_user_response_page_free(p); break; }
         for (size_t i = 0; i < p->count; i++)
-            printf("  match: %s\n", p->items[i]->id ? p->items[i]->id : "(no id)");
+            printf("  match: %s\n", p->items[i]->id ? ex_printable(p->items[i]->id) : "(no id)");
         axiam_mgmt_user_response_page_free(p);
         filtered = axiam_mgmt_page_next(filtered);
     }

@@ -718,6 +718,23 @@ void test_challenge_header_refuses_incomplete_input(void) {
     axiam_sensitive_free(empty);
 }
 
+void test_challenge_header_refuses_values_that_break_the_quoting(void) {
+    axiam_sensitive_t *ticket = axiam_sensitive_new("t");
+    axiam_sensitive_t *crlf_ticket = axiam_sensitive_new("t\r\nSet-Cookie: a=b");
+
+    /* Each value sits inside a quoted-string: CR/LF would split the header, and
+     * a quote or backslash would end or escape the quoting. */
+    TEST_ASSERT_NULL(axiam_uma_challenge_header("re\nalm", "https://id.example", ticket));
+    TEST_ASSERT_NULL(axiam_uma_challenge_header("realm", "https://id.example\r", ticket));
+    TEST_ASSERT_NULL(axiam_uma_challenge_header("re\"alm", "https://id.example", ticket));
+    TEST_ASSERT_NULL(axiam_uma_challenge_header("realm", "https://id.example\\", ticket));
+    TEST_ASSERT_NULL(axiam_uma_challenge_header("realm", "https://id.example\x7f", ticket));
+    TEST_ASSERT_NULL(axiam_uma_challenge_header("realm", "https://id.example", crlf_ticket));
+
+    axiam_sensitive_free(ticket);
+    axiam_sensitive_free(crlf_ticket);
+}
+
 /* ------------------------------------------------------------------ */
 /* Resource ids are escaped into the path                             */
 /* ------------------------------------------------------------------ */
@@ -823,6 +840,7 @@ int main(void) {
     RUN_TEST(test_a_token_endpoint_that_already_has_a_query_gains_an_ampersand);
     RUN_TEST(test_challenge_parser_grammar_edges);
     RUN_TEST(test_challenge_header_refuses_incomplete_input);
+    RUN_TEST(test_challenge_header_refuses_values_that_break_the_quoting);
     RUN_TEST(test_a_resource_id_is_percent_escaped_into_the_path);
     RUN_TEST(test_the_oauth_error_field_is_cleared_between_failures);
     RUN_TEST(test_an_empty_error_code_falls_through_to_the_status_mapping);

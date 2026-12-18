@@ -18,6 +18,7 @@
  */
 #include <axiam/axiam.h>
 #include <axiam/reactor.h>
+#include "example_print.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -168,7 +169,7 @@ int main(void) {
     const char *reactor_id =
         getenv_or("AXIAM_REACTOR_ID", "99999999-9999-9999-9999-999999999999");
     char *queue = axiam_reactor_queue_name(tenant, reactor_id);
-    printf("§22.1 — the queue the SERVER declared and this reactor consumes: %s\n", queue);
+    printf("§22.1 — the queue the SERVER declared and this reactor consumes: %s\n", ex_printable(queue));
     free(queue);
 
     /* -----------------------------------------------------------------

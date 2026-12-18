@@ -36,6 +36,7 @@
 #include <string.h>
 
 #include "axiam/axiam.h"
+#include "example_print.h"
 
 static const char *env_or(const char *key, const char *fallback) {
     const char *v = getenv(key);
@@ -74,10 +75,10 @@ int main(void) {
         axiam_client_free(client);
         return 1;
     }
-    printf("issuer:               %s\n", doc.issuer);
-    printf("authorization:        %s\n", doc.authorization_endpoint);
+    printf("issuer:               %s\n", ex_printable(doc.issuer));
+    printf("authorization:        %s\n", ex_printable(doc.authorization_endpoint));
     printf("end_session:          %s\n",
-           doc.end_session_endpoint ? doc.end_session_endpoint : "(not advertised)");
+           doc.end_session_endpoint ? ex_printable(doc.end_session_endpoint) : "(not advertised)");
 
     /* --- 2. begin (no network I/O) ----------------------------------- */
     axiam_authorization_request_t request;
@@ -88,15 +89,15 @@ int main(void) {
         return 1;
     }
 
-    printf("\nSend the user agent to:\n  %s\n", request.url);
+    printf("\nSend the user agent to:\n  %s\n", ex_printable(request.url));
     /* Safe to print: §12.3 rule 2 classes these as correlation values rather
      * than secrets, and the caller has to be able to compare them on return. */
     printf("\nKeep these until the callback arrives — the SDK does not:\n");
-    printf("  state         %s\n", request.state);
-    printf("  nonce         %s\n", request.nonce);
+    printf("  state         %s\n", ex_printable(request.state));
+    printf("  nonce         %s\n", ex_printable(request.nonce));
     printf("  code_verifier [SENSITIVE — %zu bytes, keep it, never log it]\n",
            axiam_sensitive_len(request.code_verifier));
-    printf("  redirect_uri  %s\n", redirect_uri);
+    printf("  redirect_uri  %s\n", ex_printable(redirect_uri));
 
     /* --- 4. exchange, once the callback has happened ------------------ */
     const char *code = getenv("AXIAM_AUTH_CODE");
@@ -145,12 +146,12 @@ int main(void) {
     /* §12.4 rule 7 already ran: if any rule had failed there would be no token
      * set at all, not a token set with unvalidated claims. */
     printf("\nSigned in.\n");
-    printf("  token_type    %s (expires in %lds)\n", tokens.token_type, tokens.expires_in);
+    printf("  token_type    %s (expires in %lds)\n", ex_printable(tokens.token_type), tokens.expires_in);
     printf("  access_token  %s\n", axiam_sensitive_to_string(tokens.access_token));
     if (tokens.id_claims) {
-        printf("  sub           %s\n", tokens.id_claims->subject);
-        printf("  iss           %s\n", tokens.id_claims->issuer);
-        if (tokens.id_claims->email) printf("  email         %s\n", tokens.id_claims->email);
+        printf("  sub           %s\n", ex_printable(tokens.id_claims->subject));
+        printf("  iss           %s\n", ex_printable(tokens.id_claims->issuer));
+        if (tokens.id_claims->email) printf("  email         %s\n", ex_printable(tokens.id_claims->email));
         /* §12.3 rule 5: a relying party's claims come from HERE. There is no
          * userinfo operation in this SDK and calling GET /oauth2/userinfo is
          * forbidden. */

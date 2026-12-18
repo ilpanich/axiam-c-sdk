@@ -293,6 +293,10 @@ int axiam_uma_parse_challenge(const char *header, axiam_uma_challenge_t *out);
  * resource server that has just minted a ticket and wants to tell the caller
  * where to redeem it.
  *
+ * Each value is placed inside a quoted-string as given, so one containing a
+ * control character (CR/LF included), DEL, `"` or `\` is refused (NULL) rather
+ * than allowed to split or re-quote the header.
+ *
  * @return A malloc'd string the caller frees, or NULL on OOM/invalid input.
  */
 char *axiam_uma_challenge_header(const char *realm, const char *as_uri,

@@ -29,6 +29,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <openssl/crypto.h>
 #include <pthread.h>
@@ -187,12 +188,28 @@ static int resolve_all(void *handle, axiam_opaque_native_t *out) {
     return 0;
 }
 
+/* An environment variable that steers which library is loaded, read only when
+ * the process runs with the privileges of whoever set its environment. In a
+ * set-user-ID or set-group-ID program the environment belongs to a less
+ * privileged caller, and the variable is then treated as unset — the same rule
+ * the dynamic loader applies to its own LD_LIBRARY_PATH. Both variables are an
+ * operator's configuration; neither may be the invoking user's. */
+static const char *loader_env(const char *name) {
+#if defined(__GLIBC__)
+    return secure_getenv(name);
+#elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+    return issetugid() ? NULL : getenv(name);
+#else
+    return getenv(name);
+#endif
+}
+
 /* Caller must hold g_native_mtx. */
 static const axiam_opaque_native_t *load_locked(void) {
     if (g_attempted) return g_native;
     g_attempted = 1;
 
-    const char *override = getenv(AXIAM_OPAQUE_LIBRARY_ENV);
+    const char *override = loader_env(AXIAM_OPAQUE_LIBRARY_ENV);
     /* Computed on every platform (once per process: the outcome is memoized)
      * and consulted only where the rule needs it. An empty string on failure
      * is not absolute, so the Darwin rule then refuses. */
@@ -202,7 +219,7 @@ static const axiam_opaque_native_t *load_locked(void) {
     /* SB-31 (N27): the one string dlopen() is handed comes from here. */
     char path[PATH_MAX];
     if (axiam_opaque_library_path(AXIAM_OPAQUE_HOST_OS, override, sdk_dir,
-                                  getenv("LD_LIBRARY_PATH"), path, sizeof(path)) != 0)
+                                  loader_env("LD_LIBRARY_PATH"), path, sizeof(path)) != 0)
         return NULL;
 
     /* RTLD_NOW so a missing symbol is a failure to load rather than a crash at

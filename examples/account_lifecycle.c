@@ -22,6 +22,7 @@
  */
 #include <axiam/account.h>
 #include <axiam/axiam.h>
+#include "example_print.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -125,7 +126,7 @@ static void reset_a_password(axiam_client_t *client, const char *email,
         fprintf(stderr, "reset request failed: %s\n", err.message);
         return;
     }
-    printf("  if %s is registered, a reset mail is on its way\n", email);
+    printf("  if %s is registered, a reset mail is on its way\n", ex_printable(email));
 
     const char *token_from_the_mail = getenv_or("AXIAM_RESET_TOKEN", "");
     if (!token_from_the_mail[0]) {

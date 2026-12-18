@@ -675,6 +675,12 @@ void test_the_tenant_query_builder_replaces_rather_than_appends(void) {
     /* Either argument absent is NULL, never a half-built URL. */
     TEST_ASSERT_NULL(oidc_endpoint_with_tenant(NULL, uuid));
     TEST_ASSERT_NULL(oidc_endpoint_with_tenant("https://op.test/oauth2/token", NULL));
+
+    /* The tenant is written into the query unencoded, so nothing but a UUID is
+     * accepted: a slug, or a value smuggling in a second parameter, is NULL. */
+    TEST_ASSERT_NULL(oidc_endpoint_with_tenant("https://op.test/oauth2/token", "acme"));
+    TEST_ASSERT_NULL(oidc_endpoint_with_tenant(
+        "https://op.test/oauth2/token", "cccccccc-0000-0000-0000-000000000003&x=1"));
 }
 
 void test_whether_a_discovered_endpoint_already_names_a_tenant(void) {
