@@ -564,11 +564,33 @@ axiam_error_kind_t oidc_map_grant_error(const axiam_http_response_t *resp,
     return kind;
 }
 
+axiam_error_kind_t oidc_take_grant_json(int rc, axiam_http_response_t *resp,
+                                        const char *context, cJSON **out_root,
+                                        axiam_error_t *err) {
+    *out_root = NULL;
+    if (rc != 0 || resp->status == 0) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, resp->transport_err,
+                        resp->transport_msg ? resp->transport_msg : "network failure");
+        axiam_http_response_dispose(resp);
+        return AXIAM_ERR_NETWORK;
+    }
+    if (resp->status < 200 || resp->status >= 300) {
+        axiam_error_kind_t kind = oidc_map_grant_error(resp, context, err);
+        axiam_http_response_dispose(resp);
+        return kind;
+    }
+    *out_root = resp->body ? cJSON_Parse(resp->body) : NULL;
+    axiam_http_response_dispose(resp);
+    return AXIAM_OK;
+}
+
 /* ------------------------------------------------------------------ */
 /* §12.1 oidc_discover                                                */
 /* ------------------------------------------------------------------ */
 
-static char **json_strings(const cJSON *root, const char *name, size_t *out_count) {
+/* A JSON array of strings, copied; non-string members are skipped. Shared with
+ * oidc_validate.c (declared in oidc_internal.h). */
+char **oidc_json_strings(const cJSON *root, const char *name, size_t *out_count) {
     *out_count = 0;
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, name);
     if (!cJSON_IsArray(v)) return NULL;
@@ -638,11 +660,11 @@ static axiam_error_kind_t parse_discovery(const char *json, axiam_oidc_config_t 
     out->backchannel_authentication_endpoint =
         json_opt(root, "backchannel_authentication_endpoint");
     out->backchannel_token_delivery_modes_supported =
-        json_strings(root, "backchannel_token_delivery_modes_supported",
-                     &out->backchannel_token_delivery_modes_supported_count);
+        oidc_json_strings(root, "backchannel_token_delivery_modes_supported",
+                          &out->backchannel_token_delivery_modes_supported_count);
     out->backchannel_authentication_request_signing_alg_values_supported =
-        json_strings(root, "backchannel_authentication_request_signing_alg_values_supported",
-                     &out->backchannel_authentication_request_signing_alg_values_supported_count);
+        oidc_json_strings(root, "backchannel_authentication_request_signing_alg_values_supported",
+                          &out->backchannel_authentication_request_signing_alg_values_supported_count);
     {
         const cJSON *user_code =
             cJSON_GetObjectItemCaseSensitive(root, "backchannel_user_code_parameter_supported");
@@ -651,12 +673,13 @@ static axiam_error_kind_t parse_discovery(const char *json, axiam_oidc_config_t 
             out->backchannel_user_code_parameter_supported = cJSON_IsTrue(user_code) ? 1 : 0;
         }
     }
-    out->scopes_supported = json_strings(root, "scopes_supported", &out->scopes_supported_count);
+    out->scopes_supported =
+        oidc_json_strings(root, "scopes_supported", &out->scopes_supported_count);
     out->response_types_supported =
-        json_strings(root, "response_types_supported", &out->response_types_supported_count);
+        oidc_json_strings(root, "response_types_supported", &out->response_types_supported_count);
     out->id_token_signing_alg_values_supported =
-        json_strings(root, "id_token_signing_alg_values_supported",
-                     &out->id_token_signing_alg_values_supported_count);
+        oidc_json_strings(root, "id_token_signing_alg_values_supported",
+                          &out->id_token_signing_alg_values_supported_count);
     /* §21.5 (contract 1.42). Both are marked required in `openapi.json` because
      * AXIAM always publishes them, and both are read as OPTIONAL here: RFC 8414
      * defines no default for either, so an absent member means "this document
@@ -665,11 +688,11 @@ static axiam_error_kind_t parse_discovery(const char *json, axiam_oidc_config_t 
      * challenge method to S256 and §5 rule 3 pins client authentication to
      * `client_secret_post`, whatever these lists hold. */
     out->code_challenge_methods_supported =
-        json_strings(root, "code_challenge_methods_supported",
-                     &out->code_challenge_methods_supported_count);
+        oidc_json_strings(root, "code_challenge_methods_supported",
+                          &out->code_challenge_methods_supported_count);
     out->token_endpoint_auth_signing_alg_values_supported =
-        json_strings(root, "token_endpoint_auth_signing_alg_values_supported",
-                     &out->token_endpoint_auth_signing_alg_values_supported_count);
+        oidc_json_strings(root, "token_endpoint_auth_signing_alg_values_supported",
+                          &out->token_endpoint_auth_signing_alg_values_supported_count);
     cJSON_Delete(root);
 
     /* The four §12 cannot work without. The optional endpoints stay NULL and
@@ -763,34 +786,13 @@ void axiam_oidc_client_dispose(axiam_client_t *c) {
 /* §12.1 oidc_begin — PKCE, state, nonce                              */
 /* ------------------------------------------------------------------ */
 
-/* base64url without padding (RFC 4648 §5). */
-static char *b64url_encode(const unsigned char *data, size_t len) {
-    static const char alphabet[] =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    char *out = malloc(((len + 2) / 3) * 4 + 1);
-    if (!out) return NULL;
-    size_t o = 0;
-    for (size_t i = 0; i < len; i += 3) {
-        unsigned v = (unsigned)data[i] << 16;
-        size_t have = 1;
-        if (i + 1 < len) { v |= (unsigned)data[i + 1] << 8; have = 2; }
-        if (i + 2 < len) { v |= (unsigned)data[i + 2]; have = 3; }
-        out[o++] = alphabet[(v >> 18) & 0x3F];
-        out[o++] = alphabet[(v >> 12) & 0x3F];
-        if (have > 1) out[o++] = alphabet[(v >> 6) & 0x3F];
-        if (have > 2) out[o++] = alphabet[v & 0x3F];
-    }
-    out[o] = '\0';
-    return out;
-}
-
 /* 32 CSPRNG bytes, base64url without padding — 43 characters, which is both
  * §12.1's RECOMMENDED code_verifier construction and comfortably over the
  * 16-byte floor for `state` and `nonce`. */
 static char *random_b64url(void) {
     unsigned char raw[32];
     if (RAND_bytes(raw, (int)sizeof(raw)) != 1) return NULL;
-    char *s = b64url_encode(raw, sizeof(raw));
+    char *s = axiam_b64url_encode(raw, sizeof(raw)); /* RFC 4648 §5, no padding */
     axiam_secure_zero(raw, sizeof(raw));
     return s;
 }
@@ -806,7 +808,7 @@ char *oidc_s256_challenge(const char *verifier) {
              EVP_DigestFinal_ex(ctx, digest, &len) == 1;
     EVP_MD_CTX_free(ctx);
     if (!ok || len != SHA256_DIGEST_LENGTH) return NULL;
-    return b64url_encode(digest, len);
+    return axiam_b64url_encode(digest, len);
 }
 
 /* Percent-encode a query-parameter value into a growing buffer. */
@@ -1367,9 +1369,29 @@ static axiam_error_kind_t oidc_json_post(axiam_client_t *c, const char *path,
     return oidc_json_post_ex(c, path, json, context, out_body, NULL, err);
 }
 
-axiam_error_kind_t axiam_sso_start(axiam_client_t *client, const char *federation_config_id,
-                                   const char *redirect_uri, axiam_sso_start_result_t *out,
-                                   axiam_error_t *err) {
+/* The three messages a federation start or completion can report: `context` for a
+ * non-2xx answer, then the two malformed-response cases. Each caller keeps its own
+ * wording, so the strings an application sees are the ones it always saw. */
+typedef struct federation_msgs {
+    const char *context;
+    const char *bad_body;
+    const char *bad_shape;
+} federation_msgs_t;
+
+/*
+ * The two starts (axiam_sso_start, axiam_sso_start_oauth2) differ only in their
+ * path and their messages, so they share this. §5.1: one tenant form and one org
+ * form, whichever this client carries. Slugs are valid here — see the note above
+ * oidc_json_post. And NO PKCE field anywhere on the OAuth2 path: the verifier is
+ * generated and held server-side (§12.1 note 11), so there is nothing for this SDK
+ * to compute and nothing it may send.
+ */
+static axiam_error_kind_t federation_start(axiam_client_t *client, const char *path,
+                                           const char *federation_config_id,
+                                           const char *redirect_uri,
+                                           const federation_msgs_t *msgs,
+                                           axiam_sso_start_result_t *out,
+                                           axiam_error_t *err) {
     axiam_error_reset(err);
     if (!out || !federation_config_id || !redirect_uri) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
@@ -1385,8 +1407,6 @@ axiam_error_kind_t axiam_sso_start(axiam_client_t *client, const char *federatio
     }
     cJSON_AddStringToObject(root, "federation_config_id", federation_config_id);
     cJSON_AddStringToObject(root, "redirect_uri", redirect_uri);
-    /* §5.1: one tenant form and one org form, whichever this client carries.
-     * Slugs are valid here — see the note above oidc_json_post. */
     if (client->cfg->tenant_id && client->cfg->tenant_id[0])
         cJSON_AddStringToObject(root, "tenant_id", client->cfg->tenant_id);
     else if (client->cfg->tenant_slug && client->cfg->tenant_slug[0])
@@ -1403,15 +1423,18 @@ axiam_error_kind_t axiam_sso_start(axiam_client_t *client, const char *federatio
     }
 
     char *body = NULL;
-    axiam_error_kind_t kind =
-        oidc_json_post(client, PATH_SSO_START, json, "sso start failed", &body, err);
+    axiam_error_kind_t kind = oidc_json_post(client, path, json, msgs->context, &body, err);
     free(json);
+    /* Rule 12a: on the OAuth2 path a 400 means the deployment does not accept this
+     * redirect_uri's origin. §2 puts that on the AXIAM_ERR_NETWORK row — the
+     * configuration error — as distinct from the AXIAM_ERR_AUTH a 401 gets, and it
+     * is not retried. */
     if (kind != AXIAM_OK) return kind;
 
     cJSON *resp = body ? cJSON_Parse(body) : NULL;
     free(body);
     if (!resp) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "sso start: malformed response body");
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, msgs->bad_body);
         return AXIAM_ERR_NETWORK;
     }
     out->authorize_url = json_opt(resp, "authorize_url");
@@ -1421,40 +1444,36 @@ axiam_error_kind_t axiam_sso_start(axiam_client_t *client, const char *federatio
     cJSON_Delete(resp);
     /* §12.1 note 7: there is no nonce here and the SDK must not synthesise one —
      * the federation nonce never leaves the server. `state` is round-tripped
-     * unmodified into sso_complete. */
+     * unmodified into the completion. */
     if (!out->authorize_url || !out->state) {
         axiam_sso_start_result_dispose(out);
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0,
-                        "sso start: malformed OidcStartResponse");
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, msgs->bad_shape);
         return AXIAM_ERR_NETWORK;
     }
     return AXIAM_OK;
 }
 
-axiam_error_kind_t axiam_sso_complete(axiam_client_t *client, const char *code,
-                                      const char *state, axiam_sso_complete_result_t *out,
-                                      axiam_error_t *err) {
-    axiam_error_reset(err);
-    if (!out || !code || !state) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
-        return AXIAM_ERR_NETWORK;
-    }
-    memset(out, 0, sizeof(*out));
-    if (oidc_client_unusable(client, err)) return AXIAM_ERR_NETWORK;
+/*
+ * The three session-establishing completions (axiam_sso_complete,
+ * axiam_sso_complete_oauth2, axiam_sso_complete_handoff) share everything but
+ * their path, their request body and their messages, so they share this. `root`
+ * is consumed; NULL means building it ran out of memory. §12.1 note 6 applies to
+ * all three: the response carries NO token material — the session is the
+ * Set-Cookie the §4 cookie jar keeps, and a transport substituted without cookie
+ * support loses it silently, which is why §4 is a requirement rather than a
+ * suggestion.
+ */
+static axiam_error_kind_t federation_complete(axiam_client_t *client, const char *path,
+                                              cJSON *root, const federation_msgs_t *msgs,
+                                              axiam_sso_complete_result_t *out,
+                                              axiam_error_t *err) {
     /* §17.1 rule 9: cleared on the caller's INTENT to change subject, not on the
      * server's answer -- exactly as axiam_login() and the WebAuthn ceremonies do
      * it, and before the wire for the same reason: a completion that fails still
      * means this caller is done with whatever principal's decisions were cached. */
     axiam_client_drop_memo(client);
 
-    cJSON *root = cJSON_CreateObject();
-    if (!root) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
-        return AXIAM_ERR_NETWORK;
-    }
-    cJSON_AddStringToObject(root, "code", code);
-    cJSON_AddStringToObject(root, "state", state);
-    char *json = cJSON_PrintUnformatted(root);
+    char *json = root ? cJSON_PrintUnformatted(root) : NULL;
     cJSON_Delete(root);
     if (!json) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
@@ -1463,16 +1482,19 @@ axiam_error_kind_t axiam_sso_complete(axiam_client_t *client, const char *code,
 
     char *body = NULL;
     axiam_http_response_t raw_resp;
-    axiam_error_kind_t kind = oidc_json_post_ex(client, PATH_SSO_COMPLETE, json,
-                                                "sso complete failed", &body, &raw_resp, err);
+    axiam_error_kind_t kind =
+        oidc_json_post_ex(client, path, json, msgs->context, &body, &raw_resp, err);
     free(json);
+    /* §12.1 note 12: a 401 here is TERMINAL — the handoff code is spent either
+     * way — and rule 12a's 400 is a configuration error. Neither is retried, and
+     * oidc_json_post_ex is called with retry disabled so neither can be. */
     if (kind != AXIAM_OK) return kind;
 
     cJSON *resp = body ? cJSON_Parse(body) : NULL;
     free(body);
     if (!resp) {
         axiam_http_response_dispose(&raw_resp);
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "sso complete: malformed response body");
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, msgs->bad_body);
         return AXIAM_ERR_NETWORK;
     }
     out->user_id = json_opt(resp, "user_id");
@@ -1481,14 +1503,10 @@ axiam_error_kind_t axiam_sso_complete(axiam_client_t *client, const char *code,
     const cJSON *ttl = cJSON_GetObjectItemCaseSensitive(resp, "expires_in");
     out->expires_in = cJSON_IsNumber(ttl) ? (long)ttl->valuedouble : 0;
     cJSON_Delete(resp);
-    /* §12.1 note 6: no token material comes back — the session is a Set-Cookie
-     * the §4 cookie jar keeps. A transport without cookie support loses it
-     * silently, which is why §4 is a requirement rather than a suggestion. */
     if (!out->user_id || !out->session_id) {
         axiam_sso_complete_result_dispose(out);
         axiam_http_response_dispose(&raw_resp);
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0,
-                        "sso complete: malformed SsoLoginSuccessResponse");
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, msgs->bad_shape);
         return AXIAM_ERR_NETWORK;
     }
     /* CONTRACT.md §5.2 rule 1's gate (C-12 question 5): this completion
@@ -1504,68 +1522,45 @@ axiam_error_kind_t axiam_sso_complete(axiam_client_t *client, const char *code,
     return AXIAM_OK;
 }
 
+axiam_error_kind_t axiam_sso_start(axiam_client_t *client, const char *federation_config_id,
+                                   const char *redirect_uri, axiam_sso_start_result_t *out,
+                                   axiam_error_t *err) {
+    static const federation_msgs_t msgs = {
+        "sso start failed",
+        "sso start: malformed response body",
+        "sso start: malformed OidcStartResponse",
+    };
+    return federation_start(client, PATH_SSO_START, federation_config_id, redirect_uri, &msgs,
+                            out, err);
+}
+
+axiam_error_kind_t axiam_sso_complete(axiam_client_t *client, const char *code,
+                                      const char *state, axiam_sso_complete_result_t *out,
+                                      axiam_error_t *err) {
+    static const federation_msgs_t msgs = {
+        "sso complete failed",
+        "sso complete: malformed response body",
+        "sso complete: malformed SsoLoginSuccessResponse",
+    };
+    axiam_error_reset(err);
+    if (!out || !code || !state) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
+        return AXIAM_ERR_NETWORK;
+    }
+    memset(out, 0, sizeof(*out));
+    if (oidc_client_unusable(client, err)) return AXIAM_ERR_NETWORK;
+
+    cJSON *root = cJSON_CreateObject();
+    if (root) {
+        cJSON_AddStringToObject(root, "code", code);
+        cJSON_AddStringToObject(root, "state", state);
+    }
+    return federation_complete(client, PATH_SSO_COMPLETE, root, &msgs, out, err);
+}
+
 /* ------------------------------------------------------------------ */
 /* §12.1 login providers (contract 1.37; rule 12a added at 1.38)       */
 /* ------------------------------------------------------------------ */
-
-/*
- * The two session-establishing completions share everything but their path and
- * their request body, so they share this. §12.1 note 6 applies to both: the
- * response carries NO token material — the session is the Set-Cookie the §4
- * cookie jar keeps, and a transport substituted without cookie support loses it
- * silently.
- */
-static axiam_error_kind_t federation_complete(axiam_client_t *client, const char *path,
-                                              cJSON *root, const char *context,
-                                              axiam_sso_complete_result_t *out,
-                                              axiam_error_t *err) {
-    /* §17.1 rule 9: cleared on intent, before the wire, exactly as
-     * axiam_sso_complete() does it -- both callers of this shared helper
-     * (axiam_sso_complete_oauth2, axiam_sso_complete_handoff) change subject. */
-    axiam_client_drop_memo(client);
-
-    char *json = root ? cJSON_PrintUnformatted(root) : NULL;
-    cJSON_Delete(root);
-    if (!json) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
-        return AXIAM_ERR_NETWORK;
-    }
-
-    char *body = NULL;
-    axiam_http_response_t raw_resp;
-    axiam_error_kind_t kind = oidc_json_post_ex(client, path, json, context, &body, &raw_resp, err);
-    free(json);
-    /* §12.1 note 12: a 401 here is TERMINAL — the handoff code is spent either
-     * way — and rule 12a's 400 is a configuration error. Neither is retried, and
-     * oidc_json_post_ex is called with retry disabled so neither can be. */
-    if (kind != AXIAM_OK) return kind;
-
-    cJSON *resp = body ? cJSON_Parse(body) : NULL;
-    free(body);
-    if (!resp) {
-        axiam_http_response_dispose(&raw_resp);
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "malformed response body");
-        return AXIAM_ERR_NETWORK;
-    }
-    out->user_id = json_opt(resp, "user_id");
-    out->session_id = json_opt(resp, "session_id");
-    out->redirect_uri = json_opt(resp, "redirect_uri");
-    const cJSON *ttl = cJSON_GetObjectItemCaseSensitive(resp, "expires_in");
-    out->expires_in = cJSON_IsNumber(ttl) ? (long)ttl->valuedouble : 0;
-    cJSON_Delete(resp);
-    if (!out->user_id || !out->session_id) {
-        axiam_sso_complete_result_dispose(out);
-        axiam_http_response_dispose(&raw_resp);
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "malformed SsoLoginSuccessResponse");
-        return AXIAM_ERR_NETWORK;
-    }
-    /* CONTRACT.md §5.2 rule 1's gate (C-12 question 5), same adoption as
-     * axiam_sso_complete() above -- see that function's comment for the full
-     * rationale. */
-    axiam_client_adopt_session(client, &raw_resp);
-    axiam_http_response_dispose(&raw_resp);
-    return AXIAM_OK;
-}
 
 /* Appends `name=<url-encoded value>` to *url, growing it. Returns 0 on success. */
 static int query_append(char **url, size_t *len, size_t *cap, const char *name,
@@ -1724,67 +1719,13 @@ axiam_error_kind_t axiam_sso_start_oauth2(axiam_client_t *client,
                                           const char *redirect_uri,
                                           axiam_sso_start_result_t *out,
                                           axiam_error_t *err) {
-    axiam_error_reset(err);
-    if (!out || !federation_config_id || !redirect_uri) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
-        return AXIAM_ERR_NETWORK;
-    }
-    memset(out, 0, sizeof(*out));
-    if (oidc_client_unusable(client, err)) return AXIAM_ERR_NETWORK;
-
-    cJSON *root = cJSON_CreateObject();
-    if (!root) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
-        return AXIAM_ERR_NETWORK;
-    }
-    cJSON_AddStringToObject(root, "federation_config_id", federation_config_id);
-    cJSON_AddStringToObject(root, "redirect_uri", redirect_uri);
-    /* §5.1, identical to axiam_sso_start(). And NO PKCE field anywhere: the
-     * verifier is generated and held server-side (§12.1 note 11), so there is
-     * nothing for this SDK to compute and nothing it may send. */
-    if (client->cfg->tenant_id && client->cfg->tenant_id[0])
-        cJSON_AddStringToObject(root, "tenant_id", client->cfg->tenant_id);
-    else if (client->cfg->tenant_slug && client->cfg->tenant_slug[0])
-        cJSON_AddStringToObject(root, "tenant_slug", client->cfg->tenant_slug);
-    if (client->cfg->org_id && client->cfg->org_id[0])
-        cJSON_AddStringToObject(root, "org_id", client->cfg->org_id);
-    else if (client->cfg->org_slug && client->cfg->org_slug[0])
-        cJSON_AddStringToObject(root, "org_slug", client->cfg->org_slug);
-    char *json = cJSON_PrintUnformatted(root);
-    cJSON_Delete(root);
-    if (!json) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
-        return AXIAM_ERR_NETWORK;
-    }
-
-    char *body = NULL;
-    axiam_error_kind_t kind = oidc_json_post(client, PATH_SSO_OAUTH2_START, json,
-                                             "sso start oauth2 failed", &body, err);
-    free(json);
-    /* Rule 12a: a 400 means the deployment does not accept this redirect_uri's
-     * origin. §2 puts that on the AXIAM_ERR_NETWORK row — the configuration
-     * error — as distinct from the AXIAM_ERR_AUTH a 401 gets, and it is not
-     * retried. */
-    if (kind != AXIAM_OK) return kind;
-
-    cJSON *resp = body ? cJSON_Parse(body) : NULL;
-    free(body);
-    if (!resp) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "sso start oauth2: malformed response body");
-        return AXIAM_ERR_NETWORK;
-    }
-    out->authorize_url = json_opt(resp, "authorize_url");
-    out->state = json_opt(resp, "state");
-    const cJSON *ttl = cJSON_GetObjectItemCaseSensitive(resp, "expires_in_secs");
-    out->expires_in_secs = cJSON_IsNumber(ttl) ? (long)ttl->valuedouble : 0;
-    cJSON_Delete(resp);
-    if (!out->authorize_url || !out->state) {
-        axiam_sso_start_result_dispose(out);
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0,
-                        "sso start oauth2: malformed OAuth2StartResponse");
-        return AXIAM_ERR_NETWORK;
-    }
-    return AXIAM_OK;
+    static const federation_msgs_t msgs = {
+        "sso start oauth2 failed",
+        "sso start oauth2: malformed response body",
+        "sso start oauth2: malformed OAuth2StartResponse",
+    };
+    return federation_start(client, PATH_SSO_OAUTH2_START, federation_config_id, redirect_uri,
+                            &msgs, out, err);
 }
 
 axiam_error_kind_t axiam_sso_complete_oauth2(axiam_client_t *client, const char *code,
@@ -1804,8 +1745,12 @@ axiam_error_kind_t axiam_sso_complete_oauth2(axiam_client_t *client, const char 
         cJSON_AddStringToObject(root, "state", state);
         cJSON_AddStringToObject(root, "code", code);
     }
-    return federation_complete(client, PATH_SSO_OAUTH2_CALLBACK, root,
-                               "sso complete oauth2 failed", out, err);
+    static const federation_msgs_t msgs = {
+        "sso complete oauth2 failed",
+        "malformed response body",
+        "malformed SsoLoginSuccessResponse",
+    };
+    return federation_complete(client, PATH_SSO_OAUTH2_CALLBACK, root, &msgs, out, err);
 }
 
 axiam_error_kind_t axiam_sso_complete_handoff(axiam_client_t *client, const char *code,
@@ -1822,6 +1767,10 @@ axiam_error_kind_t axiam_sso_complete_handoff(axiam_client_t *client, const char
     /* The code is the whole request: no state, no workspace. */
     cJSON *root = cJSON_CreateObject();
     if (root) cJSON_AddStringToObject(root, "code", code);
-    return federation_complete(client, PATH_SSO_HANDOFF, root,
-                               "sso complete handoff failed", out, err);
+    static const federation_msgs_t msgs = {
+        "sso complete handoff failed",
+        "malformed response body",
+        "malformed SsoLoginSuccessResponse",
+    };
+    return federation_complete(client, PATH_SSO_HANDOFF, root, &msgs, out, err);
 }

@@ -697,6 +697,31 @@ void axiam_login_result_dispose(axiam_login_result_t *r) {
     memset(r, 0, sizeof(*r));
 }
 
+/* Copy `user.reachable_tenant_ids` into *ids / *count, keeping its string members.
+ * Leaves both untouched when the member is absent, not an array, empty, or keeps no
+ * string -- an empty list stays NULL, because a zero-length one would read as
+ * "reaches nothing" (§5.2.3). */
+static void read_reachable_tenant_ids(const cJSON *user, char ***ids_out, size_t *count_out) {
+    const cJSON *reach = cJSON_GetObjectItemCaseSensitive(user, "reachable_tenant_ids");
+    if (!cJSON_IsArray(reach)) return;
+    size_t n = (size_t) cJSON_GetArraySize(reach);
+    if (n == 0) return;
+    char **ids = (char **) calloc(n, sizeof(char *));
+    if (!ids) return;
+    size_t kept = 0;
+    for (size_t i = 0; i < n; i++) {
+        const cJSON *e = cJSON_GetArrayItem(reach, (int) i);
+        if (cJSON_IsString(e) && e->valuestring)
+            ids[kept++] = axiam_strdup0(e->valuestring);
+    }
+    if (kept > 0) {
+        *ids_out = ids;
+        *count_out = kept;
+    } else {
+        free(ids);
+    }
+}
+
 /* CONTRACT.md §5.2.2 / §5.2.3: where this principal LIVES and how far it reaches,
  * read off the login response's `user` object.
  *
@@ -721,27 +746,8 @@ static void read_principal_scope(axiam_client_t *c, const cJSON *user,
     out->principal_tenant_slug = json_dup_str(user, "principal_tenant_slug");
     out->org_id = json_dup_str(user, "org_id");
 
-    const cJSON *reach = cJSON_GetObjectItemCaseSensitive(user, "reachable_tenant_ids");
-    if (cJSON_IsArray(reach)) {
-        size_t n = (size_t) cJSON_GetArraySize(reach);
-        if (n > 0) {
-            char **ids = (char **) calloc(n, sizeof(char *));
-            if (ids) {
-                size_t kept = 0;
-                for (size_t i = 0; i < n; i++) {
-                    const cJSON *e = cJSON_GetArrayItem(reach, (int) i);
-                    if (cJSON_IsString(e) && e->valuestring)
-                        ids[kept++] = axiam_strdup0(e->valuestring);
-                }
-                if (kept > 0) {
-                    out->reachable_tenant_ids = ids;
-                    out->reachable_tenant_ids_count = kept;
-                } else {
-                    free(ids);
-                }
-            }
-        }
-    }
+    read_reachable_tenant_ids(user, &out->reachable_tenant_ids,
+                              &out->reachable_tenant_ids_count);
 
     if (out->principal_tenant_id) {
         pthread_mutex_lock(&c->state_mtx);
@@ -780,27 +786,8 @@ static void update_principal_gate(axiam_client_t *c, const cJSON *user) {
     if (user) {
         const cJSON *org_level = cJSON_GetObjectItemCaseSensitive(user, "organization_level");
         c->organization_level = cJSON_IsTrue(org_level) ? 1 : 0;
-        const cJSON *reach = cJSON_GetObjectItemCaseSensitive(user, "reachable_tenant_ids");
-        if (cJSON_IsArray(reach)) {
-            size_t n = (size_t) cJSON_GetArraySize(reach);
-            if (n > 0) {
-                char **ids = (char **) calloc(n, sizeof(char *));
-                if (ids) {
-                    size_t kept = 0;
-                    for (size_t i = 0; i < n; i++) {
-                        const cJSON *e = cJSON_GetArrayItem(reach, (int) i);
-                        if (cJSON_IsString(e) && e->valuestring)
-                            ids[kept++] = axiam_strdup0(e->valuestring);
-                    }
-                    if (kept > 0) {
-                        c->reachable_tenant_ids = ids;
-                        c->reachable_tenant_ids_count = kept;
-                    } else {
-                        free(ids);
-                    }
-                }
-            }
-        }
+        read_reachable_tenant_ids(user, &c->reachable_tenant_ids,
+                                  &c->reachable_tenant_ids_count);
         c->principal_gate_known = 1;
     }
     pthread_mutex_unlock(&c->state_mtx);
@@ -914,6 +901,29 @@ void axiam_client_adopt_session(axiam_client_t *c, axiam_http_response_t *resp) 
     update_principal_gate(c, NULL);
 }
 
+/* POST a login-shaped body (password login, MFA verify, OPAQUE finish) and adopt the
+ * answer through parse_login_like(). Takes ownership of `body`, which is scrubbed
+ * before it is freed (§7: it carries a password, a challenge token or an
+ * opaque_session handle); a NULL body is the builder's out-of-memory. */
+static axiam_error_kind_t post_login_like(axiam_client_t *client, const char *path,
+                                          char *body, axiam_login_result_t *out,
+                                          axiam_error_t *err) {
+    if (!body) { axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory"); return AXIAM_ERR_NETWORK; }
+
+    axiam_http_response_t resp;
+    int rc = transport_once(client, "POST", path, body, 1, &resp);
+    free_scrubbed(body);
+    if (rc != 0 || resp.status == 0) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
+                        resp.transport_msg ? resp.transport_msg : "network failure");
+        axiam_http_response_dispose(&resp);
+        return AXIAM_ERR_NETWORK;
+    }
+    axiam_error_kind_t kind = parse_login_like(client, &resp, out, err);
+    axiam_http_response_dispose(&resp);
+    return kind;
+}
+
 axiam_error_kind_t axiam_login(axiam_client_t *client, const char *username_or_email,
                                const char *password, axiam_login_result_t *out,
                                axiam_error_t *err) {
@@ -929,21 +939,10 @@ axiam_error_kind_t axiam_login(axiam_client_t *client, const char *username_or_e
      * so a login that failed still means this caller is done with the principal
      * whose decisions are cached. */
     axiam_memo_clear(&client->memo);
-    char *body = axiam_build_login_body(username_or_email, password, client->cfg);
-    if (!body) { axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory"); return AXIAM_ERR_NETWORK; }
-
-    axiam_http_response_t resp;
-    int rc = transport_once(client, "POST", "/api/v1/auth/login", body, 1, &resp);
-    free_scrubbed(body); /* §7: the body carried the password. */
-    if (rc != 0 || resp.status == 0) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
-                        resp.transport_msg ? resp.transport_msg : "network failure");
-        axiam_http_response_dispose(&resp);
-        return AXIAM_ERR_NETWORK;
-    }
-    axiam_error_kind_t kind = parse_login_like(client, &resp, out, err);
-    axiam_http_response_dispose(&resp);
-    return kind;
+    /* §7: the body carries the password; post_login_like scrubs it. */
+    return post_login_like(client, "/api/v1/auth/login",
+                           axiam_build_login_body(username_or_email, password, client->cfg),
+                           out, err);
 }
 
 /* ------------------------------------------------------------------------
@@ -1166,25 +1165,12 @@ axiam_error_kind_t axiam_login_opaque(axiam_client_t *client, const char *userna
     char *body = axiam_build_opaque_login_finish_body(session, ke3);
     free(session);
     free_scrubbed(ke3);
-    if (!body) { axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory"); return AXIAM_ERR_NETWORK; }
-
-    axiam_http_response_t resp;
-    int rc = transport_once(client, "POST", PATH_OPAQUE_LOGIN_FINISH, body, 1, &resp);
-    free_scrubbed(body); /* the opaque_session handle is bearer-equivalent. */
-    if (rc != 0 || resp.status == 0) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
-                        resp.transport_msg ? resp.transport_msg : "network failure");
-        axiam_http_response_dispose(&resp);
-        return AXIAM_ERR_NETWORK;
-    }
-
     /* Identical adoption to axiam_login(): the union is the same, so the
      * session state, the cached user and the MFA branches are too. An
      * application must be able to keep one result handler when a tenant moves
-     * to OPAQUE, which it cannot if a branch is missing here. */
-    kind = parse_login_like(client, &resp, out, err);
-    axiam_http_response_dispose(&resp);
-    return kind;
+     * to OPAQUE, which it cannot if a branch is missing here. The body is
+     * scrubbed: the opaque_session handle is bearer-equivalent. */
+    return post_login_like(client, PATH_OPAQUE_LOGIN_FINISH, body, out, err);
 }
 
 /* The shared body of the two enrolment entry points; they differ only in the tenant the
@@ -1296,21 +1282,9 @@ axiam_error_kind_t axiam_verify_mfa(axiam_client_t *client, const char *challeng
     }
     if (client_is_closed(client)) return closed_error(err);
     axiam_memo_clear(&client->memo); /* §17.1 rule 9 */
-    char *body = axiam_build_mfa_body(challenge_token, totp_code);
-    if (!body) { axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory"); return AXIAM_ERR_NETWORK; }
-
-    axiam_http_response_t resp;
-    int rc = transport_once(client, "POST", "/api/v1/auth/mfa/verify", body, 1, &resp);
-    free_scrubbed(body); /* §7: the body carried the challenge token. */
-    if (rc != 0 || resp.status == 0) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
-                        resp.transport_msg ? resp.transport_msg : "network failure");
-        axiam_http_response_dispose(&resp);
-        return AXIAM_ERR_NETWORK;
-    }
-    axiam_error_kind_t kind = parse_login_like(client, &resp, out, err);
-    axiam_http_response_dispose(&resp);
-    return kind;
+    /* §7: the body carries the challenge token; post_login_like scrubs it. */
+    return post_login_like(client, "/api/v1/auth/mfa/verify",
+                           axiam_build_mfa_body(challenge_token, totp_code), out, err);
 }
 
 axiam_error_kind_t axiam_verify_mfa_sensitive(axiam_client_t *client,

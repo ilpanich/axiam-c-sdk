@@ -212,26 +212,19 @@ static int append_raw(char **sb, size_t *len, size_t *cap, const char *text) {
 }
 
 /**
- * Build a *_finish body as TEXT, splicing `response` in verbatim (§24.0,
- * §24.6a rule 2).
- *
- * `credential_name` is NULL for the two authentication ceremonies.
- * Returns NULL and sets `err` when the response string is not a JSON object —
- * the one thing checked, and checked client-side so no unverifiable body is
- * ever POSTed.
+ * The one check a *_finish body makes on the authenticator response before it is
+ * spliced in: it must be a JSON object. Returns `response` past any leading
+ * whitespace -- so the object check sees the first real byte, while the spliced
+ * text keeps whatever the platform produced from there on -- or NULL after
+ * filling `err`.
  */
-static char *build_finish_body(const axiam_sensitive_t *state_token,
-                               const char *credential_name,
-                               const char *response,
-                               const char *operation,
-                               axiam_error_t *err) {
+static const char *checked_response(const char *response, const char *operation,
+                                    axiam_error_t *err) {
     if (!response) {
         axiam_error_set(err, AXIAM_ERR_AUTH, 0, "the authenticator response is NULL");
         return NULL;
     }
 
-    /* Trim leading whitespace so the object check sees the first real byte; the
-     * spliced text keeps whatever the platform produced from there on. */
     const char *trimmed = response;
     while (*trimmed == ' ' || *trimmed == '\t' || *trimmed == '\n' || *trimmed == '\r') trimmed++;
 
@@ -255,6 +248,25 @@ static char *build_finish_body(const axiam_sensitive_t *state_token,
         axiam_error_set(err, AXIAM_ERR_AUTH, 0, msg);
         return NULL;
     }
+    return trimmed;
+}
+
+/**
+ * Build a *_finish body as TEXT, splicing `response` in verbatim (§24.0,
+ * §24.6a rule 2).
+ *
+ * `credential_name` is NULL for the two authentication ceremonies.
+ * Returns NULL and sets `err` when the response string is not a JSON object —
+ * the one thing checked, and checked client-side so no unverifiable body is
+ * ever POSTed.
+ */
+static char *build_finish_body(const axiam_sensitive_t *state_token,
+                               const char *credential_name,
+                               const char *response,
+                               const char *operation,
+                               axiam_error_t *err) {
+    const char *trimmed = checked_response(response, operation, err);
+    if (!trimmed) return NULL;
 
     char *sb = NULL;
     size_t len = 0, cap = 0;
@@ -289,36 +301,8 @@ static char *build_setup_finish_body(const axiam_sensitive_t *setup_token,
                                      const char *response,
                                      const char *operation,
                                      axiam_error_t *err) {
-    if (!response) {
-        axiam_error_set(err, AXIAM_ERR_AUTH, 0, "the authenticator response is NULL");
-        return NULL;
-    }
-
-    /* Trim leading whitespace so the object check sees the first real byte; the
-     * spliced text keeps whatever the platform produced from there on. */
-    const char *trimmed = response;
-    while (*trimmed == ' ' || *trimmed == '\t' || *trimmed == '\n' || *trimmed == '\r') trimmed++;
-
-    cJSON *parsed = cJSON_Parse(trimmed);
-    if (!parsed) {
-        char msg[256];
-        snprintf(msg, sizeof(msg),
-                 "%s: the authenticator response string is not valid JSON. Pass the "
-                 "platform's response JSON verbatim (CONTRACT.md §24.6a)",
-                 operation);
-        axiam_error_set(err, AXIAM_ERR_AUTH, 0, msg);
-        return NULL;
-    }
-    int is_object = cJSON_IsObject(parsed);
-    cJSON_Delete(parsed);
-    if (!is_object) {
-        char msg[256];
-        snprintf(msg, sizeof(msg),
-                 "%s: the authenticator response must be a JSON object (CONTRACT.md §24.6a)",
-                 operation);
-        axiam_error_set(err, AXIAM_ERR_AUTH, 0, msg);
-        return NULL;
-    }
+    const char *trimmed = checked_response(response, operation, err);
+    if (!trimmed) return NULL;
 
     char *sb = NULL;
     size_t len = 0, cap = 0;
@@ -745,14 +729,7 @@ axiam_error_kind_t axiam_webauthn_setup_register_start(axiam_client_t *client,
     /* NO SESSION GUARD. Deliberately the one *_start in this file that does not
      * call require_session(): there is no session to require. The setup token
      * IS the credential, and it travels in the body (§24.1, contract 1.45). */
-    cJSON *root = cJSON_CreateObject();
-    if (!root) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
-        return AXIAM_ERR_NETWORK;
-    }
-    cJSON_AddStringToObject(root, "setup_token", axiam_sensitive_reveal(setup_token));
-    char *body = cJSON_PrintUnformatted(root);
-    cJSON_Delete(root);
+    char *body = axiam_build_setup_token_body(axiam_sensitive_reveal(setup_token));
     if (!body) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
         return AXIAM_ERR_NETWORK;

@@ -190,16 +190,7 @@ static char **json_str_array(const cJSON *root, const char *name, size_t *out_co
         *out_count = 1;
         return one;
     }
-    if (!cJSON_IsArray(v)) return NULL;
-    int n = cJSON_GetArraySize(v);
-    if (n <= 0) return NULL;
-    char **items = calloc((size_t)n, sizeof(char *));
-    if (!items) return NULL;
-    for (int i = 0; i < n; i++) {
-        const cJSON *e = cJSON_GetArrayItem(v, i);
-        if (cJSON_IsString(e) && e->valuestring) items[(*out_count)++] = axiam_strdup0(e->valuestring);
-    }
-    return items;
+    return oidc_json_strings(root, name, out_count);
 }
 
 /* ------------------------------------------------------------------ */

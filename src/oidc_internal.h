@@ -17,6 +17,8 @@
 
 #include "internal.h"
 
+struct cJSON; /* cJSON.h stays out of this header; its typedef names this tag */
+
 /** A form body under construction. Fields are appended percent-encoded. */
 typedef struct oidc_form {
     char *buf;
@@ -48,6 +50,13 @@ int oidc_check_idp_hint(const char *idp_hint, const char *operation, axiam_error
  * hashing step alone (`raw` itself is random).
  */
 char *oidc_nonce_hash_hex(const char *raw);
+
+/**
+ * Copy the JSON array of strings at `root[name]`. Non-string members are skipped,
+ * and *out_count is the number kept. NULL (count 0) when the member is absent, not
+ * an array, empty, or the array allocation fails.
+ */
+char **oidc_json_strings(const struct cJSON *root, const char *name, size_t *out_count);
 
 /** 1 when `s` is an 8-4-4-4-12 hex UUID. A tenant SLUG is not one, and §12.3
  *  rule 4 forbids substituting it in `?tenant_id=`. */
@@ -157,6 +166,17 @@ axiam_error_kind_t oidc_map_grant_error(const axiam_http_response_t *resp,
                                         const char *context, axiam_error_t *err);
 
 /** Client-usability gate shared by every entry point (§18.1 rule 4). */
+/**
+ * Settle a grant-style POST whose 2xx body is a JSON object (device authorization,
+ * CIBA initiation). `resp` is ALWAYS disposed. A transport failure (`rc != 0` or
+ * status 0) is AXIAM_ERR_NETWORK with the transport's cause; a non-2xx goes through
+ * oidc_map_grant_error() with `context`. On a 2xx, returns AXIAM_OK with *out_root
+ * the parsed body, owned by the caller, or NULL when it did not parse -- the
+ * caller's shape check reports that.
+ */
+axiam_error_kind_t oidc_take_grant_json(int rc, axiam_http_response_t *resp,
+                                        const char *context, struct cJSON **out_root,
+                                        axiam_error_t *err);
 int oidc_client_unusable(axiam_client_t *c, axiam_error_t *err);
 
 /**

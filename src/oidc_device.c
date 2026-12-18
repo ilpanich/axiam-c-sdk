@@ -120,20 +120,9 @@ axiam_error_kind_t axiam_device_authorize(axiam_client_t *client, const char *sc
         return AXIAM_ERR_NETWORK;
     }
     free(url);
-    if (rc != 0 || resp.status == 0) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
-                        resp.transport_msg ? resp.transport_msg : "network failure");
-        axiam_http_response_dispose(&resp);
-        return AXIAM_ERR_NETWORK;
-    }
-    if (resp.status < 200 || resp.status >= 300) {
-        kind = oidc_map_grant_error(&resp, "device authorization failed", err);
-        axiam_http_response_dispose(&resp);
-        return kind;
-    }
-
-    cJSON *root = resp.body ? cJSON_Parse(resp.body) : NULL;
-    axiam_http_response_dispose(&resp);
+    cJSON *root = NULL;
+    kind = oidc_take_grant_json(rc, &resp, "device authorization failed", &root, err);
+    if (kind != AXIAM_OK) return kind;
     const cJSON *device_code = root ? cJSON_GetObjectItemCaseSensitive(root, "device_code") : NULL;
     const cJSON *user_code = root ? cJSON_GetObjectItemCaseSensitive(root, "user_code") : NULL;
     const cJSON *uri = root ? cJSON_GetObjectItemCaseSensitive(root, "verification_uri") : NULL;
