@@ -214,15 +214,8 @@ axiam_error_kind_t axiam_mfa_setup_enroll(axiam_client_t *client,
     }
     if (axiam_client_is_shut(client)) return axiam_client_shut_error(err);
 
-    cJSON *root = cJSON_CreateObject();
-    if (!root) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
-        return AXIAM_ERR_NETWORK;
-    }
     /* There is no session yet — the setup token IS the credential. */
-    cJSON_AddStringToObject(root, "setup_token", axiam_sensitive_reveal(setup_token));
-    char *body = cJSON_PrintUnformatted(root);
-    cJSON_Delete(root);
+    char *body = axiam_build_setup_token_body(axiam_sensitive_reveal(setup_token));
     if (!body) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
         return AXIAM_ERR_NETWORK;

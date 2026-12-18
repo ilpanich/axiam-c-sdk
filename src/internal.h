@@ -660,6 +660,7 @@ unsigned char *axiam_b64url_decode(const char *in, size_t in_len, size_t *out_le
 char *axiam_build_login_body(const char *user, const char *password,
                              const axiam_client_config_t *cfg);
 char *axiam_build_mfa_body(const char *challenge_token, const char *totp_code);
+char *axiam_build_setup_token_body(const char *setup_token);
 char *axiam_build_refresh_body(const char *tenant_id, const char *org_id);
 char *axiam_build_check_body(const char *action, const char *resource_id,
                              const char *scope, const char *subject_id);

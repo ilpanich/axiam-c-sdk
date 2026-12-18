@@ -50,6 +50,16 @@ char *axiam_build_mfa_body(const char *challenge_token, const char *totp_code) {
     return print_and_free(root);
 }
 
+/* `{"setup_token": ...}` -- the whole body of the two forced-enrolment *_start calls
+ * (axiam_mfa_setup_enroll, axiam_webauthn_setup_register_start), which have no
+ * session: the setup token IS the credential. The caller scrubs the result (§7). */
+char *axiam_build_setup_token_body(const char *setup_token) {
+    cJSON *root = cJSON_CreateObject();
+    if (!root) return NULL;
+    cJSON_AddStringToObject(root, "setup_token", setup_token);
+    return print_and_free(root);
+}
+
 char *axiam_build_refresh_body(const char *tenant_id, const char *org_id) {
     /* RefreshRequest requires tenant_id + org_id UUIDs. Callers pass the values
      * resolved from the access-token claims (falling back to UUID-form config);

@@ -430,20 +430,9 @@ axiam_error_kind_t axiam_ciba_initiate(axiam_client_t *c, const axiam_ciba_initi
                                   : "out of memory");
         return AXIAM_ERR_NETWORK;
     }
-    if (rc != 0 || resp.status == 0) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
-                        resp.transport_msg ? resp.transport_msg : "network failure");
-        axiam_http_response_dispose(&resp);
-        return AXIAM_ERR_NETWORK;
-    }
-    if (resp.status < 200 || resp.status >= 300) {
-        kind = oidc_map_grant_error(&resp, "ciba_initiate failed", err);
-        axiam_http_response_dispose(&resp);
-        return kind;
-    }
-
-    cJSON *root = resp.body ? cJSON_Parse(resp.body) : NULL;
-    axiam_http_response_dispose(&resp);
+    cJSON *root = NULL;
+    kind = oidc_take_grant_json(rc, &resp, "ciba_initiate failed", &root, err);
+    if (kind != AXIAM_OK) return kind;
     const cJSON *id = root ? cJSON_GetObjectItemCaseSensitive(root, "auth_req_id") : NULL;
     const cJSON *expires = root ? cJSON_GetObjectItemCaseSensitive(root, "expires_in") : NULL;
     const cJSON *interval = root ? cJSON_GetObjectItemCaseSensitive(root, "interval") : NULL;
