@@ -16,6 +16,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **SonarQube taint findings.** `AXIAM_OPAQUE_LIBRARY` and `LD_LIBRARY_PATH` are read with
+  `secure_getenv()` (glibc) or behind `issetugid()` (BSD, macOS), so a set-user-ID or
+  set-group-ID program ignores them rather than letting the invoking user choose the library
+  `dlopen()` loads. `axiam_uma_challenge_header()` now returns NULL for a realm, as_uri or
+  ticket containing a control character (CR/LF included), DEL, `"` or `\`, which would split
+  or re-quote the header. The internal `?tenant_id=` builder refuses anything but a UUID (every
+  caller already resolved one). The examples escape control characters in what they print,
+  and `device_mtls_provisioning` validates `AXIAM_DEVICE_SERIAL` before using it in a file
+  name or subject DN and no longer follows a symlink when writing the key.
+
 - **TLS 1.3 minimum (contract 1.73, §6.3 / §34.17).** The bundled libcurl transport now sets
   `CURL_SSLVERSION_TLSv1_3` (was TLS 1.2) on its own handle for every request: REST, JWKS and
   discovery fetches, and §6.1 mTLS. A TLS 1.2-only peer fails the handshake as

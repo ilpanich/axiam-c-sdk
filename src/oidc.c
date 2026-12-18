@@ -360,6 +360,10 @@ static int query_pair_is_tenant_id(const char *pair, size_t len) {
  */
 char *oidc_endpoint_with_tenant(const char *endpoint, const char *tenant_uuid) {
     if (!endpoint || !tenant_uuid) return NULL;
+    /* Written into the query unencoded, which is only sound for the one shape
+     * §12.3 rule 4 allows here. Every caller resolves a UUID first; this keeps
+     * a future one from appending anything else. */
+    if (!oidc_is_uuid(tenant_uuid)) return NULL;
 
     const char *q = strchr(endpoint, '?');
     size_t base_len = q ? (size_t)(q - endpoint) : strlen(endpoint);

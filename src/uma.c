@@ -907,10 +907,24 @@ int axiam_uma_parse_challenge(const char *header, axiam_uma_challenge_t *out) {
     return 1;
 }
 
+/* A value that can sit inside an RFC 9110 quoted-string verbatim: no control
+ * character (CR and LF above all — the header would split), no DEL, and no '"'
+ * or '\\', which would end or escape the quoting. Refused rather than escaped:
+ * the realm is the caller's own constant and the as_uri and ticket come from
+ * the authorization server, so a value carrying any of these is not one a
+ * well-behaved peer produced. */
+static int quotable(const char *s) {
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p < 0x20 || *p == 0x7f || *p == '"' || *p == '\\') return 0;
+    }
+    return 1;
+}
+
 char *axiam_uma_challenge_header(const char *realm, const char *as_uri,
                                  const axiam_sensitive_t *ticket) {
     const char *raw = pat_str(ticket);
     if (!realm || !as_uri || !raw) return NULL;
+    if (!quotable(realm) || !quotable(as_uri) || !quotable(raw)) return NULL;
     size_t n = strlen(realm) + strlen(as_uri) + strlen(raw) + 48;
     char *out = malloc(n);
     if (!out) return NULL;
