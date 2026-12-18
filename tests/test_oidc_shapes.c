@@ -354,7 +354,7 @@ void test_null_entries_in_the_scope_list_are_skipped(void) {
     axiam_exchanged_token_t t;
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_token_exchange(c, &p, &t, &err));
 
-    int i = oidc_last_call("/oauth2/token");
+    int i = oidc_recorded_call("/oauth2/token");
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "scope=read%20write"));
     /* Defaults applied when the server omits them, so a caller never has to
      * null-check what RFC 8693 makes mandatory. */

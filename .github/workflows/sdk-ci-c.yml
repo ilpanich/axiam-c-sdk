@@ -7,7 +7,7 @@ on:
   pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-test:
@@ -155,9 +155,16 @@ jobs:
 
       - name: Install dependencies
         run: |
-          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key \
-            | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
-          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" \
+          set -euo pipefail
+          # The archive key anchors trust for every package from apt.llvm.org: fetch it over
+          # HTTPS only, and accept it only if its sole primary key is the pinned fingerprint.
+          curl --proto '=https' --tlsv1.2 -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key \
+            -o llvm-snapshot.gpg.key
+          fpr="$(gpg --show-keys --with-colons llvm-snapshot.gpg.key \
+            | awk -F: '$1 == "pub" { want = 1; next } want && $1 == "fpr" { print $10; want = 0 }')"
+          test "${fpr}" = "6084F3CF814B57C1CF12EFD515CF4D18AF4F7421"
+          sudo install -D -m 0644 llvm-snapshot.gpg.key /etc/apt/keyrings/apt.llvm.org.asc
+          echo "deb [signed-by=/etc/apt/keyrings/apt.llvm.org.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" \
             | sudo tee /etc/apt/sources.list.d/llvm-23.list
           sudo apt-get update
           sudo apt-get install -y cmake libcurl4-openssl-dev libssl-dev clang-23
@@ -329,7 +336,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake libcurl4-openssl-dev libssl-dev python3-pip
-          pipx install conan || pip install --user conan
+          pip install --user --only-binary=:all: conan==2.35.0
 
       - name: Validate vcpkg manifest JSON
         run: python3 -c "import json; json.load(open('ports/axiam-c-sdk/vcpkg.json'))"

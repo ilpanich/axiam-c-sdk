@@ -7,16 +7,12 @@ axiam_error_kind_t axiam_error_kind_from_http_status(long status) {
     if (status >= 200 && status < 300) return AXIAM_OK;
     switch (status) {
         case 401: return AXIAM_ERR_AUTH;
-        case 403: return AXIAM_ERR_AUTHZ;
+        case 403:
         case 409: return AXIAM_ERR_AUTHZ;
-        case 400: return AXIAM_ERR_NETWORK; /* malformed request */
-        case 408: return AXIAM_ERR_NETWORK; /* timeout */
-        case 429: return AXIAM_ERR_NETWORK; /* rate limited */
-        default: break;
+        /* Everything else -- 400 (malformed request), 408 (timeout), 429 (rate limited),
+         * 5xx and any other unexpected status -- is a transport-level anomaly. */
+        default: return AXIAM_ERR_NETWORK;
     }
-    if (status >= 500 && status < 600) return AXIAM_ERR_NETWORK;
-    /* Any other unexpected status is treated as a transport-level anomaly. */
-    return AXIAM_ERR_NETWORK;
 }
 
 void axiam_error_reset(axiam_error_t *err) {

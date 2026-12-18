@@ -200,7 +200,7 @@ void test_the_push_carries_the_tenant_and_the_form_content_type(void) {
 
     TEST_ASSERT_EQUAL(AXIAM_OK, push(c, "openid", &cfg, &req, &par, &err));
 
-    int i = oidc_last_call("/oauth2/par");
+    int i = oidc_recorded_call("/oauth2/par");
     TEST_ASSERT_EQUAL_STRING("POST", g_oidc.methods[i]);
     TEST_ASSERT_EQUAL_STRING("application/x-www-form-urlencoded", g_oidc.content_types[i]);
     /* §12.1 rule 2: the /oauth2 family takes the tenant as a query parameter,
@@ -263,7 +263,7 @@ void test_the_verifier_itself_never_goes_on_the_wire(void) {
 
     TEST_ASSERT_EQUAL(AXIAM_OK, push(c, "openid", &cfg, &req, &par, &err));
 
-    int i = oidc_last_call("/oauth2/par");
+    int i = oidc_recorded_call("/oauth2/par");
     TEST_ASSERT_NULL(strstr(g_oidc.bodies[i], axiam_sensitive_reveal(req.code_verifier)));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "code_challenge="));
 

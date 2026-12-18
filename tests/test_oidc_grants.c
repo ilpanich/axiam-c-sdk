@@ -808,7 +808,7 @@ void test_a_delegation_narrows_scopes_and_reports_what_was_granted(void) {
     axiam_exchanged_token_t t;
     TEST_ASSERT_EQUAL(AXIAM_OK, exchange(c, subject, actor, scopes, 2, &t, &err));
 
-    int i = oidc_last_call("/oauth2/token");
+    int i = oidc_recorded_call("/oauth2/token");
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "actor_token="));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "actor_token_type="));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "scope=invoices%3Aread%20invoices%3Awrite"));
@@ -982,7 +982,7 @@ void test_s15_6_an_actor_token_not_issued_to_the_exchanging_client_is_surfaced_u
      * not rewritten into an impersonation (rule 1), not repaired by substituting a token
      * of the SDK's own (rule 9). */
     TEST_ASSERT_EQUAL_INT(1, g_oidc.token_calls);
-    int i = oidc_last_call("/oauth2/token");
+    int i = oidc_recorded_call("/oauth2/token");
     TEST_ASSERT_TRUE(oidc_body_has_field("/oauth2/token", "actor_token"));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "actor_token=another-clients-actor-token"));
     TEST_ASSERT_NULL(strstr(g_oidc.bodies[i], "actor_token=subject-token"));

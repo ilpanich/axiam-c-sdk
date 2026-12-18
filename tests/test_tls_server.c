@@ -16,6 +16,8 @@
  *       P-384 and an ECDSA P-521 tree -- a server certificate under a CA of the
  *       same curve, trusted through the custom CA, and a PEM PKCS#8 client key
  *       of that curve presented by the SDK.
+ *   (4) contract 1.73 (§6.3 rule 5): a server capped at TLS 1.2 is refused, with
+ *       and without a client certificate, and a TLS 1.3-only server succeeds.
  *
  * PKI (CA, server cert w/ IP:127.0.0.1 SAN, client cert/key) is generated at
  * build time by the gen_pki CTest fixture (argv[1] = its output dir). No
@@ -59,9 +61,11 @@ static char g_server_key[2048];
 typedef struct {
     int listen_fd;
     int require_client_cert;
+    int max_proto_version; /* 0 = OpenSSL's default ceiling */
     const char *resp_body;
     /* results (read after join) */
     int handshake_ok;
+    int negotiated_version; /* SSL_version() of a completed handshake */
     int saw_client_cert;
     int handled;
 } tls_srv_t;
@@ -123,6 +127,7 @@ static void *tls_server_thread(void *arg) {
     SSL_CTX *ctx = SSL_CTX_new(TLS_server_method());
     if (!ctx) { close(cfd); return NULL; }
     SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
+    if (s->max_proto_version) SSL_CTX_set_max_proto_version(ctx, s->max_proto_version);
     if (SSL_CTX_use_certificate_file(ctx, g_server_crt, SSL_FILETYPE_PEM) != 1 ||
         SSL_CTX_use_PrivateKey_file(ctx, g_server_key, SSL_FILETYPE_PEM) != 1) {
         SSL_CTX_free(ctx);
@@ -143,6 +148,7 @@ static void *tls_server_thread(void *arg) {
 
     if (SSL_accept(ssl) == 1) {
         s->handshake_ok = 1;
+        s->negotiated_version = SSL_version(ssl);
         X509 *peer = SSL_get1_peer_certificate(ssl);
         if (peer) { s->saw_client_cert = 1; X509_free(peer); }
 
@@ -174,6 +180,9 @@ void tearDown(void) {}
  * subdirectories (contract 1.71). */
 static char g_tree_dir[1100]; /* g_pki_dir + "/ec521" */
 
+/* The message of the last run_roundtrip_in() failure (empty on success). */
+static char g_last_err[256];
+
 static void use_tree(const char *tree) {
     if (tree) snprintf(g_tree_dir, sizeof(g_tree_dir), "%s/%s", g_pki_dir, tree);
     else snprintf(g_tree_dir, sizeof(g_tree_dir), "%s", g_pki_dir);
@@ -184,9 +193,9 @@ static void use_tree(const char *tree) {
 
 /* Shared driver: stand up the TLS server, point a real SDK client at it over
  * https://127.0.0.1:<port>, perform one GET, and return results. */
-static void run_roundtrip_in(const char *tree, int require_client_cert, const char *resp_body,
-                             int with_client_cert, axiam_error_kind_t *out_kind,
-                             char **out_body, tls_srv_t *out_srv) {
+static void run_roundtrip_in(const char *tree, int require_client_cert, int max_proto_version,
+                             const char *resp_body, int with_client_cert,
+                             axiam_error_kind_t *out_kind, char **out_body, tls_srv_t *out_srv) {
     use_tree(tree);
     char *ca = read_file(g_ca_path);
     char *ccert = read_file(g_server_crt); /* just to prove fixture ran */
@@ -202,6 +211,7 @@ static void run_roundtrip_in(const char *tree, int require_client_cert, const ch
     memset(&srv, 0, sizeof(srv));
     srv.listen_fd = fd;
     srv.require_client_cert = require_client_cert;
+    srv.max_proto_version = max_proto_version;
     srv.resp_body = resp_body;
 
     pthread_t th;
@@ -232,12 +242,14 @@ static void run_roundtrip_in(const char *tree, int require_client_cert, const ch
     }
 
     axiam_error_t err;
+    memset(&err, 0, sizeof(err));
     axiam_client_t *c = axiam_client_new(cfg, &err);
     axiam_client_config_free(cfg);
     TEST_ASSERT_NOT_NULL(c);
 
     char *body = NULL;
     axiam_error_kind_t k = axiam_client_raw_get(c, "/oauth2/jwks", &body, &err);
+    snprintf(g_last_err, sizeof(g_last_err), "%s", k == AXIAM_OK ? "" : err.message);
 
     pthread_join(th, NULL);
     close(fd);
@@ -252,7 +264,7 @@ static void run_roundtrip_in(const char *tree, int require_client_cert, const ch
 static void run_roundtrip(int require_client_cert, const char *resp_body,
                           int with_client_cert, axiam_error_kind_t *out_kind,
                           char **out_body, tls_srv_t *out_srv) {
-    run_roundtrip_in(NULL, require_client_cert, resp_body, with_client_cert, out_kind,
+    run_roundtrip_in(NULL, require_client_cert, 0, resp_body, with_client_cert, out_kind,
                      out_body, out_srv);
 }
 
@@ -266,6 +278,8 @@ static void test_server_auth_https_roundtrip(void) {
                   /*with_client_cert=*/0, &k, &body, &srv);
 
     TEST_ASSERT_TRUE_MESSAGE(srv.handshake_ok, "server-side TLS handshake failed");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(TLS1_3_VERSION, srv.negotiated_version,
+                                  "a server offering TLS 1.2 and 1.3 must negotiate 1.3");
     TEST_ASSERT_TRUE_MESSAGE(srv.handled, "server never sent a response");
     TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_OK, k, "SDK did not report success");
     TEST_ASSERT_NOT_NULL(body);
@@ -302,7 +316,7 @@ static void assert_ecdsa_mtls_roundtrip(const char *tree) {
     axiam_error_kind_t k;
     char *body = NULL;
     tls_srv_t srv;
-    run_roundtrip_in(tree, /*require_client_cert=*/1, "{\"ok\":true}",
+    run_roundtrip_in(tree, /*require_client_cert=*/1, 0, "{\"ok\":true}",
                      /*with_client_cert=*/1, &k, &body, &srv);
 
     TEST_ASSERT_TRUE_MESSAGE(srv.handshake_ok, "ECDSA mTLS handshake failed server-side");
@@ -322,6 +336,46 @@ static void test_ecdsa_p521_chain_and_client_identity(void) {
     assert_ecdsa_mtls_roundtrip("ec521");
 }
 
+/* (4) Contract 1.73 (§6.3 rules 1, 3 and 5): the SDK's floor is TLS 1.3. A
+ * server capped at TLS 1.2 fails the handshake -- the existing network error,
+ * whose message carries OpenSSL's protocol-version reason -- and nothing is
+ * sent; a server that speaks only TLS 1.3 succeeds. */
+static void assert_tls12_server_refused(int mtls) {
+    axiam_error_kind_t k;
+    char *body = NULL;
+    tls_srv_t srv;
+    run_roundtrip_in(NULL, /*require_client_cert=*/mtls, TLS1_2_VERSION, "{\"keys\":[]}",
+                     /*with_client_cert=*/mtls, &k, &body, &srv);
+
+    TEST_ASSERT_FALSE_MESSAGE(srv.handshake_ok, "a TLS 1.2-only server completed a handshake");
+    TEST_ASSERT_FALSE_MESSAGE(srv.handled, "a request reached a TLS 1.2-only server");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_ERR_NETWORK, k, "refusal is not the transport error");
+    TEST_ASSERT_NULL(body);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(g_last_err, "protocol version"), g_last_err);
+}
+
+static void test_tls12_only_server_refused(void) {
+    assert_tls12_server_refused(0);
+}
+
+static void test_tls12_only_server_refused_with_client_cert(void) {
+    assert_tls12_server_refused(1);
+}
+
+static void test_tls13_only_server_accepted(void) {
+    axiam_error_kind_t k;
+    char *body = NULL;
+    tls_srv_t srv;
+    run_roundtrip_in(NULL, /*require_client_cert=*/0, TLS1_3_VERSION, "{\"keys\":[]}",
+                     /*with_client_cert=*/0, &k, &body, &srv);
+
+    TEST_ASSERT_TRUE_MESSAGE(srv.handshake_ok, "TLS 1.3 handshake failed server-side");
+    TEST_ASSERT_EQUAL_INT(TLS1_3_VERSION, srv.negotiated_version);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_OK, k, g_last_err);
+    TEST_ASSERT_EQUAL_STRING("{\"keys\":[]}", body);
+    free(body);
+}
+
 int main(int argc, char **argv) {
     /* A server write to a client-closed socket must not kill the test process. */
     signal(SIGPIPE, SIG_IGN);
@@ -337,5 +391,8 @@ int main(int argc, char **argv) {
     RUN_TEST(test_mtls_https_roundtrip);
     RUN_TEST(test_ecdsa_p384_chain_and_client_identity);
     RUN_TEST(test_ecdsa_p521_chain_and_client_identity);
+    RUN_TEST(test_tls12_only_server_refused);
+    RUN_TEST(test_tls12_only_server_refused_with_client_cert);
+    RUN_TEST(test_tls13_only_server_accepted);
     return UNITY_END();
 }

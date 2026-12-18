@@ -11,8 +11,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CI: the docs workflow now publishes to `gh-pages` from a job under the `docs` environment, so required reviewers and a `v*` deployment-tag rule configured in repository settings gate the force-push (O-6).
 - Contract 1.72: re-vendored `CONTRACT.md`. §12.8 now binds the Go SDK's login glue; no new rule, no
   new operation.
+- Contract 1.73: re-vendored `CONTRACT.md`. §6.3 (TLS 1.3 minimum) is new and conformed to (see
+  Security; recorded in §34.17); no new operation.
 
 ### Security
+
+- **TLS 1.3 minimum (contract 1.73, §6.3 / §34.17).** The bundled libcurl transport now sets
+  `CURL_SSLVERSION_TLSv1_3` (was TLS 1.2) on its own handle for every request: REST, JWKS and
+  discovery fetches, and §6.1 mTLS. A TLS 1.2-only peer fails the handshake as
+  `AXIAM_ERR_NETWORK`, whose message now carries OpenSSL's reason. No opt-out. A caller-supplied
+  transport and the §22 reactor transport own their TLS (README). Tested against loopback
+  TLS 1.2-only and TLS 1.3-only servers in `test_tls_server`.
 
 - **The OPAQUE library is never handed to `dlopen()` by bare name on macOS (SB-31,
   audit lead N27).** With `AXIAM_OPAQUE_LIBRARY` unset, the loader passed

@@ -284,7 +284,10 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     /* §6 TLS policy: strict verification, ALWAYS ON. Never 0. */
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 2L);
-    curl_easy_setopt(c, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2);
+    /* §6.3 (contract 1.73): TLS 1.3 floor on this handle, no opt-out. Every request the SDK
+     * makes -- REST, JWKS and discovery fetches, §6.1 mTLS -- goes through here; a peer that
+     * offers only TLS 1.2 or older fails the handshake. */
+    curl_easy_setopt(c, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_3);
 
     /* §6.2: hybrid group first, on this handle only. Never required (rule 2): a server that
      * picks X25519 or P-256 is answered as before. */
@@ -399,7 +402,14 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
         curl_easy_setopt(c, CURLOPT_COOKIELIST, "ALL");
     }
 
+    /* §6.3 rule 3: a refused handshake names the protocol version where OpenSSL reports it
+     * ("tlsv1 alert protocol version", "unsupported protocol"), which curl_easy_strerror()
+     * alone does not. The buffer lives on this stack frame only for the transfer. */
+    char errbuf[CURL_ERROR_SIZE];
+    errbuf[0] = '\0';
+    curl_easy_setopt(c, CURLOPT_ERRORBUFFER, errbuf);
     CURLcode rc = curl_easy_perform(c);
+    curl_easy_setopt(c, CURLOPT_ERRORBUFFER, NULL);
 
     if (withhold_cookies) {
         for (struct curl_slist *p = saved_cookies; p; p = p->next)
@@ -419,6 +429,11 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
                      "request, so it was not necessarily lost and must not be blindly repeated",
                      body.cap);
             resp->transport_err = AXIAM_TRANSPORT_ERR_BODY_CAP;
+            resp->transport_msg = axiam_strdup0(msg);
+        } else if (rc == CURLE_SSL_CONNECT_ERROR && errbuf[0]) {
+            char msg[CURL_ERROR_SIZE + 64];
+            snprintf(msg, sizeof msg, "%s: %s", curl_easy_strerror(rc), errbuf);
+            resp->transport_err = (int)rc;
             resp->transport_msg = axiam_strdup0(msg);
         } else {
             resp->transport_err = (int)rc;

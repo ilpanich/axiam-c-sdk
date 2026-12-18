@@ -3,6 +3,7 @@ name: coverage
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
 
 permissions:
@@ -19,7 +20,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake libcurl4-openssl-dev libssl-dev lcov
-          pip install --user gcovr
+          pip install --user --only-binary=:all: gcovr==8.9
 
       - name: Configure with coverage
         env:
@@ -72,9 +73,21 @@ jobs:
             --fail-under-line 98 \
             --fail-under-branch 84 \
             --coveralls coveralls.json \
+            --sonarqube sonar-coverage.xml \
             --txt coverage.txt
           echo "----- coverage (src/ logic layer) -----"
           cat coverage.txt
+
+      # gcovr's own SonarQube generic coverage XML (paths relative to --root .),
+      # measured over the same src/ filter as the gates above. sonarqube.yml
+      # imports it with sonar.coverageReportPaths.
+      - name: Upload coverage for SonarQube
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: sonar-coverage
+          path: sonar-coverage.xml
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Upload to Coveralls
         uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329  # v2.3.8
@@ -83,3 +96,15 @@ jobs:
           format: coveralls
           github-token: ${{ secrets.GITHUB_TOKEN }}
         continue-on-error: true
+
+  # Runs after coverage so the analysis can import its report. Skipped for fork
+  # PRs, which get no OIDC token.
+  sonarqube:
+    name: SonarQube Cloud
+    needs: [coverage]
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: read
+    uses: ./.github/workflows/sonarqube.yml
