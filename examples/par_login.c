@@ -28,6 +28,7 @@
  * Run:    ./build/examples/par_login
  */
 #include <axiam/axiam.h>
+#include "example_print.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -119,7 +120,7 @@ int main(void) {
      * fully-formed authorization request; `state` and `nonce` stay readable
      * because the caller has to compare them when the IdP comes back.
      */
-    printf("send the user agent to:\n  %s\n", pushed.url);
+    printf("send the user agent to:\n  %s\n", ex_printable(pushed.url));
     printf("the handle expires in %ld s (rendered in a log: %s)\n",
            pushed.expires_in, axiam_sensitive_to_string(pushed.request_uri));
 
@@ -130,7 +131,7 @@ int main(void) {
      * deliberately does not carry for you.
      */
     printf("persist across the redirect: state=%s nonce=%s (+ the code_verifier)\n",
-           pushed.state, pushed.nonce);
+           ex_printable(pushed.state), ex_printable(pushed.nonce));
 
     const char *code = getenv_or("AXIAM_AUTH_CODE", "");
     if (code[0]) {
@@ -142,7 +143,7 @@ int main(void) {
         axiam_oidc_token_set_t tokens;
         if (axiam_oidc_exchange(client, &params, &tokens, &err) == AXIAM_OK) {
             printf("exchanged: token_type=%s expires_in=%ld\n",
-                   tokens.token_type ? tokens.token_type : "(none)", tokens.expires_in);
+                   tokens.token_type ? ex_printable(tokens.token_type) : "(none)", tokens.expires_in);
             axiam_oidc_token_set_dispose(&tokens);
         } else {
             fprintf(stderr, "exchange failed: %s\n", err.message);
