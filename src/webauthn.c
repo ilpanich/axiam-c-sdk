@@ -263,6 +263,7 @@ static const char *checked_response(const char *response, const char *operation,
 static char *build_finish_body(const axiam_sensitive_t *state_token,
                                const char *credential_name,
                                const char *response,
+                               const axiam_sensitive_t *current_password,
                                const char *operation,
                                axiam_error_t *err) {
     const char *trimmed = checked_response(response, operation, err);
@@ -280,10 +281,16 @@ static char *build_finish_body(const axiam_sensitive_t *state_token,
     }
     if (!append_raw(&sb, &len, &cap, ",\"response\":")) goto oom;
     if (!append_raw(&sb, &len, &cap, trimmed)) goto oom;
+    if (current_password) {
+        /* §5.2 rule 4: sent only when the caller has one. */
+        if (!append_raw(&sb, &len, &cap, ",\"current_password\":")) goto oom;
+        if (!append_json_string(&sb, &len, &cap, axiam_sensitive_reveal(current_password))) goto oom;
+    }
     if (!append_raw(&sb, &len, &cap, "}")) goto oom;
     return sb;
 
 oom:
+    if (sb) axiam_secure_zero(sb, len);
     free(sb);
     axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
     return NULL;
@@ -390,7 +397,7 @@ static axiam_error_kind_t webauthn_finish_login(axiam_client_t *client, const ch
     }
     if (axiam_client_is_shut(client)) return axiam_client_shut_error(err);
 
-    char *body = build_finish_body(state_token, NULL, response, operation, err);
+    char *body = build_finish_body(state_token, NULL, response, NULL, operation, err);
     if (!body) return err && err->kind != AXIAM_OK ? err->kind : AXIAM_ERR_AUTH;
 
     /* §17.1 rule 9 / §24.3 rule 4: memo entries are keyed by subject, and this
@@ -544,6 +551,7 @@ axiam_error_kind_t axiam_webauthn_register_finish(axiam_client_t *client,
                                                   const axiam_sensitive_t *state_token,
                                                   const char *credential_name,
                                                   const char *response,
+                                                  const axiam_sensitive_t *current_password,
                                                   axiam_webauthn_credential_t *out,
                                                   axiam_error_t *err) {
     axiam_error_reset(err);
@@ -555,12 +563,13 @@ axiam_error_kind_t axiam_webauthn_register_finish(axiam_client_t *client,
     if (axiam_client_is_shut(client)) return axiam_client_shut_error(err);
     if (!require_session(client, "axiam_webauthn_register_finish", err)) return AXIAM_ERR_AUTH;
 
-    char *body = build_finish_body(state_token, credential_name, response,
+    char *body = build_finish_body(state_token, credential_name, response, current_password,
                                    "axiam_webauthn_register_finish", err);
     if (!body) return err && err->kind != AXIAM_OK ? err->kind : AXIAM_ERR_AUTH;
 
     axiam_http_response_t resp;
     int rc = axiam_client_send_raw(client, "POST", PATH_REGISTER_FINISH, body, &resp);
+    axiam_secure_zero(body, strlen(body)); /* the body may carry the step-up password */
     free(body);
     if (rc != 0 || resp.status == 0) {
         axiam_error_kind_t kind = transport_failed(&resp, err);

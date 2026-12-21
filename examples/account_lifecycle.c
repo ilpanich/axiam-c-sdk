@@ -66,7 +66,7 @@ static void enrol_a_totp_factor(axiam_client_t *client) {
 
     /* The factor is NOT active yet. Two calls, with a human in between. */
     int enabled = 0;
-    if (axiam_mfa_confirm(client, read_the_code_the_user_typed(), &enabled, &err) == AXIAM_OK) {
+    if (axiam_mfa_confirm(client, read_the_code_the_user_typed(), NULL, &enabled, &err) == AXIAM_OK) {
         printf("  MFA is now %s\n", enabled ? "on" : "off");
     } else {
         fprintf(stderr, "mfa/confirm failed: %s\n", err.message);

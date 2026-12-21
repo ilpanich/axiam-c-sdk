@@ -310,7 +310,7 @@ void test_mfa_confirm_sends_the_code_and_reports_the_result(void) {
     axiam_error_reset(&err);
 
     int enabled = 0;
-    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, "123456", &enabled, &err));
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, "123456", NULL, &enabled, &err));
     TEST_ASSERT_EQUAL_INT(1, enabled);
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[recorded_call_to("/mfa/confirm")],
                                 "\"totp_code\":\"123456\""));
@@ -334,7 +334,7 @@ void test_enrolment_is_two_calls_and_there_is_no_helper_that_composes_them(void)
     TEST_ASSERT_EQUAL_INT(before + 1, g.n_calls);
     axiam_mfa_enrollment_dispose(&e);
 
-    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, "123456", NULL, &err));
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, "123456", NULL, NULL, &err));
     TEST_ASSERT_EQUAL_INT(before + 2, g.n_calls);
 
     axiam_client_free(c);
@@ -892,7 +892,7 @@ void test_null_arguments_are_refused_with_no_wire_call(void) {
 
     axiam_mfa_enrollment_t e;
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_enroll(NULL, &e, &err));
-    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, NULL, NULL, &err));
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, NULL, NULL, NULL, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_setup_enroll(c, NULL, &e, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_verify_email(c, NULL, AXIAM_TEST_TENANT_ID, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_resend_verification(c, NULL, AXIAM_TEST_TENANT_ID, &err));
@@ -931,7 +931,7 @@ void test_a_closed_client_refuses_every_operation(void) {
     axiam_password_reset_confirmation_t conf = {token, pw, AXIAM_TEST_TENANT_ID, NULL};
 
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_enroll(c, &e, &err));
-    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, "123456", NULL, &err));
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, "123456", NULL, NULL, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_setup_enroll(c, token, &e, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_setup_confirm(c, token, "123456", &r, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_verify_email(c, token, AXIAM_TEST_TENANT_ID, &err));
@@ -970,7 +970,7 @@ void test_a_transport_failure_is_reported_as_a_network_error(void) {
 
     TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK, axiam_mfa_enroll(c, &e, &err));
     TEST_ASSERT_NOT_NULL(strstr(err.message, "connection refused"));
-    TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK, axiam_mfa_confirm(c, "123456", NULL, &err));
+    TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK, axiam_mfa_confirm(c, "123456", NULL, NULL, &err));
     TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK, axiam_mfa_setup_enroll(c, token, &e, &err));
     TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK,
         axiam_mfa_setup_confirm(c, token, "123456", &r, &err));
@@ -1018,7 +1018,7 @@ void test_a_non_200_maps_through_section_2(void) {
     axiam_mfa_enrollment_t e;
     TEST_ASSERT_EQUAL(AXIAM_ERR_AUTH, axiam_mfa_enroll(c, &e, &err));
     axiam_mfa_enrollment_dispose(&e);
-    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, "000000", NULL, &err));
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, "000000", NULL, NULL, &err));
 
     axiam_password_reset_request_t req = {"ada@acme.test", NULL, NULL, NULL};
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_request_password_reset(c, &req, &err));
@@ -1035,11 +1035,11 @@ void test_mfa_confirm_reports_a_server_that_says_not_enabled(void) {
     axiam_error_reset(&err);
 
     int enabled = 1;
-    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, "123456", &enabled, &err));
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, "123456", NULL, &enabled, &err));
     TEST_ASSERT_EQUAL_INT(1, enabled);
     /* And a NULL out-parameter is allowed — a caller who does not care must not
      * have to allocate somewhere for the answer to land. */
-    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, "123456", NULL, &err));
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_mfa_confirm(c, "123456", NULL, NULL, &err));
 
     axiam_client_free(c);
 }
@@ -1111,7 +1111,7 @@ void test_a_null_client_is_refused_by_every_operation(void) {
     axiam_password_reset_confirmation_t conf = {token, pw, AXIAM_TEST_TENANT_ID, NULL};
 
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_enroll(NULL, &e, &err));
-    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_confirm(NULL, "123456", NULL, &err));
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_confirm(NULL, "123456", NULL, NULL, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_setup_enroll(NULL, token, &e, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mfa_setup_confirm(NULL, token, "1", &r, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_verify_email(NULL, token, AXIAM_TEST_TENANT_ID, &err));

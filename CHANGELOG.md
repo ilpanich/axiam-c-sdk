@@ -14,6 +14,37 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Contract 1.73: re-vendored `CONTRACT.md`. §6.3 (TLS 1.3 minimum) is new and conformed to (see
   Security; recorded in §34.17); no new operation.
 
+- Contract 1.74: re-vendored `CONTRACT.md`, `openapi.json` and `management-registry.json` (206
+  operations, 29 namespaces) and regenerated the §27 layer. §38 row: browser link not bound, native
+  link not bound, `users.invite_provider_link` implemented (MUST).
+
+### Added
+
+- **Contract 1.74 management operations (§27.16).** `axiam_users_list_lock_reports()` (and
+  `_all`), `axiam_users_get_lock_report()`, `axiam_users_resolve_lock_report()` and
+  `axiam_users_invite_provider_link()`, with the `AccountLockReport`, `UnlockRequest`,
+  `UnlockResponse`, `CreateFederationLinkInvitationRequest` and `FederationLinkInvitationResponse`
+  models. `AccountLockReportStatus` and `UnlockOutcome` decode as open enumerations.
+- `OidcAuthorizeResponse.state` and `OidcCallbackResponse.external_account` (§27.16 (f)).
+
+### Changed (source- and behaviour-breaking, contract 1.74)
+
+- **`axiam_users_list_roles()` returns `axiam_mgmt_user_role_assignment_list_t`** (was
+  `axiam_mgmt_role_assignment_list_t`): the `RoleAssignment` members plus `source` (open
+  enumeration, `direct` or `group`), `group_id` and `group_name` (§27.16 (a)). Source-breaking for
+  a caller that named the old type.
+- **`axiam_users_delete_mfa_method()` and `axiam_users_reset_mfa()` take a trailing
+  `const axiam_sensitive_t *current_password`** (§5.2 rule 4, §27.16 (d)). Pass NULL for the old
+  behaviour: no body, no `Content-Type`. The generator carries this as an override, because the
+  registry now records the body as `untyped`.
+- **`axiam_mfa_confirm()` and `axiam_webauthn_register_finish()` take a
+  `const axiam_sensitive_t *current_password`** after their last input argument (§5.2 rule 4).
+  Sent only when given; the server answers `400` when the account already has a confirmed factor
+  and none is sent, and `401` when it is wrong. Source-breaking; pass NULL to keep the old wire
+  behaviour.
+- `UpdateUserRequest.current_password` and `OidcAuthorizeRequest.current_password` are
+  `axiam_sensitive_t *` (§5.2 rule 4, §27.16 (b), (f)): never logged or echoed.
+
 ### Security
 
 - **SonarQube taint findings.** `AXIAM_OPAQUE_LIBRARY` and `LD_LIBRARY_PATH` are read with

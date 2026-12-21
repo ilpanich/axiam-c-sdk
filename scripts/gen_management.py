@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Generate the CONTRACT §27 management surface for the C SDK.
 
-Reads ``management-registry.json`` (the 202 operations across 29 namespaces,
+Reads ``management-registry.json`` (the 206 operations across 29 namespaces,
 maintained in ``ilpanich/axiam`` and vendored here) plus ``openapi.json``, and writes:
 
 - ``include/axiam/management_models.h`` — one struct or enum per request and response
   type, plus a ``_free`` for every owning struct;
-- ``include/axiam/management_ops.h`` — the 202 flat operation declarations (§27.3);
+- ``include/axiam/management_ops.h`` — the 206 flat operation declarations (§27.3);
 - ``src/management_models.c`` — parse and free for every model;
-- ``src/management_ops.c`` — the 202 operation bodies;
+- ``src/management_ops.c`` — the 206 operation bodies;
 - ``tests/test_management_generated.c`` — one conformance case per operation.
 
 Run with ``--check`` to verify the committed output is current; that is what CI runs.
@@ -334,6 +334,14 @@ OP_COUNT = sum(len(ns["operations"]) for ns in REGISTRY["namespaces"].values())
 NAMESPACE_COUNT = len(REGISTRY["namespaces"])
 
 EXAMPLE_UUID = "11111111-1111-4111-8111-111111111111"
+# The two operations whose registry body is `untyped` because the spec's request is a
+# nullable StepUpRequest (contract 1.74, \u00a727.16 (d)). `privacy.request_*` are untyped
+# too but take no step-up member, so they are NOT listed.
+STEP_UP_PATHS = {
+    "/api/v1/users/{user_id}/mfa-methods/{method_id}",
+    "/api/v1/users/{user_id}/reset-mfa",
+}
+
 EXAMPLE_TIME = "2026-08-26T00:00:00Z"
 
 
@@ -1858,6 +1866,20 @@ def op_params(namespace: str, op: dict[str, Any]) -> list[dict[str, str]]:
                     + ("." if q["required"] else ", or NULL to omit it."),
         })
 
+    if op["request_body"] == "untyped" and op["method"] in ("DELETE", "POST") \
+            and op["path"] in STEP_UP_PATHS:
+        # Contract 1.74 (\u00a727.16 (d), \u00a75.2 rule 4): the registry says `untyped` because the
+        # spec's body is a NULLABLE `StepUpRequest {current_password}`. An untyped body is
+        # not a raw cJSON here: the SDK exposes the one member as a Sensitive handle, and
+        # sends `{"current_password": ...}` only when one is given -- NO body, and so no
+        # Content-Type, otherwise.
+        params.append({
+            "name": "current_password", "decl": "const axiam_sensitive_t *", "kind": "step_up",
+            "wire": "current_password",
+            "text": "The caller's current password for the step-up check (\u00a75.2 rule 4), or "
+                    "NULL to send no body. Never logged or echoed.",
+        })
+
     if op["request_body"] != "none" and op["request_schema"]:
         model = pascal(op["request_schema"].lstrip("[]"))
         params.append({
@@ -2275,7 +2297,21 @@ def emit_op_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
 
     # ---- body ----
     body_param = next((p for p in params if p["kind"] == "body"), None)
-    if body_param:
+    if any(p["kind"] == "step_up" for p in params):
+        out.append("    char *body_json = NULL;")
+        out.append("    if (current_password) {")
+        out.append("        cJSON *step_up = cJSON_CreateObject();")
+        out.append("        if (step_up) {")
+        out.append('            cJSON_AddStringToObject(step_up, "current_password", axiam_sensitive_reveal(current_password));')
+        out.append("            body_json = axiam_mgmt_render(step_up); /* consumes step_up */")
+        out.append("        }")
+        out.append("        if (!body_json) {")
+        out.append("            free(path);")
+        out.append(f'            axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "{canonical}: out of memory");')
+        out.append("            return AXIAM_ERR_NETWORK;")
+        out.append("        }")
+        out.append("    }")
+    elif body_param:
         bmodel = pascal(op["request_schema"].lstrip("[]"))
         out.append(f"    char *body_json = axiam_mgmt_render({model_prefix(bmodel)}_build(body));")
     else:
@@ -2486,7 +2522,7 @@ def emit_test() -> str:
                     args.append("NULL")
                 elif p["kind"] == "path":
                     args.append(f'"{EXAMPLE_UUID}"')
-                elif p["kind"] == "query":
+                elif p["kind"] in ("query", "step_up"):
                     args.append(null_arg(p))
                 elif p["kind"] == "body":
                     bmodel = pascal(op["request_schema"].lstrip("[]"))
@@ -2542,7 +2578,7 @@ def emit_test() -> str:
                         discard_args.append("NULL")
                     elif p["kind"] == "path":
                         discard_args.append(f'"{EXAMPLE_UUID}"')
-                    elif p["kind"] == "query":
+                    elif p["kind"] in ("query", "step_up"):
                         discard_args.append(null_arg(p))
                     elif p["kind"] == "body":
                         bmodel = pascal(op["request_schema"].lstrip("[]"))
@@ -2582,7 +2618,7 @@ def emit_test() -> str:
                         shape_args.append("NULL")
                     elif p["kind"] == "path":
                         shape_args.append(f'"{EXAMPLE_UUID}"')
-                    elif p["kind"] == "query":
+                    elif p["kind"] in ("query", "step_up"):
                         shape_args.append(null_arg(p))
                     elif p["kind"] == "body":
                         bmodel = pascal(op["request_schema"].lstrip("[]"))
@@ -2622,7 +2658,7 @@ def emit_test() -> str:
                         unscoped_args.append("NULL")
                     elif p["kind"] == "path":
                         unscoped_args.append(f'"{EXAMPLE_UUID}"')
-                    elif p["kind"] == "query":
+                    elif p["kind"] in ("query", "step_up"):
                         unscoped_args.append(null_arg(p))
                     elif p["kind"] == "body":
                         bmodel = pascal(op["request_schema"].lstrip("[]"))
@@ -2675,7 +2711,7 @@ def emit_test() -> str:
             def all_args(out_arg: str) -> str:
                 a = ["c"]
                 for p in params:
-                    if p["kind"] in ("scope", "query", "page"):
+                    if p["kind"] in ("scope", "query", "step_up", "page"):
                         a.append(null_arg(p))
                     elif p["kind"] == "path":
                         a.append(f'"{EXAMPLE_UUID}"')
@@ -2721,7 +2757,7 @@ def emit_test() -> str:
             nb.append("    int before = mgmt_request_count();")
             nb_args = []
             for p in params:
-                if p["kind"] in ("scope", "query", "page", "out", "body"):
+                if p["kind"] in ("scope", "query", "step_up", "page", "out", "body"):
                     nb_args.append(null_arg(p))
                 elif p["kind"] == "path":
                     nb_args.append(f'"{EXAMPLE_UUID}"')
@@ -2763,7 +2799,7 @@ def emit_test() -> str:
                 ub.append(f"    body.has_{enum_field['name']} = 1;")
             ub_args = []
             for p in params:
-                if p["kind"] in ("scope", "query", "page", "out"):
+                if p["kind"] in ("scope", "query", "step_up", "page", "out"):
                     ub_args.append(null_arg(p))
                 elif p["kind"] == "body":
                     ub_args.append("&body")
@@ -3111,7 +3147,7 @@ def emit_alloc_test() -> str:
                     args.append("NULL")
                 elif p["kind"] == "path":
                     args.append(f'"{EXAMPLE_UUID}"')
-                elif p["kind"] == "query":
+                elif p["kind"] in ("query", "step_up"):
                     args.append(null_arg(p))
                 elif p["kind"] == "body":
                     bmodel = pascal(op["request_schema"].lstrip("[]"))
@@ -3167,7 +3203,7 @@ def emit_alloc_test() -> str:
                 ab.append(f"        axiam_mgmt_{m}_page_t *result = NULL;")
                 aargs = ["c"]
                 for p in params:
-                    if p["kind"] in ("scope", "query", "page"):
+                    if p["kind"] in ("scope", "query", "step_up", "page"):
                         aargs.append(null_arg(p))
                     elif p["kind"] == "path":
                         aargs.append(f'"{EXAMPLE_UUID}"')

@@ -103,7 +103,7 @@ static void test_the_registry_has_twelve_network_operations_and_no_decision_rout
     cJSON *reg = cJSON_Parse(text);
     free(text);
     TEST_ASSERT_NOT_NULL(reg);
-    TEST_ASSERT_EQUAL_INT(202, (int) cJSON_GetObjectItemCaseSensitive(reg, "operation_count")->valuedouble);
+    TEST_ASSERT_EQUAL_INT(206, (int) cJSON_GetObjectItemCaseSensitive(reg, "operation_count")->valuedouble);
     TEST_ASSERT_EQUAL_INT(29, (int) cJSON_GetObjectItemCaseSensitive(reg, "namespace_count")->valuedouble);
     const cJSON *ns = cJSON_GetObjectItemCaseSensitive(reg, "namespaces");
     const cJSON *net = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(ns, "network"), "operations");

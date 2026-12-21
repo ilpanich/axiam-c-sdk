@@ -284,7 +284,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      # The §27 surface -- the model structs, 202 flat operations and the generated test
+      # The §27 surface -- the model structs, 206 flat operations and the generated test
       # files, ~24k lines -- is produced by scripts/gen_management.py from the VENDORED
       # management-registry.json and openapi.json, and the output is committed so a
       # consumer never needs Python to build this library.

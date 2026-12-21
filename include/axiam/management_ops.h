@@ -347,10 +347,11 @@ axiam_error_kind_t axiam_users_list_mfa_methods(axiam_client_t *c, const char *u
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param user_id The `{user_id}` path parameter.
  * @param method_id The `{method_id}` path parameter.
+ * @param current_password The caller's current password for the step-up check (§5.2 rule 4), or NULL to send no body. Never logged or echoed.
  * @param err Filled on failure; may be NULL.
  * @return AXIAM_OK on success, or the failing kind.
  */
-axiam_error_kind_t axiam_users_delete_mfa_method(axiam_client_t *c, const char *user_id, const char *method_id, axiam_error_t *err);
+axiam_error_kind_t axiam_users_delete_mfa_method(axiam_client_t *c, const char *user_id, const char *method_id, const axiam_sensitive_t *current_password, axiam_error_t *err);
 
 /**
  * `POST /api/v1/users/{user_id}/reset-mfa`
@@ -361,10 +362,11 @@ axiam_error_kind_t axiam_users_delete_mfa_method(axiam_client_t *c, const char *
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param user_id The `{user_id}` path parameter.
+ * @param current_password The caller's current password for the step-up check (§5.2 rule 4), or NULL to send no body. Never logged or echoed.
  * @param err Filled on failure; may be NULL.
  * @return AXIAM_OK on success, or the failing kind.
  */
-axiam_error_kind_t axiam_users_reset_mfa(axiam_client_t *c, const char *user_id, axiam_error_t *err);
+axiam_error_kind_t axiam_users_reset_mfa(axiam_client_t *c, const char *user_id, const axiam_sensitive_t *current_password, axiam_error_t *err);
 
 /**
  * `POST /api/v1/users/{user_id}/unlock`
@@ -389,11 +391,11 @@ axiam_error_kind_t axiam_users_unlock(axiam_client_t *c, const char *user_id, ax
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param user_id The `{user_id}` path parameter.
- * @param out Receives the list on success; free with axiam_mgmt_role_assignment_list_free(). Set to NULL on failure.
+ * @param out Receives the list on success; free with axiam_mgmt_user_role_assignment_list_free(). Set to NULL on failure.
  * @param err Filled on failure; may be NULL.
  * @return AXIAM_OK on success, or the failing kind.
  */
-axiam_error_kind_t axiam_users_list_roles(axiam_client_t *c, const char *user_id, axiam_mgmt_role_assignment_list_t **out, axiam_error_t *err);
+axiam_error_kind_t axiam_users_list_roles(axiam_client_t *c, const char *user_id, axiam_mgmt_user_role_assignment_list_t **out, axiam_error_t *err);
 
 /**
  * `GET /api/v1/users/{user_id}/sessions`
@@ -410,6 +412,89 @@ axiam_error_kind_t axiam_users_list_roles(axiam_client_t *c, const char *user_id
  * @return AXIAM_OK on success, or the failing kind.
  */
 axiam_error_kind_t axiam_users_list_sessions(axiam_client_t *c, const char *user_id, axiam_mgmt_session_response_list_t **out, axiam_error_t *err);
+
+/**
+ * `GET /api/v1/account-lock-reports`
+ *
+ * `GET /api/v1/account-lock-reports`.
+ *
+ * Returns ONE page. `total` on it is the server's count across all pages and is not `count`
+ * -- see 27.4 rule 4.
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param status The `status` query parameter, or NULL to omit it.
+ * @param page Which page to fetch, or NULL for the first at the default size.
+ * @param out Receives the page on success; free with axiam_mgmt_account_lock_report_page_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_users_list_lock_reports(axiam_client_t *c, const char *status, const axiam_mgmt_page_req_t *page, axiam_mgmt_account_lock_report_page_t **out, axiam_error_t *err);
+
+/**
+ * Every page of axiam_users_list_lock_reports(), walked to exhaustion -- the auto-paging
+ * form of 27.4 rule 4.
+ *
+ * Starts at `page` (NULL: the first page at the server's default size,
+ * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
+ * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
+ * answers an empty page. Each request is one call of the single-page operation, so each is
+ * retried per 16 as that one is.
+ *
+ * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
+ * server's count from the last page, and `request` is the first request. Any failure ends
+ * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
+ * back as though it were the whole set. The whole set is held in memory; to process a large
+ * one page by page, call the single-page form with axiam_mgmt_page_next().
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param status The `status` query parameter, or NULL to omit it.
+ * @param page Where the walk starts, or NULL for the first page at the default size.
+ * @param out Receives every item of the walk on success; free with axiam_mgmt_account_lock_report_page_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK once the walk reached an empty page, or the failing kind.
+ */
+axiam_error_kind_t axiam_users_list_lock_reports_all(axiam_client_t *c, const char *status, const axiam_mgmt_page_req_t *page, axiam_mgmt_account_lock_report_page_t **out, axiam_error_t *err);
+
+/**
+ * `GET /api/v1/account-lock-reports/{report_id}`
+ *
+ * `GET /api/v1/account-lock-reports/{report_id}`.
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param report_id The `{report_id}` path parameter.
+ * @param out Receives the object on success; free with axiam_mgmt_account_lock_report_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_users_get_lock_report(axiam_client_t *c, const char *report_id, axiam_mgmt_account_lock_report_t **out, axiam_error_t *err);
+
+/**
+ * `POST /api/v1/account-lock-reports/{report_id}/unlock`
+ *
+ * `POST /api/v1/account-lock-reports/{report_id}/unlock`.
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param report_id The `{report_id}` path parameter.
+ * @param body The request body.
+ * @param out Receives the object on success; free with axiam_mgmt_unlock_response_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_users_resolve_lock_report(axiam_client_t *c, const char *report_id, const axiam_mgmt_unlock_request_t *body, axiam_mgmt_unlock_response_t **out, axiam_error_t *err);
+
+/**
+ * `POST /api/v1/users/{user_id}/federation-link-invitations`
+ *
+ * `POST /api/v1/users/{user_id}/federation-link-invitations`.
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param user_id The `{user_id}` path parameter.
+ * @param body The request body.
+ * @param out Receives the object on success; free with axiam_mgmt_federation_link_invitation_response_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_users_invite_provider_link(axiam_client_t *c, const char *user_id, const axiam_mgmt_create_federation_link_invitation_request_t *body, axiam_mgmt_federation_link_invitation_response_t **out, axiam_error_t *err);
 
 /* ============================================================================ */
 /*

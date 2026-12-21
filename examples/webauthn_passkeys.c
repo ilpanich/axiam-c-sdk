@@ -88,7 +88,7 @@ static void enrol_a_passkey(axiam_client_t *client) {
 
     axiam_webauthn_credential_t credential;
     axiam_error_kind_t kind = axiam_webauthn_register_finish(
-        client, challenge.state_token, "Ada's laptop", response, &credential, &err);
+        client, challenge.state_token, "Ada's laptop", response, NULL, &credential, &err);
     free(response);
 
     if (kind == AXIAM_OK) {

@@ -117,10 +117,16 @@ axiam_error_kind_t axiam_mfa_enroll(axiam_client_t *client,
  * POST /api/v1/auth/mfa/confirm (§25.1) — activate the factor axiam_mfa_enroll()
  * offered.
  *
+ * @param current_password the caller's own password (§5.2 rule 4, contract 1.74),
+ *        or NULL. The server REQUIRES it (`400 validation_error`) when the account
+ *        already has a confirmed factor and answers a wrong one `401`, which counts
+ *        toward lockout; it is not needed for the first factor. Sent as
+ *        `current_password` only when given, and never logged or echoed.
  * @param out_enabled receives 1 when MFA is now on. May be NULL.
  */
 axiam_error_kind_t axiam_mfa_confirm(axiam_client_t *client,
                                      const char *totp_code,
+                                     const axiam_sensitive_t *current_password,
                                      int *out_enabled,
                                      axiam_error_t *err);
 
