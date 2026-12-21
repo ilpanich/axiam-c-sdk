@@ -154,7 +154,7 @@ axiam_error_kind_t axiam_mfa_enroll(axiam_client_t *client, axiam_mfa_enrollment
 }
 
 axiam_error_kind_t axiam_mfa_confirm(axiam_client_t *client, const char *totp_code,
-                                     int *out_enabled, axiam_error_t *err) {
+                                     const axiam_sensitive_t *current_password, int *out_enabled, axiam_error_t *err) {
     axiam_error_reset(err);
     if (out_enabled) *out_enabled = 0;
     if (!client || !totp_code) {
@@ -169,6 +169,9 @@ axiam_error_kind_t axiam_mfa_confirm(axiam_client_t *client, const char *totp_co
         return AXIAM_ERR_NETWORK;
     }
     cJSON_AddStringToObject(root, "totp_code", totp_code);
+    /* §5.2 rule 4: the step-up password rides along only when the caller has one. */
+    if (current_password)
+        cJSON_AddStringToObject(root, "current_password", axiam_sensitive_reveal(current_password));
     char *body = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     if (!body) {

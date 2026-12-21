@@ -17,6 +17,8 @@
  * Internal parse/build, shared with management_models.c. Declared rather than made public:
  * a caller has the typed operations above and never needs to hand a raw cJSON to a model.
  */
+axiam_mgmt_account_lock_report_t *axiam_mgmt_account_lock_report_parse(const cJSON *src);
+cJSON *axiam_mgmt_account_lock_report_build(const axiam_mgmt_account_lock_report_t *value);
 axiam_mgmt_acs_endpoint_t *axiam_mgmt_acs_endpoint_parse(const cJSON *src);
 cJSON *axiam_mgmt_acs_endpoint_build(const axiam_mgmt_acs_endpoint_t *value);
 const char *axiam_mgmt_acs_endpoint_unsendable(const axiam_mgmt_acs_endpoint_t *value);
@@ -59,6 +61,8 @@ cJSON *axiam_mgmt_create_certificate_request_build(const axiam_mgmt_create_certi
 const char *axiam_mgmt_create_certificate_request_unsendable(const axiam_mgmt_create_certificate_request_t *value);
 axiam_mgmt_create_federation_config_request_t *axiam_mgmt_create_federation_config_request_parse(const cJSON *src);
 cJSON *axiam_mgmt_create_federation_config_request_build(const axiam_mgmt_create_federation_config_request_t *value);
+axiam_mgmt_create_federation_link_invitation_request_t *axiam_mgmt_create_federation_link_invitation_request_parse(const cJSON *src);
+cJSON *axiam_mgmt_create_federation_link_invitation_request_build(const axiam_mgmt_create_federation_link_invitation_request_t *value);
 axiam_mgmt_create_group_request_t *axiam_mgmt_create_group_request_parse(const cJSON *src);
 cJSON *axiam_mgmt_create_group_request_build(const axiam_mgmt_create_group_request_t *value);
 axiam_mgmt_create_intermediate_ca_request_t *axiam_mgmt_create_intermediate_ca_request_parse(const cJSON *src);
@@ -125,6 +129,8 @@ axiam_mgmt_encrypted_export_t *axiam_mgmt_encrypted_export_parse(const cJSON *sr
 cJSON *axiam_mgmt_encrypted_export_build(const axiam_mgmt_encrypted_export_t *value);
 axiam_mgmt_federation_config_response_t *axiam_mgmt_federation_config_response_parse(const cJSON *src);
 cJSON *axiam_mgmt_federation_config_response_build(const axiam_mgmt_federation_config_response_t *value);
+axiam_mgmt_federation_link_invitation_response_t *axiam_mgmt_federation_link_invitation_response_parse(const cJSON *src);
+cJSON *axiam_mgmt_federation_link_invitation_response_build(const axiam_mgmt_federation_link_invitation_response_t *value);
 axiam_mgmt_federation_link_response_t *axiam_mgmt_federation_link_response_parse(const cJSON *src);
 cJSON *axiam_mgmt_federation_link_response_build(const axiam_mgmt_federation_link_response_t *value);
 axiam_mgmt_generated_ca_certificate_t *axiam_mgmt_generated_ca_certificate_parse(const cJSON *src);
@@ -331,6 +337,11 @@ axiam_mgmt_token_exchange_trust_response_t *axiam_mgmt_token_exchange_trust_resp
 cJSON *axiam_mgmt_token_exchange_trust_response_build(const axiam_mgmt_token_exchange_trust_response_t *value);
 axiam_mgmt_token_policy_t *axiam_mgmt_token_policy_parse(const cJSON *src);
 cJSON *axiam_mgmt_token_policy_build(const axiam_mgmt_token_policy_t *value);
+axiam_mgmt_unlock_request_t *axiam_mgmt_unlock_request_parse(const cJSON *src);
+cJSON *axiam_mgmt_unlock_request_build(const axiam_mgmt_unlock_request_t *value);
+const char *axiam_mgmt_unlock_request_unsendable(const axiam_mgmt_unlock_request_t *value);
+axiam_mgmt_unlock_response_t *axiam_mgmt_unlock_response_parse(const cJSON *src);
+cJSON *axiam_mgmt_unlock_response_build(const axiam_mgmt_unlock_response_t *value);
 axiam_mgmt_update_directory_config_t *axiam_mgmt_update_directory_config_parse(const cJSON *src);
 cJSON *axiam_mgmt_update_directory_config_build(const axiam_mgmt_update_directory_config_t *value);
 const char *axiam_mgmt_update_directory_config_unsendable(const axiam_mgmt_update_directory_config_t *value);
@@ -371,6 +382,8 @@ axiam_mgmt_user_attribute_map_t *axiam_mgmt_user_attribute_map_parse(const cJSON
 cJSON *axiam_mgmt_user_attribute_map_build(const axiam_mgmt_user_attribute_map_t *value);
 axiam_mgmt_user_response_t *axiam_mgmt_user_response_parse(const cJSON *src);
 cJSON *axiam_mgmt_user_response_build(const axiam_mgmt_user_response_t *value);
+axiam_mgmt_user_role_assignment_t *axiam_mgmt_user_role_assignment_parse(const cJSON *src);
+cJSON *axiam_mgmt_user_role_assignment_build(const axiam_mgmt_user_role_assignment_t *value);
 axiam_mgmt_webauthn_attestation_policy_t *axiam_mgmt_webauthn_attestation_policy_parse(const cJSON *src);
 cJSON *axiam_mgmt_webauthn_attestation_policy_build(const axiam_mgmt_webauthn_attestation_policy_t *value);
 const char *axiam_mgmt_webauthn_attestation_policy_unsendable(const axiam_mgmt_webauthn_attestation_policy_t *value);
@@ -1044,7 +1057,7 @@ axiam_error_kind_t axiam_users_list_mfa_methods(axiam_client_t *c, const char *u
     return AXIAM_OK;
 }
 
-axiam_error_kind_t axiam_users_delete_mfa_method(axiam_client_t *c, const char *user_id, const char *method_id, axiam_error_t *err) {
+axiam_error_kind_t axiam_users_delete_mfa_method(axiam_client_t *c, const char *user_id, const char *method_id, const axiam_sensitive_t *current_password, axiam_error_t *err) {
     const char *path_names[2];
     const char *path_values[2];
     path_names[0] = "user_id";
@@ -1057,6 +1070,18 @@ axiam_error_kind_t axiam_users_delete_mfa_method(axiam_client_t *c, const char *
         return AXIAM_ERR_NETWORK;
     }
     char *body_json = NULL;
+    if (current_password) {
+        cJSON *step_up = cJSON_CreateObject();
+        if (step_up) {
+            cJSON_AddStringToObject(step_up, "current_password", axiam_sensitive_reveal(current_password));
+            body_json = axiam_mgmt_render(step_up); /* consumes step_up */
+        }
+        if (!body_json) {
+            free(path);
+            axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.delete_mfa_method: out of memory");
+            return AXIAM_ERR_NETWORK;
+        }
+    }
     cJSON *json = NULL;
     axiam_error_kind_t rc = axiam_mgmt_send(
         c, "users.delete_mfa_method", "DELETE", "/api/v1/users/{user_id}/mfa-methods/{method_id}", path, body_json,
@@ -1068,7 +1093,7 @@ axiam_error_kind_t axiam_users_delete_mfa_method(axiam_client_t *c, const char *
     return AXIAM_OK;
 }
 
-axiam_error_kind_t axiam_users_reset_mfa(axiam_client_t *c, const char *user_id, axiam_error_t *err) {
+axiam_error_kind_t axiam_users_reset_mfa(axiam_client_t *c, const char *user_id, const axiam_sensitive_t *current_password, axiam_error_t *err) {
     const char *path_names[1];
     const char *path_values[1];
     path_names[0] = "user_id";
@@ -1079,6 +1104,18 @@ axiam_error_kind_t axiam_users_reset_mfa(axiam_client_t *c, const char *user_id,
         return AXIAM_ERR_NETWORK;
     }
     char *body_json = NULL;
+    if (current_password) {
+        cJSON *step_up = cJSON_CreateObject();
+        if (step_up) {
+            cJSON_AddStringToObject(step_up, "current_password", axiam_sensitive_reveal(current_password));
+            body_json = axiam_mgmt_render(step_up); /* consumes step_up */
+        }
+        if (!body_json) {
+            free(path);
+            axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.reset_mfa: out of memory");
+            return AXIAM_ERR_NETWORK;
+        }
+    }
     cJSON *json = NULL;
     axiam_error_kind_t rc = axiam_mgmt_send(
         c, "users.reset_mfa", "POST", "/api/v1/users/{user_id}/reset-mfa", path, body_json,
@@ -1120,7 +1157,7 @@ axiam_error_kind_t axiam_users_unlock(axiam_client_t *c, const char *user_id, ax
     return AXIAM_OK;
 }
 
-axiam_error_kind_t axiam_users_list_roles(axiam_client_t *c, const char *user_id, axiam_mgmt_role_assignment_list_t **out, axiam_error_t *err) {
+axiam_error_kind_t axiam_users_list_roles(axiam_client_t *c, const char *user_id, axiam_mgmt_user_role_assignment_list_t **out, axiam_error_t *err) {
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
@@ -1139,19 +1176,19 @@ axiam_error_kind_t axiam_users_list_roles(axiam_client_t *c, const char *user_id
     free(path);
     axiam_mgmt_body_free(body_json);
     if (rc != AXIAM_OK) return rc;
-    axiam_mgmt_role_assignment_list_t *result = (axiam_mgmt_role_assignment_list_t *) calloc(1, sizeof(*result));
+    axiam_mgmt_user_role_assignment_list_t *result = (axiam_mgmt_user_role_assignment_list_t *) calloc(1, sizeof(*result));
     if (!result) { cJSON_Delete(json); return AXIAM_ERR_NETWORK; }
     size_t n = cJSON_IsArray(json) ? (size_t) cJSON_GetArraySize(json) : 0;
     if (n > 0) {
-        result->items = (axiam_mgmt_role_assignment_t **) calloc(n, sizeof(axiam_mgmt_role_assignment_t *));
-        if (!result->items) { axiam_mgmt_role_assignment_list_free(result); cJSON_Delete(json); return AXIAM_ERR_NETWORK; }
+        result->items = (axiam_mgmt_user_role_assignment_t **) calloc(n, sizeof(axiam_mgmt_user_role_assignment_t *));
+        if (!result->items) { axiam_mgmt_user_role_assignment_list_free(result); cJSON_Delete(json); return AXIAM_ERR_NETWORK; }
         for (size_t i = 0; i < n; i++)
-            result->items[i] = axiam_mgmt_role_assignment_parse(cJSON_GetArrayItem(json, (int) i));
+            result->items[i] = axiam_mgmt_user_role_assignment_parse(cJSON_GetArrayItem(json, (int) i));
         result->count = n;
     }
     cJSON_Delete(json);
     if (out) *out = result;
-    else axiam_mgmt_role_assignment_list_free(result);
+    else axiam_mgmt_user_role_assignment_list_free(result);
     return AXIAM_OK;
 }
 
@@ -1187,6 +1224,191 @@ axiam_error_kind_t axiam_users_list_sessions(axiam_client_t *c, const char *user
     cJSON_Delete(json);
     if (out) *out = result;
     else axiam_mgmt_session_response_list_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_users_list_lock_reports(axiam_client_t *c, const char *status, const axiam_mgmt_page_req_t *page, axiam_mgmt_account_lock_report_page_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    char *path = axiam_mgmt_path("/api/v1/account-lock-reports", NULL, NULL, 0);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.list_lock_reports: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    const char *q_names[4];
+    const char *q_values[4];
+    char offset_buf[24], limit_buf[24];
+    axiam_mgmt_page_query(page, offset_buf, limit_buf);
+    q_names[0] = "offset"; q_values[0] = offset_buf;
+    q_names[1] = "limit"; q_values[1] = limit_buf;
+    q_names[2] = "search";
+    q_values[2] = page ? axiam_mgmt_page_search(page->search) : NULL;
+    q_names[3] = "status"; q_values[3] = status;
+    path = axiam_mgmt_query(path, q_names, q_values, 4);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.list_lock_reports: out of memory");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "users.list_lock_reports", "GET", "/api/v1/account-lock-reports", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_account_lock_report_page_t *result = (axiam_mgmt_account_lock_report_page_t *) calloc(1, sizeof(*result));
+    if (!result) { cJSON_Delete(json); return AXIAM_ERR_NETWORK; }
+    const cJSON *items = axiam_mgmt_page_items(json);
+    size_t n = items ? (size_t) cJSON_GetArraySize(items) : 0;
+    if (n > 0) {
+        result->items = (axiam_mgmt_account_lock_report_t **) calloc(n, sizeof(axiam_mgmt_account_lock_report_t *));
+        if (!result->items) { axiam_mgmt_account_lock_report_page_free(result); cJSON_Delete(json); return AXIAM_ERR_NETWORK; }
+        for (size_t i = 0; i < n; i++)
+            result->items[i] = axiam_mgmt_account_lock_report_parse(cJSON_GetArrayItem((cJSON *) items, (int) i));
+        result->count = n;
+    }
+    result->total = axiam_mgmt_page_total(json, (long) n);
+    result->request = page ? *page : (axiam_mgmt_page_req_t) { 0, AXIAM_MGMT_DEFAULT_LIMIT, NULL };
+    cJSON_Delete(json);
+    if (out) *out = result;
+    else axiam_mgmt_account_lock_report_page_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_users_list_lock_reports_all(axiam_client_t *c, const char *status, const axiam_mgmt_page_req_t *page, axiam_mgmt_account_lock_report_page_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    axiam_mgmt_page_req_t req = { 0, AXIAM_MGMT_DEFAULT_LIMIT, NULL };
+    if (page) req = *page;
+    axiam_mgmt_account_lock_report_page_t *all = (axiam_mgmt_account_lock_report_page_t *) calloc(1, sizeof(*all));
+    if (!all) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.list_lock_reports: out of memory");
+        return AXIAM_ERR_NETWORK;
+    }
+    all->request = req;
+    for (;;) {
+        axiam_mgmt_account_lock_report_page_t *one = NULL;
+        axiam_error_kind_t rc = axiam_users_list_lock_reports(c, status, &req, &one, err);
+        if (rc != AXIAM_OK) {
+            axiam_mgmt_account_lock_report_page_free(all);
+            return rc;
+        }
+        all->total = one->total;
+        if (one->count == 0) {
+            axiam_mgmt_account_lock_report_page_free(one);
+            break;
+        }
+        void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
+        if (!grown) {
+            axiam_mgmt_account_lock_report_page_free(one);
+            axiam_mgmt_account_lock_report_page_free(all);
+            axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.list_lock_reports: out of memory");
+            return AXIAM_ERR_NETWORK;
+        }
+        all->items = grown;
+        memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
+        all->count += one->count;
+        one->count = 0; /* the items are all's now; free one's array only */
+        axiam_mgmt_account_lock_report_page_free(one);
+        req = axiam_mgmt_page_next(req);
+    }
+    if (out) *out = all;
+    else axiam_mgmt_account_lock_report_page_free(all);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_users_get_lock_report(axiam_client_t *c, const char *report_id, axiam_mgmt_account_lock_report_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    const char *path_names[1];
+    const char *path_values[1];
+    path_names[0] = "report_id";
+    path_values[0] = report_id;
+    char *path = axiam_mgmt_path("/api/v1/account-lock-reports/{report_id}", path_names, path_values, 1);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.get_lock_report: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "users.get_lock_report", "GET", "/api/v1/account-lock-reports/{report_id}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_account_lock_report_t *result = axiam_mgmt_account_lock_report_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.get_lock_report: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_account_lock_report_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_users_resolve_lock_report(axiam_client_t *c, const char *report_id, const axiam_mgmt_unlock_request_t *body, axiam_mgmt_unlock_response_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    const char *unsendable = body ? axiam_mgmt_unlock_request_unsendable(body) : NULL;
+    if (unsendable) {
+        axiam_local_refusal(err, "users.resolve_lock_report", unsendable,
+            "a value this SDK does not know (an _UNKNOWN constant) is never sent (CONTRACT.md \xc2\xa7" "34.2 P12.2)");
+        return AXIAM_ERR_NETWORK;
+    }
+    const char *path_names[1];
+    const char *path_values[1];
+    path_names[0] = "report_id";
+    path_values[0] = report_id;
+    char *path = axiam_mgmt_path("/api/v1/account-lock-reports/{report_id}/unlock", path_names, path_values, 1);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.resolve_lock_report: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = axiam_mgmt_render(axiam_mgmt_unlock_request_build(body));
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "users.resolve_lock_report", "POST", "/api/v1/account-lock-reports/{report_id}/unlock", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_unlock_response_t *result = axiam_mgmt_unlock_response_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.resolve_lock_report: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_unlock_response_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_users_invite_provider_link(axiam_client_t *c, const char *user_id, const axiam_mgmt_create_federation_link_invitation_request_t *body, axiam_mgmt_federation_link_invitation_response_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    const char *path_names[1];
+    const char *path_values[1];
+    path_names[0] = "user_id";
+    path_values[0] = user_id;
+    char *path = axiam_mgmt_path("/api/v1/users/{user_id}/federation-link-invitations", path_names, path_values, 1);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.invite_provider_link: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = axiam_mgmt_render(axiam_mgmt_create_federation_link_invitation_request_build(body));
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "users.invite_provider_link", "POST", "/api/v1/users/{user_id}/federation-link-invitations", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_federation_link_invitation_response_t *result = axiam_mgmt_federation_link_invitation_response_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.invite_provider_link: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_federation_link_invitation_response_free(result);
     return AXIAM_OK;
 }
 

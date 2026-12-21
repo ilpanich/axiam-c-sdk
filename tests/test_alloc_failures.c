@@ -1513,7 +1513,7 @@ static void test_webauthn_alloc_failure_sweep(void) {
         axiam_webauthn_credential_t cred;
         alloc_fail_after(i);
         axiam_error_kind_t k = axiam_webauthn_register_finish(
-            c, state, "laptop", WA_ALLOC_RESPONSE, &cred, NULL);
+            c, state, "laptop", WA_ALLOC_RESPONSE, NULL, &cred, NULL);
         alloc_fail_reset();
         if (k == AXIAM_OK) TEST_ASSERT_NOT_NULL(cred.id);
         axiam_webauthn_credential_dispose(&cred);
@@ -1591,7 +1591,7 @@ static void test_account_alloc_failure_sweep(void) {
 
     for (long i = 1; i <= 90; i++) {
         alloc_fail_after(i);
-        axiam_mfa_confirm(c, "123456", NULL, NULL);
+        axiam_mfa_confirm(c, "123456", NULL, NULL, NULL);
         alloc_fail_reset();
     }
 

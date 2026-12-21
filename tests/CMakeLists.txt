@@ -567,6 +567,12 @@ axiam_add_test(test_contract_161 test_contract_161.c management_test_util.c)
 # key_algorithm on a record and a list, and R-22 for an unknown value. The §6.1 half (d)/(e)
 # is in test_mtls and test_tls_server on the gen_pki fixture's ec384/ec521 trees.
 axiam_add_test(test_contract_171 test_contract_171.c management_test_util.c)
+# Contract 1.74 (§27.16, §5.2 rule 4): UserRoleAssignment, step-up current_password on
+# users.update / delete_mfa_method / reset_mfa / mfa_confirm / webauthn_register_finish,
+# the lock-report operations, oidc_authorize state and oidc_callback external_account.
+axiam_add_test(test_contract_174 test_contract_174.c management_test_util.c)
+target_compile_definitions(test_contract_174
+    PRIVATE AXIAM_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 # Contract 1.62 (§36.8, the `network` namespace): the five required assertions, and §36.4's
 # `reason_code` / SDK-Q02's `action` and `resource_id` on the error. Reads
 # management-registry.json and the generated sources, so it needs the repository root.

@@ -293,7 +293,7 @@ void test_register_finish_without_a_session_makes_no_wire_call(void) {
 
     axiam_webauthn_credential_t cred;
     TEST_ASSERT_EQUAL(AXIAM_ERR_AUTH,
-        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, &cred, &err));
+        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, NULL, &cred, &err));
     TEST_ASSERT_EQUAL_INT(0, g.n_calls);
 
     axiam_webauthn_credential_dispose(&cred);
@@ -309,7 +309,7 @@ void test_register_finish_splices_the_response_verbatim(void) {
 
     axiam_webauthn_credential_t cred;
     TEST_ASSERT_EQUAL(AXIAM_OK,
-        axiam_webauthn_register_finish(c, state, "Ada's laptop", WA_RESPONSE, &cred, &err));
+        axiam_webauthn_register_finish(c, state, "Ada's laptop", WA_RESPONSE, NULL, &cred, &err));
 
     /* THE CENTRAL ASSERTION OF §24. The authenticator's bytes appear in the
      * request body as one contiguous, unmodified run — member order, the
@@ -343,7 +343,7 @@ void test_register_finish_accepts_the_201_rfc_status(void) {
 
     axiam_webauthn_credential_t cred;
     TEST_ASSERT_EQUAL(AXIAM_OK,
-        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, &cred, &err));
+        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, NULL, &cred, &err));
 
     axiam_webauthn_credential_dispose(&cred);
     axiam_sensitive_free(state);
@@ -359,7 +359,7 @@ void test_a_response_that_is_not_json_is_refused_with_no_wire_call(void) {
 
     axiam_webauthn_credential_t cred;
     TEST_ASSERT_EQUAL(AXIAM_ERR_AUTH,
-        axiam_webauthn_register_finish(c, state, "laptop", "not json at all", &cred, &err));
+        axiam_webauthn_register_finish(c, state, "laptop", "not json at all", NULL, &cred, &err));
     TEST_ASSERT_EQUAL_INT(before, g.n_calls);
 
     axiam_webauthn_credential_dispose(&cred);
@@ -378,7 +378,7 @@ void test_a_response_that_is_a_json_array_is_refused(void) {
 
     axiam_webauthn_credential_t cred;
     TEST_ASSERT_EQUAL(AXIAM_ERR_AUTH,
-        axiam_webauthn_register_finish(c, state, "laptop", "[1,2,3]", &cred, &err));
+        axiam_webauthn_register_finish(c, state, "laptop", "[1,2,3]", NULL, &cred, &err));
     TEST_ASSERT_EQUAL_INT(before, g.n_calls);
 
     axiam_webauthn_credential_dispose(&cred);
@@ -394,7 +394,7 @@ void test_leading_whitespace_does_not_defeat_the_object_check(void) {
 
     axiam_webauthn_credential_t cred;
     TEST_ASSERT_EQUAL(AXIAM_OK,
-        axiam_webauthn_register_finish(c, state, "laptop", "\n  " WA_RESPONSE, &cred, &err));
+        axiam_webauthn_register_finish(c, state, "laptop", "\n  " WA_RESPONSE, NULL, &cred, &err));
 
     axiam_webauthn_credential_dispose(&cred);
     axiam_sensitive_free(state);
@@ -602,7 +602,7 @@ void test_a_403_on_register_finish_surfaces_the_policy_message(void) {
 
     axiam_webauthn_credential_t cred;
     TEST_ASSERT_EQUAL(AXIAM_ERR_AUTHZ,
-        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, &cred, &err));
+        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, NULL, &cred, &err));
     TEST_ASSERT_NOT_NULL(strstr(err.message, "certified security key"));
 
     axiam_webauthn_credential_dispose(&cred);
@@ -623,7 +623,7 @@ void test_a_403_with_no_message_still_maps(void) {
 
     axiam_webauthn_credential_t cred;
     TEST_ASSERT_EQUAL(AXIAM_ERR_AUTHZ,
-        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, &cred, &err));
+        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, NULL, &cred, &err));
     TEST_ASSERT_NULL(strstr(err.message, "do-not-echo-me"));
 
     axiam_webauthn_credential_dispose(&cred);
@@ -1126,7 +1126,7 @@ void test_a_closed_client_refuses_every_operation(void) {
     axiam_webauthn_login_t login;
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_webauthn_register_start(c, &ch, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK,
-        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, &cred, &err));
+        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, NULL, &cred, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_webauthn_authenticate_start(c, state, &ch, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK,
         axiam_webauthn_authenticate_finish(c, state, WA_RESPONSE, &login, &err));
@@ -1159,7 +1159,7 @@ void test_a_transport_failure_is_reported_as_a_network_error(void) {
     TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK, axiam_webauthn_register_start(c, &ch, &err));
     TEST_ASSERT_NOT_NULL(strstr(err.message, "connection refused"));
     TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK,
-        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, &cred, &err));
+        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, NULL, &cred, &err));
     TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK, axiam_webauthn_authenticate_start(c, state, &ch, &err));
     TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK,
         axiam_webauthn_authenticate_finish(c, state, WA_RESPONSE, &login, &err));
@@ -1264,7 +1264,7 @@ void test_a_null_client_is_refused_by_every_operation(void) {
     axiam_webauthn_login_t login;
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_webauthn_register_start(NULL, &ch, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK,
-        axiam_webauthn_register_finish(NULL, state, "laptop", WA_RESPONSE, &cred, &err));
+        axiam_webauthn_register_finish(NULL, state, "laptop", WA_RESPONSE, NULL, &cred, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_webauthn_authenticate_start(NULL, state, &ch, &err));
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK,
         axiam_webauthn_authenticate_finish(NULL, state, WA_RESPONSE, &login, &err));
@@ -1286,7 +1286,7 @@ void test_register_finish_without_a_credential_name_is_refused(void) {
 
     axiam_webauthn_credential_t cred;
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK,
-        axiam_webauthn_register_finish(c, state, NULL, WA_RESPONSE, &cred, &err));
+        axiam_webauthn_register_finish(c, state, NULL, WA_RESPONSE, NULL, &cred, &err));
     TEST_ASSERT_EQUAL_INT(before, g.n_calls);
 
     axiam_sensitive_free(state);
@@ -1306,7 +1306,7 @@ void test_a_credential_that_has_been_used_reports_when(void) {
 
     axiam_webauthn_credential_t cred;
     TEST_ASSERT_EQUAL(AXIAM_OK,
-        axiam_webauthn_register_finish(c, state, "key", WA_RESPONSE, &cred, &err));
+        axiam_webauthn_register_finish(c, state, "key", WA_RESPONSE, NULL, &cred, &err));
     TEST_ASSERT_EQUAL_STRING("2026-08-22T09:00:00Z", cred.last_used_at);
     TEST_ASSERT_EQUAL_STRING("security_key", cred.credential_type);
 
@@ -1375,7 +1375,7 @@ void test_a_long_state_token_grows_the_body_builder(void) {
 
     axiam_webauthn_credential_t cred;
     TEST_ASSERT_EQUAL(AXIAM_OK,
-        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, &cred, &err));
+        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, NULL, &cred, &err));
 
     int i = recorded_call_to("/register/finish");
     TEST_ASSERT_NOT_NULL(strstr(g.bodies[i], long_token));

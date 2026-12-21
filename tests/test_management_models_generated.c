@@ -23,6 +23,8 @@
  * hands a raw cJSON to a model -- so this test declares them itself rather than the header
  * exposing them for a test's benefit.
  */
+axiam_mgmt_account_lock_report_t *axiam_mgmt_account_lock_report_parse(const cJSON *src);
+cJSON *axiam_mgmt_account_lock_report_build(const axiam_mgmt_account_lock_report_t *value);
 axiam_mgmt_acs_endpoint_t *axiam_mgmt_acs_endpoint_parse(const cJSON *src);
 cJSON *axiam_mgmt_acs_endpoint_build(const axiam_mgmt_acs_endpoint_t *value);
 axiam_mgmt_add_member_request_t *axiam_mgmt_add_member_request_parse(const cJSON *src);
@@ -61,6 +63,8 @@ axiam_mgmt_create_certificate_request_t *axiam_mgmt_create_certificate_request_p
 cJSON *axiam_mgmt_create_certificate_request_build(const axiam_mgmt_create_certificate_request_t *value);
 axiam_mgmt_create_federation_config_request_t *axiam_mgmt_create_federation_config_request_parse(const cJSON *src);
 cJSON *axiam_mgmt_create_federation_config_request_build(const axiam_mgmt_create_federation_config_request_t *value);
+axiam_mgmt_create_federation_link_invitation_request_t *axiam_mgmt_create_federation_link_invitation_request_parse(const cJSON *src);
+cJSON *axiam_mgmt_create_federation_link_invitation_request_build(const axiam_mgmt_create_federation_link_invitation_request_t *value);
 axiam_mgmt_create_group_request_t *axiam_mgmt_create_group_request_parse(const cJSON *src);
 cJSON *axiam_mgmt_create_group_request_build(const axiam_mgmt_create_group_request_t *value);
 axiam_mgmt_create_intermediate_ca_request_t *axiam_mgmt_create_intermediate_ca_request_parse(const cJSON *src);
@@ -121,6 +125,8 @@ axiam_mgmt_encrypted_export_t *axiam_mgmt_encrypted_export_parse(const cJSON *sr
 cJSON *axiam_mgmt_encrypted_export_build(const axiam_mgmt_encrypted_export_t *value);
 axiam_mgmt_federation_config_response_t *axiam_mgmt_federation_config_response_parse(const cJSON *src);
 cJSON *axiam_mgmt_federation_config_response_build(const axiam_mgmt_federation_config_response_t *value);
+axiam_mgmt_federation_link_invitation_response_t *axiam_mgmt_federation_link_invitation_response_parse(const cJSON *src);
+cJSON *axiam_mgmt_federation_link_invitation_response_build(const axiam_mgmt_federation_link_invitation_response_t *value);
 axiam_mgmt_federation_link_response_t *axiam_mgmt_federation_link_response_parse(const cJSON *src);
 cJSON *axiam_mgmt_federation_link_response_build(const axiam_mgmt_federation_link_response_t *value);
 axiam_mgmt_generated_ca_certificate_t *axiam_mgmt_generated_ca_certificate_parse(const cJSON *src);
@@ -313,6 +319,10 @@ axiam_mgmt_token_exchange_trust_response_t *axiam_mgmt_token_exchange_trust_resp
 cJSON *axiam_mgmt_token_exchange_trust_response_build(const axiam_mgmt_token_exchange_trust_response_t *value);
 axiam_mgmt_token_policy_t *axiam_mgmt_token_policy_parse(const cJSON *src);
 cJSON *axiam_mgmt_token_policy_build(const axiam_mgmt_token_policy_t *value);
+axiam_mgmt_unlock_request_t *axiam_mgmt_unlock_request_parse(const cJSON *src);
+cJSON *axiam_mgmt_unlock_request_build(const axiam_mgmt_unlock_request_t *value);
+axiam_mgmt_unlock_response_t *axiam_mgmt_unlock_response_parse(const cJSON *src);
+cJSON *axiam_mgmt_unlock_response_build(const axiam_mgmt_unlock_response_t *value);
 axiam_mgmt_update_directory_config_t *axiam_mgmt_update_directory_config_parse(const cJSON *src);
 cJSON *axiam_mgmt_update_directory_config_build(const axiam_mgmt_update_directory_config_t *value);
 axiam_mgmt_update_federation_config_request_t *axiam_mgmt_update_federation_config_request_parse(const cJSON *src);
@@ -347,6 +357,8 @@ axiam_mgmt_user_attribute_map_t *axiam_mgmt_user_attribute_map_parse(const cJSON
 cJSON *axiam_mgmt_user_attribute_map_build(const axiam_mgmt_user_attribute_map_t *value);
 axiam_mgmt_user_response_t *axiam_mgmt_user_response_parse(const cJSON *src);
 cJSON *axiam_mgmt_user_response_build(const axiam_mgmt_user_response_t *value);
+axiam_mgmt_user_role_assignment_t *axiam_mgmt_user_role_assignment_parse(const cJSON *src);
+cJSON *axiam_mgmt_user_role_assignment_build(const axiam_mgmt_user_role_assignment_t *value);
 axiam_mgmt_webauthn_attestation_policy_t *axiam_mgmt_webauthn_attestation_policy_parse(const cJSON *src);
 cJSON *axiam_mgmt_webauthn_attestation_policy_build(const axiam_mgmt_webauthn_attestation_policy_t *value);
 axiam_mgmt_webauthn_policy_t *axiam_mgmt_webauthn_policy_parse(const cJSON *src);
@@ -356,6 +368,81 @@ cJSON *axiam_mgmt_webhook_response_build(const axiam_mgmt_webhook_response_t *va
 
 void setUp(void) {}
 void tearDown(void) {}
+
+/* `AccountLockReport`: a full wire object parses, builds back and frees. */
+static void test_account_lock_report_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_account_lock_report_t *model = axiam_mgmt_account_lock_report_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_account_lock_report_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_account_lock_report_free(model);
+    cJSON_Delete(src);
+}
+
+/* `AccountLockReport`: the server omitting every OPTIONAL field is not an error. */
+static void test_account_lock_report_parses_without_optionals(void) {
+    cJSON *src = cJSON_Parse("{\"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"previous_address_restored\": true, \"reported_at\": \"2026-08-26T00:00:00Z\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_account_lock_report_t *model = axiam_mgmt_account_lock_report_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    /*
+     * Building it back must not invent the fields that were absent: an unset member is
+     * OMITTED, not emitted as null (27.4 rule 5).
+     */
+    cJSON *rebuilt = axiam_mgmt_account_lock_report_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    for (const cJSON *f = rebuilt->child; f; f = f->next)
+        TEST_ASSERT_FALSE_MESSAGE(cJSON_IsNull(f), f->string);
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_account_lock_report_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `AccountLockReport`: an EMPTY object parses without crashing. A server that omits a field
+ * openapi.json marks required is malformed, and this SDK's answer is a model with that
+ * member unset rather than an abort -- the caller is in a position to decide, and a parser
+ * that segfaults on a bad response is a worse failure than one that hands back a null. This
+ * also reaches the ABSENT arm of every field guard, required ones included, which no
+ * well-formed fixture can.
+ */
+static void test_account_lock_report_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_account_lock_report_t *model = axiam_mgmt_account_lock_report_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_account_lock_report_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_account_lock_report_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_account_lock_report_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_account_lock_report_parse(scalar));
+    axiam_mgmt_account_lock_report_free(NULL);
+    cJSON_Delete(scalar);
+}
 
 /* `AcsEndpoint`: a full wire object parses, builds back and frees. */
 static void test_acs_endpoint_round_trips(void) {
@@ -1697,6 +1784,62 @@ static void test_create_federation_config_request_rejects_a_non_object(void) {
     cJSON *scalar = cJSON_CreateString("nope");
     TEST_ASSERT_NULL(axiam_mgmt_create_federation_config_request_parse(scalar));
     axiam_mgmt_create_federation_config_request_free(NULL);
+    cJSON_Delete(scalar);
+}
+
+/*
+ * `CreateFederationLinkInvitationRequest`: a full wire object parses, builds back and
+ * frees.
+ */
+static void test_create_federation_link_invitation_request_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"federation_config_id\": \"11111111-1111-4111-8111-111111111111\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_create_federation_link_invitation_request_t *model = axiam_mgmt_create_federation_link_invitation_request_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_create_federation_link_invitation_request_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_create_federation_link_invitation_request_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `CreateFederationLinkInvitationRequest`: an EMPTY object parses without crashing. A
+ * server that omits a field openapi.json marks required is malformed, and this SDK's answer
+ * is a model with that member unset rather than an abort -- the caller is in a position to
+ * decide, and a parser that segfaults on a bad response is a worse failure than one that
+ * hands back a null. This also reaches the ABSENT arm of every field guard, required ones
+ * included, which no well-formed fixture can.
+ */
+static void test_create_federation_link_invitation_request_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_create_federation_link_invitation_request_t *model = axiam_mgmt_create_federation_link_invitation_request_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_create_federation_link_invitation_request_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_create_federation_link_invitation_request_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_create_federation_link_invitation_request_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_create_federation_link_invitation_request_parse(scalar));
+    axiam_mgmt_create_federation_link_invitation_request_free(NULL);
     cJSON_Delete(scalar);
 }
 
@@ -3711,6 +3854,59 @@ static void test_federation_config_response_rejects_a_non_object(void) {
     cJSON *scalar = cJSON_CreateString("nope");
     TEST_ASSERT_NULL(axiam_mgmt_federation_config_response_parse(scalar));
     axiam_mgmt_federation_config_response_free(NULL);
+    cJSON_Delete(scalar);
+}
+
+/* `FederationLinkInvitationResponse`: a full wire object parses, builds back and frees. */
+static void test_federation_link_invitation_response_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"expires_at\": \"2026-08-26T00:00:00Z\", \"federation_config_id\": \"11111111-1111-4111-8111-111111111111\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"mail_sent\": true, \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_federation_link_invitation_response_t *model = axiam_mgmt_federation_link_invitation_response_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_federation_link_invitation_response_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_federation_link_invitation_response_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `FederationLinkInvitationResponse`: an EMPTY object parses without crashing. A server
+ * that omits a field openapi.json marks required is malformed, and this SDK's answer is a
+ * model with that member unset rather than an abort -- the caller is in a position to
+ * decide, and a parser that segfaults on a bad response is a worse failure than one that
+ * hands back a null. This also reaches the ABSENT arm of every field guard, required ones
+ * included, which no well-formed fixture can.
+ */
+static void test_federation_link_invitation_response_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_federation_link_invitation_response_t *model = axiam_mgmt_federation_link_invitation_response_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_federation_link_invitation_response_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_federation_link_invitation_response_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_federation_link_invitation_response_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_federation_link_invitation_response_parse(scalar));
+    axiam_mgmt_federation_link_invitation_response_free(NULL);
     cJSON_Delete(scalar);
 }
 
@@ -5746,7 +5942,7 @@ static void test_o_auth2_policy_rejects_a_non_object(void) {
 
 /* `OidcAuthorizeRequest`: a full wire object parses, builds back and frees. */
 static void test_oidc_authorize_request_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"config_id\": \"11111111-1111-4111-8111-111111111111\", \"nonce\": \"example\", \"redirect_uri\": \"example\", \"state\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"config_id\": \"11111111-1111-4111-8111-111111111111\", \"current_password\": \"example\", \"nonce\": \"example\", \"redirect_uri\": \"example\", \"state\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_oidc_authorize_request_t *model = axiam_mgmt_oidc_authorize_request_parse(src);
@@ -5763,6 +5959,28 @@ static void test_oidc_authorize_request_round_trips(void) {
         TEST_ASSERT_NOT_NULL_MESSAGE(
             cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
     }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_oidc_authorize_request_free(model);
+    cJSON_Delete(src);
+}
+
+/* `OidcAuthorizeRequest`: the server omitting every OPTIONAL field is not an error. */
+static void test_oidc_authorize_request_parses_without_optionals(void) {
+    cJSON *src = cJSON_Parse("{\"config_id\": \"11111111-1111-4111-8111-111111111111\", \"nonce\": \"example\", \"redirect_uri\": \"example\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_oidc_authorize_request_t *model = axiam_mgmt_oidc_authorize_request_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    /*
+     * Building it back must not invent the fields that were absent: an unset member is
+     * OMITTED, not emitted as null (27.4 rule 5).
+     */
+    cJSON *rebuilt = axiam_mgmt_oidc_authorize_request_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    for (const cJSON *f = rebuilt->child; f; f = f->next)
+        TEST_ASSERT_FALSE_MESSAGE(cJSON_IsNull(f), f->string);
 
     cJSON_Delete(rebuilt);
     axiam_mgmt_oidc_authorize_request_free(model);
@@ -5799,7 +6017,7 @@ static void test_oidc_authorize_request_rejects_a_non_object(void) {
 
 /* `OidcAuthorizeResponse`: a full wire object parses, builds back and frees. */
 static void test_oidc_authorize_response_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"url\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"state\": \"example\", \"url\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_oidc_authorize_response_t *model = axiam_mgmt_oidc_authorize_response_parse(src);
@@ -5905,7 +6123,7 @@ static void test_oidc_callback_request_rejects_a_non_object(void) {
 
 /* `OidcCallbackResponse`: a full wire object parses, builds back and frees. */
 static void test_oidc_callback_response_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"federation_link_id\": \"11111111-1111-4111-8111-111111111111\", \"newly_provisioned\": true, \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
+    cJSON *src = cJSON_Parse("{\"external_account\": \"example\", \"federation_link_id\": \"11111111-1111-4111-8111-111111111111\", \"newly_provisioned\": true, \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_oidc_callback_response_t *model = axiam_mgmt_oidc_callback_response_parse(src);
@@ -9803,6 +10021,134 @@ static void test_token_policy_rejects_a_non_object(void) {
     cJSON_Delete(scalar);
 }
 
+/* `UnlockRequest`: a full wire object parses, builds back and frees. */
+static void test_unlock_request_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"outcome\": \"restore_previous\", \"resolution_note\": \"example\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_unlock_request_t *model = axiam_mgmt_unlock_request_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_unlock_request_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_unlock_request_free(model);
+    cJSON_Delete(src);
+}
+
+/* `UnlockRequest`: the server omitting every OPTIONAL field is not an error. */
+static void test_unlock_request_parses_without_optionals(void) {
+    cJSON *src = cJSON_Parse("{\"outcome\": \"restore_previous\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_unlock_request_t *model = axiam_mgmt_unlock_request_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    /*
+     * Building it back must not invent the fields that were absent: an unset member is
+     * OMITTED, not emitted as null (27.4 rule 5).
+     */
+    cJSON *rebuilt = axiam_mgmt_unlock_request_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    for (const cJSON *f = rebuilt->child; f; f = f->next)
+        TEST_ASSERT_FALSE_MESSAGE(cJSON_IsNull(f), f->string);
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_unlock_request_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `UnlockRequest`: an EMPTY object parses without crashing. A server that omits a field
+ * openapi.json marks required is malformed, and this SDK's answer is a model with that
+ * member unset rather than an abort -- the caller is in a position to decide, and a parser
+ * that segfaults on a bad response is a worse failure than one that hands back a null. This
+ * also reaches the ABSENT arm of every field guard, required ones included, which no
+ * well-formed fixture can.
+ */
+static void test_unlock_request_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_unlock_request_t *model = axiam_mgmt_unlock_request_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_unlock_request_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_unlock_request_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_unlock_request_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_unlock_request_parse(scalar));
+    axiam_mgmt_unlock_request_free(NULL);
+    cJSON_Delete(scalar);
+}
+
+/* `UnlockResponse`: a full wire object parses, builds back and frees. */
+static void test_unlock_response_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"account_status\": \"Active\", \"password_reset_sent\": true, \"report\": {\"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_unlock_response_t *model = axiam_mgmt_unlock_response_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_unlock_response_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_unlock_response_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `UnlockResponse`: an EMPTY object parses without crashing. A server that omits a field
+ * openapi.json marks required is malformed, and this SDK's answer is a model with that
+ * member unset rather than an abort -- the caller is in a position to decide, and a parser
+ * that segfaults on a bad response is a worse failure than one that hands back a null. This
+ * also reaches the ABSENT arm of every field guard, required ones included, which no
+ * well-formed fixture can.
+ */
+static void test_unlock_response_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_unlock_response_t *model = axiam_mgmt_unlock_response_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_unlock_response_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_unlock_response_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_unlock_response_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_unlock_response_parse(scalar));
+    axiam_mgmt_unlock_response_free(NULL);
+    cJSON_Delete(scalar);
+}
+
 /* `UpdateDirectoryConfig`: a full wire object parses, builds back and frees. */
 static void test_update_directory_config_round_trips(void) {
     cJSON *src = cJSON_Parse("{\"base_dn\": \"example\", \"bind_dn\": \"example\", \"bind_secret\": \"example\", \"enabled\": true, \"group_base_dn\": \"example\", \"group_filter\": \"example\", \"group_mappings\": [{\"directory_group_dn\": \"example\", \"group_id\": \"11111111-1111-4111-8111-111111111111\"}], \"group_member_attribute\": \"example\", \"group_nesting_depth\": 1, \"jit_provisioning\": true, \"kind\": \"open_ldap\", \"start_tls\": true, \"sync_interval_secs\": 1, \"trust_anchors_pem\": [\"example\"], \"url\": \"example\", \"user_attribute_map\": {\"display_name\": \"example\", \"email\": \"example\", \"external_id\": \"example\", \"username\": \"example\"}, \"user_filter\": \"example\"}");
@@ -10786,7 +11132,7 @@ static void test_update_tenant_rejects_a_non_object(void) {
 
 /* `UpdateUserRequest`: a full wire object parses, builds back and frees. */
 static void test_update_user_request_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"email\": \"example\", \"metadata\": {}, \"status\": \"Active\", \"username\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"current_password\": \"example\", \"email\": \"example\", \"metadata\": {}, \"status\": \"Active\", \"username\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_update_user_request_t *model = axiam_mgmt_update_user_request_parse(src);
@@ -11062,6 +11408,81 @@ static void test_user_response_rejects_a_non_object(void) {
     cJSON_Delete(scalar);
 }
 
+/* `UserRoleAssignment`: a full wire object parses, builds back and frees. */
+static void test_user_role_assignment_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"inherit\": true, \"resource_id\": \"11111111-1111-4111-8111-111111111111\", \"role\": {\"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"is_global\": true, \"name\": \"example\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}, \"tenant_scope\": [\"11111111-1111-4111-8111-111111111111\"], \"group_id\": \"11111111-1111-4111-8111-111111111111\", \"group_name\": \"example\", \"source\": \"direct\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_user_role_assignment_t *model = axiam_mgmt_user_role_assignment_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_user_role_assignment_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_user_role_assignment_free(model);
+    cJSON_Delete(src);
+}
+
+/* `UserRoleAssignment`: the server omitting every OPTIONAL field is not an error. */
+static void test_user_role_assignment_parses_without_optionals(void) {
+    cJSON *src = cJSON_Parse("{\"role\": {\"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"is_global\": true, \"name\": \"example\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}, \"source\": \"direct\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_user_role_assignment_t *model = axiam_mgmt_user_role_assignment_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    /*
+     * Building it back must not invent the fields that were absent: an unset member is
+     * OMITTED, not emitted as null (27.4 rule 5).
+     */
+    cJSON *rebuilt = axiam_mgmt_user_role_assignment_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    for (const cJSON *f = rebuilt->child; f; f = f->next)
+        TEST_ASSERT_FALSE_MESSAGE(cJSON_IsNull(f), f->string);
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_user_role_assignment_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `UserRoleAssignment`: an EMPTY object parses without crashing. A server that omits a
+ * field openapi.json marks required is malformed, and this SDK's answer is a model with
+ * that member unset rather than an abort -- the caller is in a position to decide, and a
+ * parser that segfaults on a bad response is a worse failure than one that hands back a
+ * null. This also reaches the ABSENT arm of every field guard, required ones included,
+ * which no well-formed fixture can.
+ */
+static void test_user_role_assignment_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_user_role_assignment_t *model = axiam_mgmt_user_role_assignment_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_user_role_assignment_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_user_role_assignment_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_user_role_assignment_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_user_role_assignment_parse(scalar));
+    axiam_mgmt_user_role_assignment_free(NULL);
+    cJSON_Delete(scalar);
+}
+
 /* `WebauthnAttestationPolicy`: a full wire object parses, builds back and frees. */
 static void test_webauthn_attestation_policy_round_trips(void) {
     cJSON *src = cJSON_Parse("{\"allowed_aaguids\": [\"11111111-1111-4111-8111-111111111111\"], \"block_revoked_status\": true, \"blocked_aaguids\": [\"11111111-1111-4111-8111-111111111111\"], \"min_certification\": \"L1\", \"mode\": \"none\", \"require_fido_certified\": true, \"unknown_aaguid\": \"allow\"}");
@@ -11241,6 +11662,38 @@ static void test_webhook_response_rejects_a_non_object(void) {
     TEST_ASSERT_NULL(axiam_mgmt_webhook_response_parse(scalar));
     axiam_mgmt_webhook_response_free(NULL);
     cJSON_Delete(scalar);
+}
+
+/*
+ * `AccountLockReportStatus`: every wire value round-trips through its constant, an
+ * unrecognised value decodes to UNKNOWN (27.11 rule 1) and encodes as the empty string, and
+ * a NULL argument is refused.
+ */
+static void test_account_lock_report_status_enum_round_trips(void) {
+    static const char *const wire[] = {
+        "open",
+        "resolved",
+    };
+    static const axiam_mgmt_account_lock_report_status_t constant[] = {
+        AXIAM_MGMT_ACCOUNT_LOCK_REPORT_STATUS_OPEN,
+        AXIAM_MGMT_ACCOUNT_LOCK_REPORT_STATUS_RESOLVED,
+    };
+    axiam_mgmt_account_lock_report_status_t got;
+    for (size_t i = 0; i < sizeof wire / sizeof wire[0]; i++) {
+        TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_account_lock_report_status_from_wire(wire[i], &got));
+        TEST_ASSERT_EQUAL_INT(constant[i], got);
+        TEST_ASSERT_EQUAL_STRING(wire[i], axiam_mgmt_account_lock_report_status_to_wire(constant[i]));
+    }
+    TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_account_lock_report_status_from_wire("not-a-server-value", &got));
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_ACCOUNT_LOCK_REPORT_STATUS_UNKNOWN, got);
+    TEST_ASSERT_EQUAL_STRING("", axiam_mgmt_account_lock_report_status_to_wire(got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_account_lock_report_status_from_wire(NULL, &got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_account_lock_report_status_from_wire(wire[0], NULL));
+    /*
+     * A value outside the enumeration (a corrupted struct) encodes as the first wire value
+     * rather than reading past a table.
+     */
+    TEST_ASSERT_EQUAL_STRING(wire[0], axiam_mgmt_account_lock_report_status_to_wire((axiam_mgmt_account_lock_report_status_t) 0x7fff));
 }
 
 /*
@@ -12680,6 +13133,38 @@ static void test_unknown_aaguid_action_enum_round_trips(void) {
 }
 
 /*
+ * `UnlockOutcome`: every wire value round-trips through its constant, an unrecognised value
+ * decodes to UNKNOWN (27.11 rule 1) and encodes as the empty string, and a NULL argument is
+ * refused.
+ */
+static void test_unlock_outcome_enum_round_trips(void) {
+    static const char *const wire[] = {
+        "restore_previous",
+        "reject_report",
+    };
+    static const axiam_mgmt_unlock_outcome_t constant[] = {
+        AXIAM_MGMT_UNLOCK_OUTCOME_RESTORE_PREVIOUS,
+        AXIAM_MGMT_UNLOCK_OUTCOME_REJECT_REPORT,
+    };
+    axiam_mgmt_unlock_outcome_t got;
+    for (size_t i = 0; i < sizeof wire / sizeof wire[0]; i++) {
+        TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_unlock_outcome_from_wire(wire[i], &got));
+        TEST_ASSERT_EQUAL_INT(constant[i], got);
+        TEST_ASSERT_EQUAL_STRING(wire[i], axiam_mgmt_unlock_outcome_to_wire(constant[i]));
+    }
+    TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_unlock_outcome_from_wire("not-a-server-value", &got));
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_UNLOCK_OUTCOME_UNKNOWN, got);
+    TEST_ASSERT_EQUAL_STRING("", axiam_mgmt_unlock_outcome_to_wire(got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_unlock_outcome_from_wire(NULL, &got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_unlock_outcome_from_wire(wire[0], NULL));
+    /*
+     * A value outside the enumeration (a corrupted struct) encodes as the first wire value
+     * rather than reading past a table.
+     */
+    TEST_ASSERT_EQUAL_STRING(wire[0], axiam_mgmt_unlock_outcome_to_wire((axiam_mgmt_unlock_outcome_t) 0x7fff));
+}
+
+/*
  * `UserNameSource`: every wire value round-trips through its constant, an unrecognised
  * value decodes to UNKNOWN (27.11 rule 1) and encodes as the empty string, and a NULL
  * argument is refused.
@@ -12709,6 +13194,38 @@ static void test_user_name_source_enum_round_trips(void) {
      * rather than reading past a table.
      */
     TEST_ASSERT_EQUAL_STRING(wire[0], axiam_mgmt_user_name_source_to_wire((axiam_mgmt_user_name_source_t) 0x7fff));
+}
+
+/*
+ * `UserRoleSource`: every wire value round-trips through its constant, an unrecognised
+ * value decodes to UNKNOWN (27.11 rule 1) and encodes as the empty string, and a NULL
+ * argument is refused.
+ */
+static void test_user_role_source_enum_round_trips(void) {
+    static const char *const wire[] = {
+        "direct",
+        "group",
+    };
+    static const axiam_mgmt_user_role_source_t constant[] = {
+        AXIAM_MGMT_USER_ROLE_SOURCE_DIRECT,
+        AXIAM_MGMT_USER_ROLE_SOURCE_GROUP,
+    };
+    axiam_mgmt_user_role_source_t got;
+    for (size_t i = 0; i < sizeof wire / sizeof wire[0]; i++) {
+        TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_user_role_source_from_wire(wire[i], &got));
+        TEST_ASSERT_EQUAL_INT(constant[i], got);
+        TEST_ASSERT_EQUAL_STRING(wire[i], axiam_mgmt_user_role_source_to_wire(constant[i]));
+    }
+    TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_user_role_source_from_wire("not-a-server-value", &got));
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_USER_ROLE_SOURCE_UNKNOWN, got);
+    TEST_ASSERT_EQUAL_STRING("", axiam_mgmt_user_role_source_to_wire(got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_user_role_source_from_wire(NULL, &got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_user_role_source_from_wire(wire[0], NULL));
+    /*
+     * A value outside the enumeration (a corrupted struct) encodes as the first wire value
+     * rather than reading past a table.
+     */
+    TEST_ASSERT_EQUAL_STRING(wire[0], axiam_mgmt_user_role_source_to_wire((axiam_mgmt_user_role_source_t) 0x7fff));
 }
 
 /*
@@ -12753,6 +13270,7 @@ static void test_user_status_enum_round_trips(void) {
 
 int main(void) {
     UNITY_BEGIN();
+    RUN_TEST(test_account_lock_report_status_enum_round_trips);
     RUN_TEST(test_actor_type_enum_round_trips);
     RUN_TEST(test_attestation_mode_enum_round_trips);
     RUN_TEST(test_attribute_source_enum_round_trips);
@@ -12795,8 +13313,14 @@ int main(void) {
     RUN_TEST(test_tenant_kind_enum_round_trips);
     RUN_TEST(test_tenant_status_enum_round_trips);
     RUN_TEST(test_unknown_aaguid_action_enum_round_trips);
+    RUN_TEST(test_unlock_outcome_enum_round_trips);
     RUN_TEST(test_user_name_source_enum_round_trips);
+    RUN_TEST(test_user_role_source_enum_round_trips);
     RUN_TEST(test_user_status_enum_round_trips);
+    RUN_TEST(test_account_lock_report_round_trips);
+    RUN_TEST(test_account_lock_report_parses_without_optionals);
+    RUN_TEST(test_account_lock_report_parses_an_empty_object);
+    RUN_TEST(test_account_lock_report_rejects_a_non_object);
     RUN_TEST(test_acs_endpoint_round_trips);
     RUN_TEST(test_acs_endpoint_parses_without_optionals);
     RUN_TEST(test_acs_endpoint_parses_an_empty_object);
@@ -12869,6 +13393,9 @@ int main(void) {
     RUN_TEST(test_create_federation_config_request_parses_without_optionals);
     RUN_TEST(test_create_federation_config_request_parses_an_empty_object);
     RUN_TEST(test_create_federation_config_request_rejects_a_non_object);
+    RUN_TEST(test_create_federation_link_invitation_request_round_trips);
+    RUN_TEST(test_create_federation_link_invitation_request_parses_an_empty_object);
+    RUN_TEST(test_create_federation_link_invitation_request_rejects_a_non_object);
     RUN_TEST(test_create_group_request_round_trips);
     RUN_TEST(test_create_group_request_parses_without_optionals);
     RUN_TEST(test_create_group_request_parses_an_empty_object);
@@ -12978,6 +13505,9 @@ int main(void) {
     RUN_TEST(test_federation_config_response_parses_without_optionals);
     RUN_TEST(test_federation_config_response_parses_an_empty_object);
     RUN_TEST(test_federation_config_response_rejects_a_non_object);
+    RUN_TEST(test_federation_link_invitation_response_round_trips);
+    RUN_TEST(test_federation_link_invitation_response_parses_an_empty_object);
+    RUN_TEST(test_federation_link_invitation_response_rejects_a_non_object);
     RUN_TEST(test_federation_link_response_round_trips);
     RUN_TEST(test_federation_link_response_parses_without_optionals);
     RUN_TEST(test_federation_link_response_parses_an_empty_object);
@@ -13089,6 +13619,7 @@ int main(void) {
     RUN_TEST(test_o_auth2_policy_parses_an_empty_object);
     RUN_TEST(test_o_auth2_policy_rejects_a_non_object);
     RUN_TEST(test_oidc_authorize_request_round_trips);
+    RUN_TEST(test_oidc_authorize_request_parses_without_optionals);
     RUN_TEST(test_oidc_authorize_request_parses_an_empty_object);
     RUN_TEST(test_oidc_authorize_request_rejects_a_non_object);
     RUN_TEST(test_oidc_authorize_response_round_trips);
@@ -13309,6 +13840,13 @@ int main(void) {
     RUN_TEST(test_token_policy_round_trips);
     RUN_TEST(test_token_policy_parses_an_empty_object);
     RUN_TEST(test_token_policy_rejects_a_non_object);
+    RUN_TEST(test_unlock_request_round_trips);
+    RUN_TEST(test_unlock_request_parses_without_optionals);
+    RUN_TEST(test_unlock_request_parses_an_empty_object);
+    RUN_TEST(test_unlock_request_rejects_a_non_object);
+    RUN_TEST(test_unlock_response_round_trips);
+    RUN_TEST(test_unlock_response_parses_an_empty_object);
+    RUN_TEST(test_unlock_response_rejects_a_non_object);
     RUN_TEST(test_update_directory_config_round_trips);
     RUN_TEST(test_update_directory_config_parses_without_optionals);
     RUN_TEST(test_update_directory_config_parses_an_empty_object);
@@ -13376,6 +13914,10 @@ int main(void) {
     RUN_TEST(test_user_response_parses_without_optionals);
     RUN_TEST(test_user_response_parses_an_empty_object);
     RUN_TEST(test_user_response_rejects_a_non_object);
+    RUN_TEST(test_user_role_assignment_round_trips);
+    RUN_TEST(test_user_role_assignment_parses_without_optionals);
+    RUN_TEST(test_user_role_assignment_parses_an_empty_object);
+    RUN_TEST(test_user_role_assignment_rejects_a_non_object);
     RUN_TEST(test_webauthn_attestation_policy_round_trips);
     RUN_TEST(test_webauthn_attestation_policy_parses_without_optionals);
     RUN_TEST(test_webauthn_attestation_policy_parses_an_empty_object);

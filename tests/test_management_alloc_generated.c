@@ -445,7 +445,7 @@ static void test_users_delete_mfa_method_survives_oom(void) {
         if (!c) continue;
         axiam_error_t err;
         arm(n);
-        (void) axiam_users_delete_mfa_method(c, "11111111-1111-4111-8111-111111111111", "11111111-1111-4111-8111-111111111111", &err);
+        (void) axiam_users_delete_mfa_method(c, "11111111-1111-4111-8111-111111111111", "11111111-1111-4111-8111-111111111111", NULL, &err);
         disarm();
         axiam_client_free(c);
     }
@@ -464,7 +464,7 @@ static void test_users_reset_mfa_survives_oom(void) {
         if (!c) continue;
         axiam_error_t err;
         arm(n);
-        (void) axiam_users_reset_mfa(c, "11111111-1111-4111-8111-111111111111", &err);
+        (void) axiam_users_reset_mfa(c, "11111111-1111-4111-8111-111111111111", NULL, &err);
         disarm();
         axiam_client_free(c);
     }
@@ -499,15 +499,15 @@ static void test_users_unlock_survives_oom(void) {
 static void test_users_list_roles_survives_oom(void) {
     for (long n = 1; n <= ALLOC_DEPTH; n++) {
         mgmt_reset();
-        mgmt_mount(200, "[{\"inherit\": true, \"resource_id\": \"11111111-1111-4111-8111-111111111111\", \"role\": {\"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"is_global\": true, \"name\": \"example\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}, \"tenant_scope\": [\"11111111-1111-4111-8111-111111111111\"]}]");
+        mgmt_mount(200, "[{\"inherit\": true, \"resource_id\": \"11111111-1111-4111-8111-111111111111\", \"role\": {\"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"is_global\": true, \"name\": \"example\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}, \"tenant_scope\": [\"11111111-1111-4111-8111-111111111111\"], \"group_id\": \"11111111-1111-4111-8111-111111111111\", \"group_name\": \"example\", \"source\": \"direct\"}]");
         axiam_client_t *c = mgmt_signed_in_client();
         if (!c) continue;
         axiam_error_t err;
-        axiam_mgmt_role_assignment_list_t *result = NULL;
+        axiam_mgmt_user_role_assignment_list_t *result = NULL;
         arm(n);
         (void) axiam_users_list_roles(c, "11111111-1111-4111-8111-111111111111", &result, &err);
         disarm();
-        axiam_mgmt_role_assignment_list_free(result);
+        axiam_mgmt_user_role_assignment_list_free(result);
         axiam_client_free(c);
     }
     /*
@@ -529,6 +529,112 @@ static void test_users_list_sessions_survives_oom(void) {
         (void) axiam_users_list_sessions(c, "11111111-1111-4111-8111-111111111111", &result, &err);
         disarm();
         axiam_mgmt_session_response_list_free(result);
+        axiam_client_free(c);
+    }
+    /*
+     * Reaching here at all is the assertion: no crash, no double free, and under ASan no
+     * leak, with each of the first ALLOC_DEPTH allocations failed in turn.
+     */
+    TEST_PASS();
+}
+
+static void test_users_list_lock_reports_survives_oom(void) {
+    for (long n = 1; n <= ALLOC_DEPTH; n++) {
+        mgmt_reset();
+        mgmt_mount(200, "{\"items\": [{\"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}], \"total\": 1, \"offset\": 0, \"limit\": 50}");
+        axiam_client_t *c = mgmt_signed_in_client();
+        if (!c) continue;
+        axiam_error_t err;
+        axiam_mgmt_account_lock_report_page_t *result = NULL;
+        arm(n);
+        (void) axiam_users_list_lock_reports(c, NULL, NULL, &result, &err);
+        disarm();
+        axiam_mgmt_account_lock_report_page_free(result);
+        axiam_client_free(c);
+    }
+    /*
+     * Reaching here at all is the assertion: no crash, no double free, and under ASan no
+     * leak, with each of the first ALLOC_DEPTH allocations failed in turn.
+     */
+    TEST_PASS();
+}
+
+static void test_users_list_lock_reports_all_survives_oom(void) {
+    for (long n = 1; n <= ALLOC_DEPTH_WALK; n++) {
+        mgmt_reset();
+        mgmt_mount(200, "{\"items\": [{\"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}], \"total\": 1, \"offset\": 0, \"limit\": 50}");
+        mgmt_mount(200, "{\"items\": [], \"total\": 1, \"offset\": 50, \"limit\": 50}");
+        axiam_client_t *c = mgmt_signed_in_client();
+        if (!c) continue;
+        axiam_error_t err;
+        axiam_mgmt_account_lock_report_page_t *result = NULL;
+        arm(n);
+        (void) axiam_users_list_lock_reports_all(c, NULL, NULL, &result, &err);
+        disarm();
+        axiam_mgmt_account_lock_report_page_free(result);
+        axiam_client_free(c);
+    }
+    TEST_PASS();
+}
+
+static void test_users_get_lock_report_survives_oom(void) {
+    for (long n = 1; n <= ALLOC_DEPTH; n++) {
+        mgmt_reset();
+        mgmt_mount(200, "{\"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
+        axiam_client_t *c = mgmt_signed_in_client();
+        if (!c) continue;
+        axiam_error_t err;
+        axiam_mgmt_account_lock_report_t *result = NULL;
+        arm(n);
+        (void) axiam_users_get_lock_report(c, "11111111-1111-4111-8111-111111111111", &result, &err);
+        disarm();
+        axiam_mgmt_account_lock_report_free(result);
+        axiam_client_free(c);
+    }
+    /*
+     * Reaching here at all is the assertion: no crash, no double free, and under ASan no
+     * leak, with each of the first ALLOC_DEPTH allocations failed in turn.
+     */
+    TEST_PASS();
+}
+
+static void test_users_resolve_lock_report_survives_oom(void) {
+    for (long n = 1; n <= ALLOC_DEPTH; n++) {
+        mgmt_reset();
+        mgmt_mount(200, "{\"account_status\": \"Active\", \"password_reset_sent\": true, \"report\": {\"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}}");
+        axiam_client_t *c = mgmt_signed_in_client();
+        if (!c) continue;
+        axiam_error_t err;
+        axiam_mgmt_unlock_request_t body;
+        memset(&body, 0, sizeof(body));
+        axiam_mgmt_unlock_response_t *result = NULL;
+        arm(n);
+        (void) axiam_users_resolve_lock_report(c, "11111111-1111-4111-8111-111111111111", &body, &result, &err);
+        disarm();
+        axiam_mgmt_unlock_response_free(result);
+        axiam_client_free(c);
+    }
+    /*
+     * Reaching here at all is the assertion: no crash, no double free, and under ASan no
+     * leak, with each of the first ALLOC_DEPTH allocations failed in turn.
+     */
+    TEST_PASS();
+}
+
+static void test_users_invite_provider_link_survives_oom(void) {
+    for (long n = 1; n <= ALLOC_DEPTH; n++) {
+        mgmt_reset();
+        mgmt_mount(200, "{\"expires_at\": \"2026-08-26T00:00:00Z\", \"federation_config_id\": \"11111111-1111-4111-8111-111111111111\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"mail_sent\": true, \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
+        axiam_client_t *c = mgmt_signed_in_client();
+        if (!c) continue;
+        axiam_error_t err;
+        axiam_mgmt_create_federation_link_invitation_request_t body;
+        memset(&body, 0, sizeof(body));
+        axiam_mgmt_federation_link_invitation_response_t *result = NULL;
+        arm(n);
+        (void) axiam_users_invite_provider_link(c, "11111111-1111-4111-8111-111111111111", &body, &result, &err);
+        disarm();
+        axiam_mgmt_federation_link_invitation_response_free(result);
         axiam_client_free(c);
     }
     /*
@@ -2808,7 +2914,7 @@ static void test_federation_delete_link_survives_oom(void) {
 static void test_federation_oidc_authorize_survives_oom(void) {
     for (long n = 1; n <= ALLOC_DEPTH; n++) {
         mgmt_reset();
-        mgmt_mount(200, "{\"url\": \"example\"}");
+        mgmt_mount(200, "{\"state\": \"example\", \"url\": \"example\"}");
         axiam_client_t *c = mgmt_signed_in_client();
         if (!c) continue;
         axiam_error_t err;
@@ -2831,7 +2937,7 @@ static void test_federation_oidc_authorize_survives_oom(void) {
 static void test_federation_oidc_callback_survives_oom(void) {
     for (long n = 1; n <= ALLOC_DEPTH; n++) {
         mgmt_reset();
-        mgmt_mount(200, "{\"federation_link_id\": \"11111111-1111-4111-8111-111111111111\", \"newly_provisioned\": true, \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
+        mgmt_mount(200, "{\"external_account\": \"example\", \"federation_link_id\": \"11111111-1111-4111-8111-111111111111\", \"newly_provisioned\": true, \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
         axiam_client_t *c = mgmt_signed_in_client();
         if (!c) continue;
         axiam_error_t err;
@@ -4879,6 +4985,11 @@ int main(void) {
     RUN_TEST(test_users_unlock_survives_oom);
     RUN_TEST(test_users_list_roles_survives_oom);
     RUN_TEST(test_users_list_sessions_survives_oom);
+    RUN_TEST(test_users_list_lock_reports_survives_oom);
+    RUN_TEST(test_users_list_lock_reports_all_survives_oom);
+    RUN_TEST(test_users_get_lock_report_survives_oom);
+    RUN_TEST(test_users_resolve_lock_report_survives_oom);
+    RUN_TEST(test_users_invite_provider_link_survives_oom);
     RUN_TEST(test_groups_list_survives_oom);
     RUN_TEST(test_groups_list_all_survives_oom);
     RUN_TEST(test_groups_create_survives_oom);

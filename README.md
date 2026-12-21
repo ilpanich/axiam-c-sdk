@@ -13,7 +13,7 @@ framework-agnostic route guard and declarative authorization helpers.
 
 **Platform documentation:** <https://ilpanich.github.io/axiam/> — getting started, the authorization model, the OAuth2/OIDC surface, and the operations guides. This README covers the SDK; the site covers the server it talks to.
 
-> **This SDK conforms to CONTRACT.md 1.73 §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
+> **This SDK conforms to CONTRACT.md 1.74 §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
 >
 > Sections are named individually rather than folded into ranges: widening a
 > range silently turns a statement that was true when written into a different
@@ -46,6 +46,20 @@ framework-agnostic route guard and declarative authorization helpers.
 > and never requires it. `axiam_post_quantum_kex_available()` (rule 4) and
 > `axiam_client_negotiated_key_exchange_group()` (rule 5) are new; see
 > [Post-quantum key exchange](#post-quantum-key-exchange-62-contract-170) for the floor.
+>
+> **Contract 1.74** (§27.16, §5.2 rule 4, §34.18 (a), (b), (d), (e); four new `users` operations).
+> This SDK conforms to contract 1.74 for the management and step-up surface: `management-registry.json`
+> is re-vendored (206 operations, 29 namespaces) and the §27 layer regenerated. `axiam_users_list_roles()`
+> now returns `axiam_mgmt_user_role_assignment_t` (a role plus `source`, `group_id`, `group_name`);
+> `current_password` is a `Sensitive` member of `UpdateUserRequest` and `OidcAuthorizeRequest`;
+> `axiam_users_delete_mfa_method()` and `axiam_users_reset_mfa()` take a trailing nullable
+> `const axiam_sensitive_t *current_password` and send `{"current_password": ...}` only when it is
+> given, no body otherwise; `axiam_mfa_confirm()` and `axiam_webauthn_register_finish()` take the same
+> nullable argument (`400` when the account already has a factor and none is sent, `401` when wrong).
+> New: `axiam_users_list_lock_reports()`, `_get_lock_report()`, `_resolve_lock_report()` and
+> `axiam_users_invite_provider_link()`. §38 row (§38.6): browser link not bound, native link not
+> bound, `users.invite_provider_link` MUST, implemented. The self-service link operations are not
+> shipped in C; a person who needs one uses the console or another SDK.
 >
 > **Contract 1.73** (§6.3, TLS 1.3 minimum; §34.17; no new operation). This SDK conforms to
 > contract 1.73 §34.17 clauses (a), (b) and (d) on the one TLS transport it ships, REST (JWKS and
@@ -142,7 +156,7 @@ framework-agnostic route guard and declarative authorization helpers.
 >
 > **Contract 1.62** (§34.6, released with 1.0.1's fields as **1.1.0**; the section list above
 > now also names §36, which is management REST and part of §27). In this SDK: the `network`
-> management namespace — twelve operations, `axiam_network_*`, 202 operations in 29
+> management namespace — twelve operations, `axiam_network_*`, 206 operations in 29
 > namespaces in all — with `reason_code` on a `409` and `action` / `resource_id` on a `403`
 > as members of `axiam_error_t` (§36.4); `network` in a declarative manifest (§27.6.2); the
 > change-taking read-modify-write form `axiam_mgmt_ssf_stream_apply_changes()` and the three
@@ -1530,7 +1544,7 @@ free(request_json);
 
 axiam_webauthn_credential_t credential;
 axiam_webauthn_register_finish(client, challenge.state_token, "Ada's laptop",
-                               response, &credential, &err);
+                               response, NULL, &credential, &err);
 ```
 
 **The server owns the options, and the SDK owns nothing (§24.0).** Nothing in
@@ -1589,7 +1603,7 @@ axiam_mfa_enroll(client, &enrollment, &err);
 render_qr(axiam_sensitive_reveal(enrollment.totp_uri));
 
 int enabled = 0;
-axiam_mfa_confirm(client, code_the_user_typed, &enabled, &err);
+axiam_mfa_confirm(client, code_the_user_typed, NULL, &enabled, &err);
 ```
 
 **The otpauth URI is the field that actually leaks (§25.3).** It *contains* the
@@ -2025,7 +2039,7 @@ Worked example, including a transport skeleton:
 
 ## §27 Management API
 
-202 administrative operations across 29 namespaces (190 across 28 before contract 1.62), as **flat symbols** —
+206 administrative operations across 29 namespaces (190 across 28 before contract 1.62; 202 before contract 1.74), as **flat symbols** —
 `axiam_<namespace>_<operation>()`, the exact shape CONTRACT.md **§27.3's** per-language
 table gives C (its row reads `axiam_service_accounts_rotate_secret(client, id, &out)`).
 C is the only SDK that takes it; every other language in that table, C++ included, gets a

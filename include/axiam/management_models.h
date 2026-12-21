@@ -25,6 +25,42 @@ extern "C" {
 #endif
 
 /**
+ * Whether a report still waits for a reviewer.
+ */
+typedef enum axiam_mgmt_account_lock_report_status {
+    AXIAM_MGMT_ACCOUNT_LOCK_REPORT_STATUS_OPEN = 0, /**< Wire value `open`. */
+    AXIAM_MGMT_ACCOUNT_LOCK_REPORT_STATUS_RESOLVED, /**< Wire value `resolved`. */
+    AXIAM_MGMT_ACCOUNT_LOCK_REPORT_STATUS_UNKNOWN, /**< A value this SDK's copy of the spec does not list. */
+} axiam_mgmt_account_lock_report_status_t;
+
+/**
+ * Parse a wire value into an AccountLockReportStatus.
+ *
+ * Returns 0 and yields `AXIAM_MGMT_ACCOUNT_LOCK_REPORT_STATUS_UNKNOWN` for a value this
+ * SDK's copy of the spec does not list, rather than reporting a failure the caller would
+ * have to fail the whole record over (CONTRACT.md §27.11 rule 1). Returns -1 only for a
+ * NULL argument.
+ *
+ * It is never mapped to one of the KNOWN constants, which is the trap this used to avoid by
+ * failing: reading a new state as whichever constant happens to be first turns a new server
+ * state into a wrong one, and on this surface these values gate access. The unknown
+ * constant is appended LAST, so it is never the zero value a calloc'd struct starts at
+ * either.
+ */
+int axiam_mgmt_account_lock_report_status_from_wire(const char *value, axiam_mgmt_account_lock_report_status_t *out);
+
+/**
+ * The wire spelling of an AccountLockReportStatus. Never NULL.
+ *
+ * `AXIAM_MGMT_ACCOUNT_LOCK_REPORT_STATUS_UNKNOWN` spells as the empty string, which no
+ * server value is. It is never SENT: an operation whose body carries it -- a
+ * read-modify-write of a record holding a value this SDK does not know -- refuses it
+ * locally, before any request, with the validation error naming the member (CONTRACT.md
+ * §34.2 P12.2, contract 1.60).
+ */
+const char *axiam_mgmt_account_lock_report_status_to_wire(axiam_mgmt_account_lock_report_status_t value);
+
+/**
  * The `ActorType` enumeration from the server's OpenAPI document.
  */
 typedef enum axiam_mgmt_actor_type {
@@ -1670,6 +1706,41 @@ int axiam_mgmt_unknown_aaguid_action_from_wire(const char *value, axiam_mgmt_unk
 const char *axiam_mgmt_unknown_aaguid_action_to_wire(axiam_mgmt_unknown_aaguid_action_t value);
 
 /**
+ * Where the unlock's password-reset mail goes: the reviewer's decision (O-7b, maintainer
+ * decision D-b), recorded on the report.
+ */
+typedef enum axiam_mgmt_unlock_outcome {
+    AXIAM_MGMT_UNLOCK_OUTCOME_RESTORE_PREVIOUS = 0, /**< Wire value `restore_previous`. */
+    AXIAM_MGMT_UNLOCK_OUTCOME_REJECT_REPORT, /**< Wire value `reject_report`. */
+    AXIAM_MGMT_UNLOCK_OUTCOME_UNKNOWN, /**< A value this SDK's copy of the spec does not list. */
+} axiam_mgmt_unlock_outcome_t;
+
+/**
+ * Parse a wire value into an UnlockOutcome.
+ *
+ * Returns 0 and yields `AXIAM_MGMT_UNLOCK_OUTCOME_UNKNOWN` for a value this SDK's copy of
+ * the spec does not list, rather than reporting a failure the caller would have to fail the
+ * whole record over (CONTRACT.md §27.11 rule 1). Returns -1 only for a NULL argument.
+ *
+ * It is never mapped to one of the KNOWN constants, which is the trap this used to avoid by
+ * failing: reading a new state as whichever constant happens to be first turns a new server
+ * state into a wrong one, and on this surface these values gate access. The unknown
+ * constant is appended LAST, so it is never the zero value a calloc'd struct starts at
+ * either.
+ */
+int axiam_mgmt_unlock_outcome_from_wire(const char *value, axiam_mgmt_unlock_outcome_t *out);
+
+/**
+ * The wire spelling of an UnlockOutcome. Never NULL.
+ *
+ * `AXIAM_MGMT_UNLOCK_OUTCOME_UNKNOWN` spells as the empty string, which no server value is.
+ * It is never SENT: an operation whose body carries it -- a read-modify-write of a record
+ * holding a value this SDK does not know -- refuses it locally, before any request, with
+ * the validation error naming the member (CONTRACT.md §34.2 P12.2, contract 1.60).
+ */
+const char *axiam_mgmt_unlock_outcome_to_wire(axiam_mgmt_unlock_outcome_t value);
+
+/**
  * Which AXIAM attribute becomes the downstream `userName`. The mapping is a fixed attribute
  * set, not a mapping language (D-57).
  */
@@ -1703,6 +1774,40 @@ int axiam_mgmt_user_name_source_from_wire(const char *value, axiam_mgmt_user_nam
  * with the validation error naming the member (CONTRACT.md §34.2 P12.2, contract 1.60).
  */
 const char *axiam_mgmt_user_name_source_to_wire(axiam_mgmt_user_name_source_t value);
+
+/**
+ * Where a user's role assignment comes from.
+ */
+typedef enum axiam_mgmt_user_role_source {
+    AXIAM_MGMT_USER_ROLE_SOURCE_DIRECT = 0, /**< Wire value `direct`. */
+    AXIAM_MGMT_USER_ROLE_SOURCE_GROUP, /**< Wire value `group`. */
+    AXIAM_MGMT_USER_ROLE_SOURCE_UNKNOWN, /**< A value this SDK's copy of the spec does not list. */
+} axiam_mgmt_user_role_source_t;
+
+/**
+ * Parse a wire value into an UserRoleSource.
+ *
+ * Returns 0 and yields `AXIAM_MGMT_USER_ROLE_SOURCE_UNKNOWN` for a value this SDK's copy of
+ * the spec does not list, rather than reporting a failure the caller would have to fail the
+ * whole record over (CONTRACT.md §27.11 rule 1). Returns -1 only for a NULL argument.
+ *
+ * It is never mapped to one of the KNOWN constants, which is the trap this used to avoid by
+ * failing: reading a new state as whichever constant happens to be first turns a new server
+ * state into a wrong one, and on this surface these values gate access. The unknown
+ * constant is appended LAST, so it is never the zero value a calloc'd struct starts at
+ * either.
+ */
+int axiam_mgmt_user_role_source_from_wire(const char *value, axiam_mgmt_user_role_source_t *out);
+
+/**
+ * The wire spelling of an UserRoleSource. Never NULL.
+ *
+ * `AXIAM_MGMT_USER_ROLE_SOURCE_UNKNOWN` spells as the empty string, which no server value
+ * is. It is never SENT: an operation whose body carries it -- a read-modify-write of a
+ * record holding a value this SDK does not know -- refuses it locally, before any request,
+ * with the validation error naming the member (CONTRACT.md §34.2 P12.2, contract 1.60).
+ */
+const char *axiam_mgmt_user_role_source_to_wire(axiam_mgmt_user_role_source_t value);
 
 /**
  * The `UserStatus` enumeration from the server's OpenAPI document.
@@ -1746,6 +1851,7 @@ const char *axiam_mgmt_user_status_to_wire(axiam_mgmt_user_status_t value);
  * Forward declarations. The spec's types reference each other freely and in both
  * directions, so every struct is named before any is defined.
  */
+typedef struct axiam_mgmt_account_lock_report axiam_mgmt_account_lock_report_t;
 typedef struct axiam_mgmt_acs_endpoint axiam_mgmt_acs_endpoint_t;
 typedef struct axiam_mgmt_add_member_request axiam_mgmt_add_member_request_t;
 typedef struct axiam_mgmt_add_service_account_member_request axiam_mgmt_add_service_account_member_request_t;
@@ -1765,6 +1871,7 @@ typedef struct axiam_mgmt_consent_view axiam_mgmt_consent_view_t;
 typedef struct axiam_mgmt_create_ca_certificate_request axiam_mgmt_create_ca_certificate_request_t;
 typedef struct axiam_mgmt_create_certificate_request axiam_mgmt_create_certificate_request_t;
 typedef struct axiam_mgmt_create_federation_config_request axiam_mgmt_create_federation_config_request_t;
+typedef struct axiam_mgmt_create_federation_link_invitation_request axiam_mgmt_create_federation_link_invitation_request_t;
 typedef struct axiam_mgmt_create_group_request axiam_mgmt_create_group_request_t;
 typedef struct axiam_mgmt_create_intermediate_ca_request axiam_mgmt_create_intermediate_ca_request_t;
 typedef struct axiam_mgmt_create_network_reply_profile_request axiam_mgmt_create_network_reply_profile_request_t;
@@ -1795,6 +1902,7 @@ typedef struct axiam_mgmt_email_verification_policy axiam_mgmt_email_verificatio
 typedef struct axiam_mgmt_encrypt_request axiam_mgmt_encrypt_request_t;
 typedef struct axiam_mgmt_encrypted_export axiam_mgmt_encrypted_export_t;
 typedef struct axiam_mgmt_federation_config_response axiam_mgmt_federation_config_response_t;
+typedef struct axiam_mgmt_federation_link_invitation_response axiam_mgmt_federation_link_invitation_response_t;
 typedef struct axiam_mgmt_federation_link_response axiam_mgmt_federation_link_response_t;
 typedef struct axiam_mgmt_generated_ca_certificate axiam_mgmt_generated_ca_certificate_t;
 typedef struct axiam_mgmt_generated_certificate axiam_mgmt_generated_certificate_t;
@@ -1892,6 +2000,8 @@ typedef struct axiam_mgmt_tenant_settings_override axiam_mgmt_tenant_settings_ov
 typedef struct axiam_mgmt_token_exchange_trust_request axiam_mgmt_token_exchange_trust_request_t;
 typedef struct axiam_mgmt_token_exchange_trust_response axiam_mgmt_token_exchange_trust_response_t;
 typedef struct axiam_mgmt_token_policy axiam_mgmt_token_policy_t;
+typedef struct axiam_mgmt_unlock_request axiam_mgmt_unlock_request_t;
+typedef struct axiam_mgmt_unlock_response axiam_mgmt_unlock_response_t;
 typedef struct axiam_mgmt_update_directory_config axiam_mgmt_update_directory_config_t;
 typedef struct axiam_mgmt_update_federation_config_request axiam_mgmt_update_federation_config_request_t;
 typedef struct axiam_mgmt_update_group axiam_mgmt_update_group_t;
@@ -1909,9 +2019,97 @@ typedef struct axiam_mgmt_update_user_request axiam_mgmt_update_user_request_t;
 typedef struct axiam_mgmt_update_webhook_request axiam_mgmt_update_webhook_request_t;
 typedef struct axiam_mgmt_user_attribute_map axiam_mgmt_user_attribute_map_t;
 typedef struct axiam_mgmt_user_response axiam_mgmt_user_response_t;
+typedef struct axiam_mgmt_user_role_assignment axiam_mgmt_user_role_assignment_t;
 typedef struct axiam_mgmt_webauthn_attestation_policy axiam_mgmt_webauthn_attestation_policy_t;
 typedef struct axiam_mgmt_webauthn_policy axiam_mgmt_webauthn_policy_t;
 typedef struct axiam_mgmt_webhook_response axiam_mgmt_webhook_response_t;
+
+/**
+ * A report filed by the owner of an old address through an email-change notice: "this
+ * change was not me, lock the account".
+ */
+struct axiam_mgmt_account_lock_report {
+    /**
+     * The email change the report is about.
+     */
+    char *change_id;
+    /**
+     * When the email change was made.
+     */
+    char *changed_at;
+    /**
+     * The account's address once the lock was done: `old_email` when it was restored, the
+     * address the account had otherwise. Optional.
+     */
+    char *current_email;
+    /**
+     * The report id.
+     */
+    char *id;
+    /**
+     * `true` until every step of the lock finished: the password scramble, the removal of
+     * every TOTP secret and WebAuthn credential, and the revocation of every session and
+     * refresh token (O-7b, L2). The redemption files the report with it set; the handler
+     * clears it only once all of those succeeded, so a crash or a failure part-way leaves
+     * it set, and the unlock completes the wipe before anything else.
+     */
+    int lock_incomplete;
+    /**
+     * The address the change wrote.
+     */
+    char *new_email;
+    /**
+     * The address before the change; the account was put back on it.
+     */
+    char *old_email;
+    /**
+     * The server's `outcome` field. Optional.
+     */
+    axiam_mgmt_unlock_outcome_t outcome;
+    int has_outcome; /**< 1 when `outcome` is set. */
+    /**
+     * Whether the lock put the account back on `old_email` (O-7b, H2b). `false` when that
+     * address belonged to another account of the tenant: the account then kept
+     * `current_email`, which the lock marked unverified.
+     */
+    int previous_address_restored;
+    /**
+     * When the report was filed (the link was used).
+     */
+    char *reported_at;
+    /**
+     * The reviewer's note. Optional.
+     */
+    char *resolution_note;
+    /**
+     * When a reviewer resolved it. Optional.
+     */
+    char *resolved_at;
+    /**
+     * The reviewer who resolved it. Optional.
+     */
+    char *resolved_by;
+    /**
+     * `open` until a reviewer resolves it.
+     */
+    axiam_mgmt_account_lock_report_status_t status;
+    /**
+     * The tenant of the account.
+     */
+    char *tenant_id;
+    /**
+     * The locked account.
+     */
+    char *user_id;
+};
+
+/**
+ * Free a AccountLockReport and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_account_lock_report_free(axiam_mgmt_account_lock_report_t *value);
 
 /**
  * One `AssertionConsumerService` endpoint of a service provider. The list of these is an
@@ -2940,6 +3138,24 @@ struct axiam_mgmt_create_federation_config_request {
  * and there is never a question of which half you own.
  */
 void axiam_mgmt_create_federation_config_request_free(axiam_mgmt_create_federation_config_request_t *value);
+
+/**
+ * `POST /api/v1/users/{user_id}/federation-link-invitations`.
+ */
+struct axiam_mgmt_create_federation_link_invitation_request {
+    /**
+     * The provider the user is invited to link.
+     */
+    char *federation_config_id;
+};
+
+/**
+ * Free a CreateFederationLinkInvitationRequest and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_create_federation_link_invitation_request_free(axiam_mgmt_create_federation_link_invitation_request_t *value);
 
 /**
  * The `CreateGroupRequest` schema from the server's OpenAPI document.
@@ -4252,6 +4468,40 @@ struct axiam_mgmt_federation_config_response {
  * and there is never a question of which half you own.
  */
 void axiam_mgmt_federation_config_response_free(axiam_mgmt_federation_config_response_t *value);
+
+/**
+ * An invitation that was mailed. The secret is never returned.
+ */
+struct axiam_mgmt_federation_link_invitation_response {
+    /**
+     * When the mailed link stops working.
+     */
+    char *expires_at;
+    /**
+     * The provider.
+     */
+    char *federation_config_id;
+    /**
+     * Invitation id.
+     */
+    char *id;
+    /**
+     * Whether the mail was enqueued.
+     */
+    int mail_sent;
+    /**
+     * The invited user.
+     */
+    char *user_id;
+};
+
+/**
+ * Free a FederationLinkInvitationResponse and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_federation_link_invitation_response_free(axiam_mgmt_federation_link_invitation_response_t *value);
 
 /**
  * The `FederationLinkResponse` schema from the server's OpenAPI document.
@@ -5701,15 +5951,26 @@ struct axiam_mgmt_oidc_authorize_request {
      */
     char *config_id;
     /**
-     * Nonce for replay protection (generated by the caller).
+     * U-2b — the caller's current password (step-up). Required: linking a provider adds a
+     * way to sign in to the caller's account. Optional.
+     */
+    axiam_sensitive_t *current_password;
+    /**
+     * Nonce for replay protection (generated by the caller). Ignored: the server generates
+     * and keeps its own.
      */
     char *nonce;
     /**
-     * Redirect URI the external IdP should return the user to.
+     * Redirect URI the external IdP should return the user to: an origin this deployment's
+     * console is served from (U-bundle review L4), as for
+     * `/users/me/federation-links/start`.
      */
     char *redirect_uri;
     /**
-     * CSRF state value (generated by the caller).
+     * Accepted for compatibility and **ignored** (U-bundle review L4): the server generates
+     * the `state`, writes it into the authorization URL and returns it in the response. A
+     * caller-chosen value would let whoever chose it plant a link attempt another session
+     * completes. Optional.
      */
     char *state;
 };
@@ -5726,6 +5987,11 @@ void axiam_mgmt_oidc_authorize_request_free(axiam_mgmt_oidc_authorize_request_t 
  * The `OidcAuthorizeResponse` schema from the server's OpenAPI document.
  */
 struct axiam_mgmt_oidc_authorize_response {
+    /**
+     * The `state` the server generated and put in `url` (U-bundle review L4). The provider
+     * returns it; pass it to `oidc/callback`.
+     */
+    char *state;
     /**
      * The full authorization URL to redirect the user to.
      */
@@ -5783,6 +6049,12 @@ void axiam_mgmt_oidc_callback_request_free(axiam_mgmt_oidc_callback_request_t *v
  */
 struct axiam_mgmt_oidc_callback_response {
     /**
+     * The provider account that was linked, as its owner can recognise it: the email the
+     * provider reported, or its subject masked to the last four characters (U-bundle review
+     * M2).
+     */
+    char *external_account;
+    /**
      * The server's `federation_link_id` field.
      */
     char *federation_link_id;
@@ -5791,7 +6063,7 @@ struct axiam_mgmt_oidc_callback_response {
      */
     int newly_provisioned;
     /**
-     * The server's `user_id` field.
+     * The caller, to whose account the identity is linked (U-2b).
      */
     char *user_id;
 };
@@ -9049,6 +9321,61 @@ struct axiam_mgmt_token_policy {
 void axiam_mgmt_token_policy_free(axiam_mgmt_token_policy_t *value);
 
 /**
+ * Body of `POST /api/v1/account-lock-reports/{report_id}/unlock`.
+ */
+struct axiam_mgmt_unlock_request {
+    /**
+     * Where the password-reset mail goes, and so which address the account is put on,
+     * verified: `restore_previous` (the report's `old_email`; the report is genuine) or
+     * `reject_report` (the report's `new_email`; the change was genuine). Required. Verify
+     * the person out of band, never through either mailbox.
+     */
+    axiam_mgmt_unlock_outcome_t outcome;
+    /**
+     * The reviewer's note: how the request was checked. Recorded on the report; at most
+     * 2000 characters. Optional.
+     */
+    char *resolution_note;
+};
+
+/**
+ * Free a UnlockRequest and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_unlock_request_free(axiam_mgmt_unlock_request_t *value);
+
+/**
+ * What the unlock did.
+ */
+struct axiam_mgmt_unlock_response {
+    /**
+     * The account's status after the unlock (`Active` unless it was in a state other than
+     * `Locked`, which the unlock leaves alone).
+     */
+    axiam_mgmt_user_status_t account_status;
+    /**
+     * Whether a password-reset mail was enqueued to the address `outcome` chose. `false`
+     * for an account whose password is not AXIAM's (directory or federated) and when the
+     * daily reset limit refused it.
+     */
+    int password_reset_sent;
+    /**
+     * The resolved report.
+     */
+    axiam_mgmt_account_lock_report_t *report;
+};
+
+/**
+ * Free a UnlockResponse and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_unlock_response_free(axiam_mgmt_unlock_response_t *value);
+
+/**
  * `PATCH /api/v1/tenants/{tenant_id}/directory` — a **sparse** update. Every member
  * optional: absent leaves the stored value, and for the two nullable members an explicit
  * `null` clears it.
@@ -9856,6 +10183,13 @@ void axiam_mgmt_update_tenant_free(axiam_mgmt_update_tenant_t *value);
  */
 struct axiam_mgmt_update_user_request {
     /**
+     * The caller's current password. Required when a user changes their OWN email address —
+     * the address a password reset is mailed to — as `POST /api/v1/auth/password/change`
+     * requires it (SB-08). Ignored on every other update, and on an administrator's update
+     * of another user. Optional.
+     */
+    axiam_sensitive_t *current_password;
+    /**
      * The server's `email` field. Optional.
      */
     char *email;
@@ -10022,6 +10356,54 @@ struct axiam_mgmt_user_response {
 void axiam_mgmt_user_response_free(axiam_mgmt_user_response_t *value);
 
 /**
+ * One row of `GET /users/{user_id}/roles`: the assignment plus its origin.
+ */
+struct axiam_mgmt_user_role_assignment {
+    /**
+     * Whether the assignment reaches the descendants of `resource_id` as well as the
+     * resource itself (`true`, the default, and the value of every assignment written
+     * before the field existed) or applies at that resource only (`false`). Optional.
+     */
+    int inherit;
+    int has_inherit; /**< 1 when `inherit` is set. */
+    /**
+     * `None` means the role was assigned globally (no resource scope). Optional.
+     */
+    char *resource_id;
+    /**
+     * The server's `role` field.
+     */
+    axiam_mgmt_role_t *role;
+    /**
+     * The tenants this assignment reaches. See [`TenantScope`]. Optional.
+     */
+    char **tenant_scope;
+    size_t tenant_scope_count; /**< Entries in `tenant_scope`. */
+    /**
+     * The group the role comes from; present only for `source: "group"`, and only when the
+     * caller also holds `groups:get` (U-bundle review L2). Optional.
+     */
+    char *group_id;
+    /**
+     * Name of that group, under the same condition as `group_id`. Optional.
+     */
+    char *group_name;
+    /**
+     * Whether the role was assigned to the user or inherited from a group. A role held both
+     * ways is listed twice, once per source.
+     */
+    axiam_mgmt_user_role_source_t source;
+};
+
+/**
+ * Free a UserRoleAssignment and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_user_role_assignment_free(axiam_mgmt_user_role_assignment_t *value);
+
+/**
  * Per-tenant WebAuthn attestation policy (D5). One row per tenant; an absent row means
  * [`WebauthnAttestationPolicy::default`], which is today's behavior unchanged.
  */
@@ -10146,6 +10528,25 @@ struct axiam_mgmt_webhook_response {
  * and there is never a question of which half you own.
  */
 void axiam_mgmt_webhook_response_free(axiam_mgmt_webhook_response_t *value);
+
+/**
+ * One page of AccountLockReport objects (27.4 rule 4).
+ *
+ * `total` is the SERVER's count across every page. It is NOT `count`, and deriving one from
+ * the other is how a management tool silently processes the first fifty of four hundred
+ * rows -- so they are separate members and neither is computed from the other.
+ */
+typedef struct axiam_mgmt_account_lock_report_page {
+    axiam_mgmt_account_lock_report_t **items; /**< The items on THIS page. */
+    size_t count;              /**< How many items are on this page. */
+    long total;                /**< The server's total across all pages. */
+    axiam_mgmt_page_req_t request; /**< The request that produced this page. */
+} axiam_mgmt_account_lock_report_page_t;
+
+/**
+ * Free a page of AccountLockReport objects and every item in it. Safe to pass NULL.
+ */
+void axiam_mgmt_account_lock_report_page_free(axiam_mgmt_account_lock_report_page_t *page);
 
 /**
  * One page of AuditLogEntry objects (27.4 rule 4).
@@ -10854,6 +11255,23 @@ typedef struct axiam_mgmt_session_response_list {
  * Free a list of SessionResponse objects and every item in it. Safe to pass NULL.
  */
 void axiam_mgmt_session_response_list_free(axiam_mgmt_session_response_list_t *list);
+
+/**
+ * A plain list of UserRoleAssignment objects.
+ *
+ * This is what a BARE-ARRAY endpoint returns. 27.4 rule 4 is explicit that such a response
+ * MUST NOT be modelled as a page: there is no `total`, no offset and no next page, and
+ * dressing it as one would invite a caller to walk something that has already ended.
+ */
+typedef struct axiam_mgmt_user_role_assignment_list {
+    axiam_mgmt_user_role_assignment_t **items; /**< Every item the server returned. */
+    size_t count;              /**< How many. */
+} axiam_mgmt_user_role_assignment_list_t;
+
+/**
+ * Free a list of UserRoleAssignment objects and every item in it. Safe to pass NULL.
+ */
+void axiam_mgmt_user_role_assignment_list_free(axiam_mgmt_user_role_assignment_list_t *list);
 
 #ifdef __cplusplus
 }
