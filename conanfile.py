@@ -27,7 +27,7 @@ class AxiamCSdkConan(ConanFile):
     # inside libcurl's accepted range (openssl/[>=3 <4]), whereas 3.2 reached
     # end of life in November 2025 and the newer 3.6 feature release goes EOL
     # in November 2026. 4.x is outside libcurl's range.
-    requires = ("libcurl/8.23.0", "openssl/3.5.9")
+    requires = ("libcurl/8.24.0", "openssl/3.5.10")
 
     exports_sources = (
         "CMakeLists.txt",
