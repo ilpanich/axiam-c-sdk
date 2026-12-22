@@ -6,11 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-22
+
 ### Changed
 
 - Conan recipe: `libcurl/8.24.0` (was 8.23.0; curl 8.24.0 is a security release) and `openssl/3.5.10` (was
   3.5.9, same 3.5 LTS line). These pins apply only to `conan create`; the CMake build and the vcpkg port keep
   using whatever curl/OpenSSL the consumer provides. Compiler support unchanged.
+
+- Monthly dependency and toolchain update (2026-12)
+
+- Bump softprops/action-gh-release
 
 ## [1.7.0] - 2026-12-21
 
