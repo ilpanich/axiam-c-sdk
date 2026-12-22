@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Conan recipe: `libcurl/8.24.0` (was 8.23.0; curl 8.24.0 is a security release) and `openssl/3.5.10` (was
+  3.5.9, same 3.5 LTS line). These pins apply only to `conan create`; the CMake build and the vcpkg port keep
+  using whatever curl/OpenSSL the consumer provides. Compiler support unchanged.
+
 ## [1.7.0] - 2026-12-21
 
 ### Changed
