@@ -221,13 +221,13 @@ static void test_require_role_non_json_claims_is_unauthenticated(void) {
     axiam_client_free(c);
 }
 
-/* --- require_access: claims parse but carry no "sub" claim at all --- */
+/* --- H-045: a token that names no subject authenticates nobody. Admitted, the
+ * authorization check would carry no subject_id and be decided for the
+ * application's own principal. --- */
 
-static void test_require_access_missing_sub_claim(void) {
+static void assert_no_guard_admits(const char *payload) {
     char *token = NULL, *jwks = NULL;
-    char payload[256];
-    jwt_make("kz", test_claims_no_sub(payload, sizeof(payload), ",\"other\":1"),
-             &token, &jwks);
+    jwt_make("kz", payload, &token, &jwks);
     g.jwks_body = jwks;
     g.check_status = 200;
     g.check_body = "{\"allowed\":true}";
@@ -235,12 +235,28 @@ static void test_require_access_missing_sub_claim(void) {
     char v[2048];
     snprintf(v, sizeof(v), "Bearer %s", token);
     axiam_headers_t *h = axiam_kv_append(NULL, "Authorization", v);
-    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_ALLOW,
-        axiam_require_access(c, h, "a", "44444444-4444-4444-4444-444444444444", NULL));
-    TEST_ASSERT_NULL(strstr(g.last_check_body, "\"subject_id\""));
+    const char *roles[] = {"admin"};
+    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_GUARD_UNAUTHENTICATED,
+        axiam_require_auth(c, h), payload);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_GUARD_UNAUTHENTICATED,
+        axiam_require_role(c, h, roles, 1), payload);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_GUARD_UNAUTHENTICATED,
+        axiam_require_access(c, h, "a", "44444444-4444-4444-4444-444444444444", NULL),
+        payload);
+    TEST_ASSERT_EQUAL_STRING("", g.last_check_body);
     axiam_kv_free(h);
     free(token); free(jwks);
     axiam_client_free(c);
+}
+
+static void test_guards_refuse_a_token_without_a_subject(void) {
+    char payload[256];
+    assert_no_guard_admits(
+        test_claims_no_sub(payload, sizeof(payload), ",\"roles\":[\"admin\"]"));
+    assert_no_guard_admits(
+        test_claims(payload, sizeof(payload), "", ",\"roles\":[\"admin\"]"));
+    assert_no_guard_admits(
+        test_claims_no_sub(payload, sizeof(payload), ",\"sub\":7,\"roles\":[\"admin\"]"));
 }
 
 /* --- require_role: no credential at all (claims NULL, src/guard.c:113) --- */
@@ -353,7 +369,7 @@ int main(void) {
     RUN_TEST(test_require_access_null_resource_id);
     RUN_TEST(test_require_access_non_json_claims_is_unauthenticated);
     RUN_TEST(test_require_role_non_json_claims_is_unauthenticated);
-    RUN_TEST(test_require_access_missing_sub_claim);
+    RUN_TEST(test_guards_refuse_a_token_without_a_subject);
     RUN_TEST(test_require_role_no_credential);
     RUN_TEST(test_require_role_empty_array);
     RUN_TEST(test_require_role_claim_absent);

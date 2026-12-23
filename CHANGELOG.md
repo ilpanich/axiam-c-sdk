@@ -11,6 +11,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `axiam_webhook_verify*` refuse an empty secret (`AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT`). A MAC under
   an empty key can be computed by anybody. **Upgrade note:** a receiver configured with no secret now
   rejects every delivery.
+- The route guards and the claim-checking `axiam_jwt_verify*` functions refuse a token whose `sub`
+  is missing or empty, so a guard's authorization check never falls back to the application's own
+  principal.
 
 ## [1.7.1] - 2026-12-22
 

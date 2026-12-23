@@ -206,6 +206,9 @@ static axiam_guard_status_t require_access_impl(axiam_client_t *client, const ch
         cJSON_Delete(root);
     }
     free(claims);
+    /* Verification required a `sub`, so this is an allocation failure. Without a
+     * subject the check would be decided for the application itself. */
+    if (!subject) return AXIAM_GUARD_UNAVAILABLE;
 
     axiam_check_result_t res;
     axiam_error_t err;

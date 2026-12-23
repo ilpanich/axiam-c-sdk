@@ -351,6 +351,17 @@ static axiam_error_kind_t check_claims(axiam_client_t *client, const char *claim
         goto done;
     }
 
+    /* `sub` is who every later decision is made for: a token naming nobody authenticates
+     * nobody, and its authorization check would fall to the application's own principal. */
+    if (axiam_access_rules_apply(flags)) {
+        const cJSON *sub = cJSON_GetObjectItemCaseSensitive(root, "sub");
+        if (!cJSON_IsString(sub) || !sub->valuestring || !sub->valuestring[0]) {
+            axiam_error_set(err, AXIAM_ERR_AUTH, 0, "token has no sub claim");
+            kind = AXIAM_ERR_AUTH;
+            goto done;
+        }
+    }
+
     if (flags & AXIAM_JWT_VERIFY_EXPIRY) {
         double now = (double)time(NULL);
         const cJSON *exp = cJSON_GetObjectItemCaseSensitive(root, "exp");

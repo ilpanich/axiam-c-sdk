@@ -78,7 +78,8 @@ extern "C" {
  * a JOSE `typ`, when present, must be `at+jwt` (ASCII case-insensitive, with or without the
  * `application/` prefix); a token whose claims carry a `purpose` member is refused whatever
  * its value; and a token with no `kid` is refused -- the key is selected by `kid` alone, with
- * no "only key in the set" fallback. AXIAM's MFA-challenge and WebAuthn-state tokens are
+ * no "only key in the set" fallback; and a token whose `sub` is missing or empty is
+ * refused. AXIAM's MFA-challenge and WebAuthn-state tokens are
  * signed with the access-token key and carry `sub`/`tenant_id`/`iss`/`exp`, so each rule alone
  * refuses them. Part of AXIAM_JWT_VERIFY_STRICT. The library applies these rules under ANY
  * policy other than AXIAM_JWT_VERIFY_SIGNATURE_ONLY (fail closed: a binary compiled against a
