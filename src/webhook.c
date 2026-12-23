@@ -114,6 +114,8 @@ axiam_webhook_status_t axiam_webhook_verify_at(const axiam_sensitive_t *secret,
     if (out_timestamp) *out_timestamp = 0;
     if (!secret || !signature_header) return AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT;
     if (!body && body_len > 0) return AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT;
+    /* A MAC under an empty key can be computed by anybody: it verifies nothing. */
+    if (axiam_sensitive_len(secret) == 0) return AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT;
     if (tolerance_secs <= 0) tolerance_secs = AXIAM_WEBHOOK_DEFAULT_TOLERANCE_SECS;
 
     /* Pass 1: locate exactly one `t` and at least one `v1`. Unknown keys and

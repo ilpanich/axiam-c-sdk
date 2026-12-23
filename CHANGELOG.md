@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- `axiam_webhook_verify*` refuse an empty secret (`AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT`). A MAC under
+  an empty key can be computed by anybody. **Upgrade note:** a receiver configured with no secret now
+  rejects every delivery.
+
 ## [1.7.1] - 2026-12-22
 
 ### Changed

@@ -45,7 +45,7 @@ extern "C" {
  *  means the delivery MUST be rejected. */
 typedef enum axiam_webhook_status {
     AXIAM_WEBHOOK_OK = 0,               /**< Signature valid and fresh. */
-    AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT, /**< NULL secret/header/body pairing. */
+    AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT, /**< NULL or empty secret, NULL header/body. */
     AXIAM_WEBHOOK_ERR_MALFORMED_SIGNATURE, /**< No/duplicate `t`, no `v1`, non-numeric `t`,
                                             *   or a timestamp header disagreeing with `t`. */
     AXIAM_WEBHOOK_ERR_SIGNATURE_MISMATCH,  /**< No supplied `v1` matched. */
