@@ -148,6 +148,8 @@ extern "C" {
 #define AXIAM_OIDC_REASON_INVALID_AUDIENCE  "invalid_audience"
 #define AXIAM_OIDC_REASON_TOKEN_EXPIRED     "token_expired"
 #define AXIAM_OIDC_REASON_NONCE_MISMATCH    "nonce_mismatch"
+/** A code exchange was answered without an `id_token`. */
+#define AXIAM_OIDC_REASON_ID_TOKEN_MISSING  "id_token_missing"
 /** @} */
 
 /* ------------------------------------------------------------------ */

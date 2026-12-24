@@ -1084,6 +1084,18 @@ axiam_error_kind_t axiam_oidc_exchange(axiam_client_t *client,
     oidc_form_dispose(&form);
     if (kind == AXIAM_OK) {
         kind = oidc_parse_token_set(client, body, &config, params->nonce, out, err);
+        /* The grant asked for `openid` and expects a nonce: without an id_token none of §12.4
+         * can be checked, so the whole answer is refused. */
+        if (kind == AXIAM_OK && !out->id_token) {
+            axiam_oidc_token_set_dispose(out);
+            kind = AXIAM_ERR_AUTH;
+            axiam_error_set(err, kind, 0,
+                            "id_token validation failed (id_token_missing): the token response "
+                            "carries no id_token");
+            if (err)
+                snprintf(err->id_token_reason, sizeof(err->id_token_reason), "%s",
+                         AXIAM_OIDC_REASON_ID_TOKEN_MISSING);
+        }
     }
     free(body);
     axiam_oidc_config_dispose(&config);

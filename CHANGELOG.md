@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security: a code exchange without an `id_token` is refused
+
+- `axiam_oidc_exchange` returns an authentication error with `id_token_reason`
+  `id_token_missing` (`AXIAM_OIDC_REASON_ID_TOKEN_MISSING`, new) and hands out no token.
+
 ### Changed: a device or CIBA poll is abandoned on any session change
 
 - A login, logout, close or acting-tenant switch abandons a waiting poll with an authentication

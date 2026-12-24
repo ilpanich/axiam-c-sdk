@@ -1545,6 +1545,33 @@ static void test_row18_a_failed_sign_in_does_not_abandon_a_poll(void) {
 }
 
 /* ------------------------------------------------------------------ */
+/* The code exchange (§12.4)                                          */
+/* ------------------------------------------------------------------ */
+
+static void test_an_exchange_answered_without_an_id_token_is_refused(void) {
+    sign_in_a();
+    g.once_path = "/oauth2/token";
+    g.once_status = 200;
+    g.once_body = "{\"access_token\":\"x\",\"token_type\":\"Bearer\",\"expires_in\":60,"
+                  "\"refresh_token\":\"r\",\"scope\":\"openid\"}";
+    axiam_sensitive_t *verifier = axiam_sensitive_new("verifier");
+    axiam_oidc_exchange_params_t params = {0};
+    params.code = "code";
+    params.code_verifier = verifier;
+    params.redirect_uri = "https://app.example/cb";
+    params.nonce = "nonce";
+    params.tenant_id = TENANT_CFG;
+    axiam_oidc_token_set_t out;
+    axiam_error_t err;
+    axiam_error_kind_t k = axiam_oidc_exchange(client, &params, &out, &err);
+    axiam_sensitive_free(verifier);
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, k);
+    TEST_ASSERT_EQUAL_STRING("id_token_missing", err.id_token_reason);
+    TEST_ASSERT_NULL(out.access_token);
+    TEST_ASSERT_NULL(out.refresh_token);
+}
+
+/* ------------------------------------------------------------------ */
 /* A sign-in without its session cookie; a logout whose refresh fails */
 /* ------------------------------------------------------------------ */
 
@@ -1640,6 +1667,7 @@ int main(void) {
     RUN_TEST(test_row18_a_poll_is_abandoned_on_a_login_or_tenant_switch);
     RUN_TEST(test_row18_a_poll_answered_after_a_login_hands_out_nothing);
     RUN_TEST(test_row18_a_failed_sign_in_does_not_abandon_a_poll);
+    RUN_TEST(test_an_exchange_answered_without_an_id_token_is_refused);
     RUN_TEST(test_row09_a_sign_in_without_the_session_cookie_fails_and_changes_nothing);
     RUN_TEST(test_row17_a_logout_tries_the_held_token_when_the_refresh_fails);
     RUN_TEST(test_row18_a_waiting_retry_is_abandoned);

@@ -206,7 +206,10 @@ void test_exchange_is_form_encoded_with_the_tenant_in_the_query(void) {
     axiam_sensitive_t *verifier = axiam_sensitive_new("the-verifier");
     axiam_oidc_exchange_params_t p = exchange_params(verifier);
     axiam_oidc_token_set_t set;
-    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_oidc_exchange(c, &p, &set, &err));
+    /* The answer carries no id_token, so it is refused; the request is what is checked here
+     * (test_oidc_idtoken covers the accepted answers). */
+    TEST_ASSERT_EQUAL(AXIAM_ERR_AUTH, axiam_oidc_exchange(c, &p, &set, &err));
+    TEST_ASSERT_EQUAL_STRING(AXIAM_OIDC_REASON_ID_TOKEN_MISSING, err.id_token_reason);
 
     int i = oidc_recorded_call("/oauth2/token");
     /* §12.1 rule 1: form-encoded, not JSON. An SDK that posts JSON here is
@@ -223,8 +226,7 @@ void test_exchange_is_form_encoded_with_the_tenant_in_the_query(void) {
     TEST_ASSERT_TRUE(oidc_body_has_field("/oauth2/token", "code_verifier"));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "grant_type=authorization_code"));
 
-    TEST_ASSERT_EQUAL_STRING("at", axiam_sensitive_reveal(set.access_token));
-    axiam_oidc_token_set_dispose(&set);
+    TEST_ASSERT_NULL(set.access_token);
     axiam_sensitive_free(verifier);
     axiam_client_free(c);
 }
