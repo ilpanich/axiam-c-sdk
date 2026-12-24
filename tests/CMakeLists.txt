@@ -490,6 +490,8 @@ axiam_add_test(test_manifest_resource_type_defect test_manifest_resource_type_de
 axiam_add_test(test_manifest_parent_id_defect test_manifest_parent_id_defect.c management_test_util.c)
 # §27.6 rule 2: a resource is identified by its name within its parent.
 axiam_add_test(test_manifest_resource_identity test_manifest_resource_identity.c management_test_util.c)
+# A plan reads every page of every list it looks up.
+axiam_add_test(test_manifest_pagination test_manifest_pagination.c management_test_util.c)
 axiam_add_test(test_management_models_generated test_management_models_generated.c)
 # CONTRACT.md §27.13 (contract 1.51): the two generator defects the re-vendor exposed
 # (SubjectAltName's externally-tagged oneOf, and `inherit` defaulting true when absent

@@ -487,72 +487,88 @@ static const existing_t *resource_find(const existing_set_t *set, const char *na
     return found;
 }
 
+/*
+ * A plan reads a list to its end: an object on a later page must not be planned as a Create, and
+ * a partial read must not become a plan. The next page starts after what was RECEIVED, since a
+ * server may send less than was asked for; the list ends on an empty page, or once the server's
+ * `total` has been read. A page holding nothing new is an error.
+ */
+static axiam_error_kind_t no_progress(axiam_error_t *err) {
+    axiam_error_set(err, AXIAM_ERR_NETWORK, 0,
+                    "manifest: reading the current state made no progress: a page repeats what "
+                    "was read before");
+    return AXIAM_ERR_NETWORK;
+}
+
+static axiam_error_kind_t scan_oom(axiam_error_t *err) {
+    axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "manifest: out of memory");
+    return AXIAM_ERR_NETWORK;
+}
+
+static int existing_holds(const existing_set_t *set, const char *id) {
+    for (size_t i = 0; id && i < set->count; i++)
+        if (set->rows[i].id && strcmp(set->rows[i].id, id) == 0) return 1;
+    return 0;
+}
+
+/* Reads every page of one list into `out`; NAME, DESCRIPTION, METADATA and PARENT are
+ * expressions over the item `p->items[i]`. */
+#define SCAN_EXISTING(TYPE, LIST, NAME, DESCRIPTION, METADATA, PARENT)                             \
+    do {                                                                                           \
+        long read = 0;                                                                             \
+        for (int more = 1; more;) {                                                                \
+            axiam_mgmt_page_req_t page = { read, SCAN_LIMIT };                                     \
+            TYPE##_t *p = NULL;                                                                    \
+            rc = LIST(c, &page, &p, err);                                                          \
+            if (rc != AXIAM_OK || !p) { TYPE##_free(p); break; }                                   \
+            size_t added = 0;                                                                      \
+            for (size_t i = 0; rc == AXIAM_OK && i < p->count; i++) {                              \
+                if (!p->items[i] || existing_holds(out, p->items[i]->id)) continue;                \
+                const char *parent = PARENT;                                                       \
+                if (existing_push(out, NAME, p->items[i]->id, DESCRIPTION, METADATA) != 0) {       \
+                    rc = scan_oom(err);                                                            \
+                    break;                                                                         \
+                }                                                                                  \
+                out->rows[out->count - 1].parent_id = axiam_strdup0(parent);                       \
+                added++;                                                                           \
+            }                                                                                      \
+            read += (long) p->count;                                                               \
+            more = p->count != 0 && !(p->total > 0 && read >= p->total);                           \
+            if (rc == AXIAM_OK && p->count != 0 && !added) rc = no_progress(err);                  \
+            if (rc != AXIAM_OK) more = 0;                                                          \
+            TYPE##_free(p);                                                                        \
+        }                                                                                          \
+    } while (0)
+
 /* Read the tenant's current state for one kind. Only the kinds a manifest mentions are
  * scanned: a manifest declaring two permissions has no business listing every group in
  * the tenant, and on a large tenant that is one request instead of dozens. */
 static axiam_error_kind_t read_existing(axiam_client_t *c, axiam_mgmt_manifest_kind_t kind,
                                         existing_set_t *out, axiam_error_t *err) {
-    axiam_mgmt_page_req_t page = { 0, SCAN_LIMIT };
     axiam_error_kind_t rc = AXIAM_OK;
 
     memset(out, 0, sizeof *out);
 
     if (kind == AXIAM_MGMT_MANIFEST_RESOURCE) {
-        axiam_mgmt_resource_page_t *p = NULL;
-        rc = axiam_resources_list(c, &page, &p, err);
-        if (rc == AXIAM_OK && p) {
-            for (size_t i = 0; i < p->count; i++)
-                if (p->items[i] &&
-                    existing_push(out, p->items[i]->name, p->items[i]->id, NULL,
-                                  p->items[i]->metadata) == 0)
-                    out->rows[out->count - 1].parent_id = axiam_strdup0(p->items[i]->parent_id);
-        }
-        axiam_mgmt_resource_page_free(p);
+        SCAN_EXISTING(axiam_mgmt_resource_page, axiam_resources_list, p->items[i]->name, NULL,
+                      p->items[i]->metadata, p->items[i]->parent_id);
     } else if (kind == AXIAM_MGMT_MANIFEST_PERMISSION) {
-        axiam_mgmt_permission_page_t *p = NULL;
-        rc = axiam_permissions_list(c, &page, &p, err);
-        if (rc == AXIAM_OK && p) {
-            for (size_t i = 0; i < p->count; i++)
-                if (p->items[i])
-                    existing_push(out, p->items[i]->action, p->items[i]->id,
-                                  p->items[i]->description, NULL);
-        }
-        axiam_mgmt_permission_page_free(p);
+        SCAN_EXISTING(axiam_mgmt_permission_page, axiam_permissions_list, p->items[i]->action,
+                      p->items[i]->description, NULL, NULL);
     } else if (kind == AXIAM_MGMT_MANIFEST_ROLE) {
-        axiam_mgmt_role_page_t *p = NULL;
-        rc = axiam_roles_list(c, &page, &p, err);
-        if (rc == AXIAM_OK && p) {
-            for (size_t i = 0; i < p->count; i++)
-                if (p->items[i])
-                    existing_push(out, p->items[i]->name, p->items[i]->id,
-                                  p->items[i]->description, NULL);
-        }
-        axiam_mgmt_role_page_free(p);
+        SCAN_EXISTING(axiam_mgmt_role_page, axiam_roles_list, p->items[i]->name, p->items[i]->description, NULL,
+                      NULL);
     } else if (kind == AXIAM_MGMT_MANIFEST_GROUP) {
-        axiam_mgmt_group_page_t *p = NULL;
-        rc = axiam_groups_list(c, &page, &p, err);
-        if (rc == AXIAM_OK && p) {
-            for (size_t i = 0; i < p->count; i++)
-                if (p->items[i])
-                    existing_push(out, p->items[i]->name, p->items[i]->id,
-                                  p->items[i]->description, NULL);
-        }
-        axiam_mgmt_group_page_free(p);
+        SCAN_EXISTING(axiam_mgmt_group_page, axiam_groups_list, p->items[i]->name,
+                      p->items[i]->description, NULL, NULL);
     } else {
         /* AXIAM_MGMT_MANIFEST_SERVICE_ACCOUNT (contract 1.51, §27.6.1). `name` is NOT
          * unique server-side (only `client_id` is indexed), so this set can legitimately
          * hold more than one row with the same name -- existing_find_checked() is what
          * plan() uses to detect that rather than existing_find(), which would silently
          * pick the first. */
-        axiam_mgmt_service_account_response_page_t *p = NULL;
-        rc = axiam_service_accounts_list(c, &page, &p, err);
-        if (rc == AXIAM_OK && p) {
-            for (size_t i = 0; i < p->count; i++)
-                if (p->items[i])
-                    existing_push(out, p->items[i]->name, p->items[i]->id,
-                                  p->items[i]->description, NULL);
-        }
-        axiam_mgmt_service_account_response_page_free(p);
+        SCAN_EXISTING(axiam_mgmt_service_account_response_page, axiam_service_accounts_list,
+                      p->items[i]->name, p->items[i]->description, NULL, NULL);
     }
 
     if (rc != AXIAM_OK) existing_free(out);
@@ -1100,6 +1116,55 @@ static axiam_error_kind_t oom(axiam_error_t *err) {
     return AXIAM_ERR_NETWORK;
 }
 
+/* Reads every page of a network list into one page, each row once (by ID). These two walk to
+ * the first empty page (§27.4 rule 4), whatever the server's `total` says. */
+#define SCAN_NETWORK(NAME, KEY, FETCH)                                                          \
+    static axiam_error_kind_t NAME(axiam_client_t *c, axiam_mgmt_##KEY##_t **out,               \
+                                   axiam_error_t *err) {                                        \
+        axiam_mgmt_##KEY##_t *all = (axiam_mgmt_##KEY##_t *) calloc(1, sizeof(*all));           \
+        axiam_error_kind_t rc = all ? AXIAM_OK : scan_oom(err);                                 \
+        long read = 0;                                                                          \
+        *out = NULL;                                                                            \
+        for (int more = rc == AXIAM_OK; more;) {                                                \
+            axiam_mgmt_page_req_t req = { read, SCAN_LIMIT, NULL };                             \
+            axiam_mgmt_##KEY##_t *p = NULL;                                                     \
+            rc = FETCH;                                                                         \
+            if (rc != AXIAM_OK || !p) { axiam_mgmt_##KEY##_free(p); break; }                    \
+            size_t received = p->count, added = 0;                                              \
+            void *grown = received ? realloc(all->items, (all->count + received)                \
+                                             * sizeof(*all->items))                             \
+                                   : NULL;                                                      \
+            if (received && !grown) rc = scan_oom(err);                                         \
+            if (grown) all->items = grown;                                                      \
+            for (size_t i = 0; rc == AXIAM_OK && i < received; i++) {                           \
+                size_t k = 0;                                                                   \
+                if (!p->items[i]) continue;                                                     \
+                while (k < all->count && !same_text(all->items[k]->ID, p->items[i]->ID)) k++;    \
+                if (k < all->count) continue;                                                   \
+                all->items[all->count++] = p->items[i];                                         \
+                p->items[i] = NULL;                                                             \
+                added++;                                                                        \
+            }                                                                                   \
+            read += (long) received;                                                            \
+            more = received != 0;                                                                                    \
+            if (rc == AXIAM_OK && received && !added) rc = no_progress(err);                    \
+            if (rc != AXIAM_OK) more = 0;                                                       \
+            axiam_mgmt_##KEY##_free(p);                                                         \
+        }                                                                                       \
+        if (rc == AXIAM_OK) *out = all;                                                         \
+        else axiam_mgmt_##KEY##_free(all);                                                      \
+        return rc;                                                                              \
+    }
+
+#define ID id
+SCAN_NETWORK(scan_segments, network_segment_response_page,
+             axiam_network_list_segments(c, NULL, &req, &p, err))
+#undef ID
+#define ID segment_id
+SCAN_NETWORK(scan_profiles, network_reply_profile_page,
+             axiam_network_list_profiles(c, &req, &p, err))
+#undef ID
+
 /*
  * Read the tenant's policy, segments and profiles -- `get_policy`, `list_segments` and
  * `list_profiles`, each segment and profile list walked to exhaustion (§27.4 rule 4) -- and
@@ -1117,8 +1182,6 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
     if (!plan->network) return oom(err);
 
     axiam_error_kind_t rc;
-    axiam_mgmt_page_req_t req = { 0, SCAN_LIMIT, NULL };
-
     if (m->network_policy) {
         axiam_mgmt_network_policy_response_t *pol = NULL;
         rc = axiam_network_get_policy(c, &pol, err);
@@ -1137,12 +1200,12 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
     if (nseg == 0) return AXIAM_OK; /* validate_network() refused a profile with no segment */
 
     axiam_mgmt_network_segment_response_page_t *segs = NULL;
-    rc = axiam_network_list_segments_all(c, NULL, &req, &segs, err);
+    rc = scan_segments(c, &segs, err);
     if (rc != AXIAM_OK) return rc;
 
     axiam_mgmt_network_reply_profile_page_t *profs = NULL;
     if (nprof) {
-        rc = axiam_network_list_profiles_all(c, &req, &profs, err);
+        rc = scan_profiles(c, &profs, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_network_segment_response_page_free(segs);
             return rc;

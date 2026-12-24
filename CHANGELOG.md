@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: a manifest plan read only the first 200 of each kind
+
+- **Plan and apply read every page** of every list they look up, however small the pages the
+  server sends, so an object beyond the first is no longer planned as a create and an ambiguity
+  is seen. A failing page, or one that repeats what was read, fails the plan.
+
 ### Fixed: a manifest matched resources by name alone (CONTRACT.md §27.6 rule 2)
 
 - **A resource is matched by its name AND its parent**, so an update or a role binding no longer
