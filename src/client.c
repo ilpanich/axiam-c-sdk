@@ -363,13 +363,6 @@ static void capture_csrf(axiam_client_t *c, const axiam_http_response_t *resp,
     pthread_mutex_unlock(&c->state_mtx);
 }
 
-unsigned long axiam_client_ended(axiam_client_t *c) {
-    pthread_mutex_lock(&c->state_mtx);
-    unsigned long ended = c->ended;
-    pthread_mutex_unlock(&c->state_mtx);
-    return ended;
-}
-
 static _Thread_local axiam_signin_t *signing_in;
 /* Whether the last request of this thread was refused before it reached the transport. */
 static _Thread_local int request_not_sent;

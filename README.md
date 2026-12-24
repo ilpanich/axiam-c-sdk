@@ -527,6 +527,10 @@ OpenSSL's reason (`... tlsv1 alert protocol version`).
 runs over the AMQP connection you supply; the SDK builds neither TLS stack, so the TLS 1.3 floor
 there is enforced by the caller.
 
+**Session cookies and a caller's transport.** With the bundled transport, a sign-in answered
+without its `axiam_access` cookie fails and changes nothing. A transport of your own keeps the
+cookies itself, so the SDK cannot check this; your transport has to.
+
 Tested by `test_tls_server` against loopback OpenSSL servers trusted through
 `axiam_client_config_set_custom_ca()`: a server capped at TLS 1.2 is refused (with and without a
 client certificate), and a TLS 1.3-only server succeeds.
@@ -2330,6 +2334,9 @@ manifest.network_policy = &cap;
 states, reported as data.** One scope holds one assignment, so the change is
 unassign-then-assign; when the assign half fails, `apply()` attempts to restore the previous
 assignment and sets `restore_attempted` and `restore_succeeded` on the report.
+
+If the process ends between the two calls, the subject holds neither assignment until the next
+`apply()`. While a role carrying a deny is missing, the subject's access is wider than before.
 
 See `examples/management_basics.c`, `examples/management_manifest.c` and
 `examples/device_mtls_provisioning.c` — the last a full operator/device split that mints

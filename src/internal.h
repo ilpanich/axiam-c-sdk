@@ -328,7 +328,6 @@ void axiam_signin_end(axiam_signin_t *signin);
 /* 0 once a logout, close or later sign-in overtook it. */
 int axiam_signin_current(const axiam_signin_t *signin);
 /* How many logouts and closes there have been. */
-unsigned long axiam_client_ended(axiam_client_t *c);
 /* Moves with every adopted sign-in, logout, close and tenant switch: what a poll belongs to. A
  * sign-in that fails does not move it. */
 unsigned long axiam_client_session_mark(axiam_client_t *c);
