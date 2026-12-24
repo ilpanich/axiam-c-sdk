@@ -370,10 +370,23 @@ unsigned long axiam_client_generation(axiam_client_t *c) {
     return generation;
 }
 
-static void credentials_changing(axiam_client_t *c) {
+static unsigned long credentials_changing(axiam_client_t *c) {
     pthread_mutex_lock(&c->state_mtx);
-    c->cred_epoch++;
+    unsigned long epoch = ++c->cred_epoch;
     pthread_mutex_unlock(&c->state_mtx);
+    return epoch;
+}
+
+_Thread_local axiam_send_t *axiam_sending;
+
+int axiam_client_may_send(const axiam_send_t *send) {
+    return !send->bound || axiam_client_epoch(send->client) == send->made_under;
+}
+
+void axiam_client_sent(axiam_send_t *send) {
+    if (!send->changing) return;
+    send->after = credentials_changing(send->client);
+    send->settled = 1;
 }
 
 /* The calls that establish or end a session. */
@@ -406,8 +419,9 @@ static int needs_session(const char *url) {
            strstr(url, "/api/v1/auth/webauthn/register/");
 }
 
-int axiam_client_exchange(axiam_client_t *c, const axiam_http_request_t *req,
-                          axiam_http_response_t *resp, int capture) {
+static int exchange_under(axiam_client_t *c, unsigned long made_under,
+                          const axiam_http_request_t *req, axiam_http_response_t *resp,
+                          int capture) {
     pthread_mutex_lock(&c->state_mtx);
     int refused = c->signed_out && needs_session(req->url);
     pthread_mutex_unlock(&c->state_mtx);
@@ -416,15 +430,30 @@ int axiam_client_exchange(axiam_client_t *c, const axiam_http_request_t *req,
         return 0;
     }
     int changing = changes_credentials(req->url);
+    /* §9 rule 8: what acts for the principal goes out under the session it was made in. */
+    axiam_send_t send = {0};
+    send.client = c;
+    send.made_under = made_under;
+    send.changing = changing;
+    send.bound = needs_session(req->url);
     if (changing) credentials_changing(c);
     unsigned long sent_under = axiam_client_epoch(c);
-    int rc = c->transport(c->transport_ctx, req, resp);
-    if (changing) {
-        credentials_changing(c);
-        sent_under = axiam_client_epoch(c);
+    if (!axiam_client_may_send(&send)) {
+        resp->status = 401; /* AuthError, with no wire call */
+        return 0;
     }
+    axiam_send_t *outer = axiam_sending;
+    axiam_sending = &send;
+    int rc = c->transport(c->transport_ctx, req, resp);
+    axiam_sending = outer;
+    if (changing) sent_under = send.settled ? send.after : credentials_changing(c);
     if (capture) capture_csrf(c, resp, sent_under);
     return rc;
+}
+
+int axiam_client_exchange(axiam_client_t *c, const axiam_http_request_t *req,
+                          axiam_http_response_t *resp, int capture) {
+    return exchange_under(c, axiam_client_epoch(c), req, resp, capture);
 }
 
 /* §9 rule 9: whatever the server answered, the client ends up holding nothing. */
@@ -447,7 +476,8 @@ static void sign_out(axiam_client_t *c) {
 }
 
 /* Perform one transport round-trip for a path. state_changing controls CSRF. */
-static int transport_once_ex(axiam_client_t *c, const char *method, const char *path,
+static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
+                             const char *method, const char *path,
                              const char *body, int state_changing, int replayable,
                              size_t max_response_bytes, int discard_body,
                              const char *if_none_match, axiam_http_response_t *resp) {
@@ -471,7 +501,7 @@ static int transport_once_ex(axiam_client_t *c, const char *method, const char *
     req.max_response_bytes = max_response_bytes;
     req.discard_body = discard_body;
 
-    int rc = axiam_client_exchange(c, &req, resp, 1);
+    int rc = exchange_under(c, made_under, &req, resp, 1);
 
     axiam_kv_free(headers);
     free(url);
@@ -483,7 +513,8 @@ static int transport_once_ex(axiam_client_t *c, const char *method, const char *
 static int transport_once(axiam_client_t *c, const char *method, const char *path,
                           const char *body, int state_changing,
                           axiam_http_response_t *resp) {
-    return transport_once_ex(c, method, path, body, state_changing, 0, 0, 0, NULL, resp);
+    return transport_once_ex(c, axiam_client_epoch(c), method, path, body, state_changing, 0, 0, 0,
+                             NULL, resp);
 }
 
 int axiam_client_send_raw(axiam_client_t *c, const char *method, const char *path,
@@ -491,10 +522,12 @@ int axiam_client_send_raw(axiam_client_t *c, const char *method, const char *pat
     return transport_once(c, method, path, body, 1, resp);
 }
 
-int axiam_client_send_raw_capped(axiam_client_t *c, const char *method, const char *path,
+int axiam_client_send_raw_capped(axiam_client_t *c, unsigned long made_under,
+                                 const char *method, const char *path,
                                  const char *body, size_t max_response_bytes, int discard_body,
                                  axiam_http_response_t *resp) {
-    return transport_once_ex(c, method, path, body, 1, 0, max_response_bytes, discard_body, NULL, resp);
+    return transport_once_ex(c, made_under, method, path, body, 1, 0, max_response_bytes,
+                             discard_body, NULL, resp);
 }
 
 int axiam_client_get_conditional(axiam_client_t *c, const char *path, const char *etag,
@@ -502,7 +535,7 @@ int axiam_client_get_conditional(axiam_client_t *c, const char *path, const char
     memset(resp, 0, sizeof(*resp));
     if (!c || !path) return -1;
     if (client_is_closed(c)) return -1;   /* callers name the §18.1 rule 4 cause themselves */
-    return transport_once_ex(c, "GET", path, NULL, 0, 0, 0, 0, etag, resp);
+    return transport_once_ex(c, axiam_client_epoch(c), "GET", path, NULL, 0, 0, 0, 0, etag, resp);
 }
 
 char *axiam_client_url(const axiam_client_t *c, const char *path) {
@@ -609,7 +642,9 @@ static axiam_error_kind_t perform_refresh(axiam_client_t *c, unsigned long epoch
         return AXIAM_ERR_AUTH;
     }
     axiam_http_response_t resp;
-    int rc = transport_once(c, "POST", "/api/v1/auth/refresh", body, 1, &resp);
+    /* Made under `epoch`: a refresh still queued when the session changes is not sent. */
+    int rc = transport_once_ex(c, epoch, "POST", "/api/v1/auth/refresh", body, 1, 0, 0, 0, NULL,
+                               &resp);
     free(body);
     axiam_error_kind_t kind;
     if (axiam_client_epoch(c) != epoch) {
@@ -1759,7 +1794,8 @@ static void parse_check_result(const cJSON *obj, axiam_check_result_t *out) {
  * event between consecutive pairs: a caller must be able to count real wire
  * calls from the events, which one pair per logical operation would hide.
  */
-static int transport_retrying(axiam_client_t *c, unsigned long sent_under, const char *op,
+static int transport_retrying(axiam_client_t *c, unsigned long epoch, unsigned long sent_under,
+                              const char *op,
                               const char *path, const char *body, axiam_http_response_t *resp,
                               int first_attempt, int max_attempts, int *last_attempt) {
     int rc = -1;
@@ -1770,7 +1806,7 @@ static int transport_retrying(axiam_client_t *c, unsigned long sent_under, const
         double started = axiam_telemetry_installed(&c->telemetry) ? axiam_now_ms() : 0.0;
 
         /* replayable: this loop is the §16 retry, and the request is an authorization check. */
-        rc = transport_once_ex(c, "POST", path, body, 1, 1, 0, 0, NULL, resp);
+        rc = transport_once_ex(c, epoch, "POST", path, body, 1, 1, 0, 0, NULL, resp);
 
         int transport_failed = (rc != 0);
         long status = resp->status;
@@ -1821,7 +1857,8 @@ static axiam_error_kind_t authz_post(axiam_client_t *client, unsigned long epoch
     int budget = client->retry_enabled ? AXIAM_RETRY_MAX_ATTEMPTS : 1;
     int spent = 1;
     unsigned long sent_under = axiam_client_generation(client);
-    int rc = transport_retrying(client, sent_under, op, path, body, &resp, 1, budget, &spent);
+    int rc = transport_retrying(client, epoch, sent_under, op, path, body, &resp, 1, budget,
+                                &spent);
     if (rc != 0 || resp.status == 0) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
                         resp.transport_msg ? resp.transport_msg : "network failure");
@@ -1854,7 +1891,8 @@ static axiam_error_kind_t authz_post(axiam_client_t *client, unsigned long epoch
             axiam_error_kind_t rk = single_flight_refresh(client, epoch, err);
             if (rk != AXIAM_OK) return rk; /* no retry loop */
             if (axiam_client_generation(client) != sent_under) return session_changed(err);
-            rc = transport_retrying(client, sent_under, op, path, body, &resp, spent + 1, 1, NULL);
+            rc = transport_retrying(client, epoch, sent_under, op, path, body, &resp, spent + 1, 1,
+                                    NULL);
             if (rc != 0 || resp.status == 0) {
                 axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
                                 resp.transport_msg ? resp.transport_msg : "network failure");

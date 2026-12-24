@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: a request queued behind a login
+
+- **The bundled transport no longer sends a waiting request with the next session's cookies.** A
+  request made while a login was on the wire waited for the transport's handle and then went out
+  with that login's cookies. It is now refused with `AXIAM_ERR_AUTH` and never sent (CONTRACT.md
+  §9 rule 8). Calls that themselves establish or end a session are unaffected.
+- `axiam_client_close()` and `axiam_client_free()` now document that they must not run while a call
+  on the client is in flight.
+
 ### Fixed: guard and token checks
 
 - **`axiam_guard_init()` refuses a `resource_metadata_url` with several distinct audiences.**

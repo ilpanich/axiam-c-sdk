@@ -414,6 +414,7 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
     }
 
     unsigned long sent_under = axiam_client_generation(c);
+    unsigned long made_under = axiam_client_epoch(c);
     for (int attempt = 1; attempt <= attempts; attempt++) {
         /* §9 rule 8: not sent again under another session. */
         if (attempt > 1 && axiam_client_generation(c) != sent_under) {
@@ -429,7 +430,7 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
                                       path_template, attempt);
 
         axiam_http_response_t resp;
-        int rc = axiam_client_send_raw_capped(c, method, path, body_json, max_response,
+        int rc = axiam_client_send_raw_capped(c, made_under, method, path, body_json, max_response,
                                               discard_body, &resp);
         long status = (rc == 0) ? resp.status : 0;
 

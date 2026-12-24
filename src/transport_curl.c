@@ -289,6 +289,14 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
 
     pthread_mutex_lock(&ctx->mtx);
 
+    /* §9 rule 8: asked with the handle held, after any wait for it. */
+    axiam_send_t *send = axiam_sending;
+    if (send && !axiam_client_may_send(send)) {
+        pthread_mutex_unlock(&ctx->mtx);
+        resp->status = 401;
+        return 0;
+    }
+
     CURL *c = ctx->curl;
     curl_easy_reset(c);
     /* Re-enable cookie engine after reset; in-memory cookies are preserved. */
@@ -478,6 +486,7 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     }
 
     if (hdrs) curl_slist_free_all(hdrs);
+    if (send) axiam_client_sent(send);
     pthread_mutex_unlock(&ctx->mtx);
     return ret;
 }

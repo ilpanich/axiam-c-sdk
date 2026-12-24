@@ -194,7 +194,8 @@ extern long long axiam_reactor_timeout_limit;
 /** As axiam_client_send_raw(), with an explicit response-size bound (0 = the default) and, when
  *  `discard_body` is nonzero, a response body that is counted against the bound and dropped
  *  rather than buffered (`axiam_http_request_t.discard_body`). */
-int axiam_client_send_raw_capped(axiam_client_t *c, const char *method, const char *path,
+int axiam_client_send_raw_capped(axiam_client_t *c, unsigned long made_under,
+                                 const char *method, const char *path,
                                  const char *body, size_t max_response_bytes, int discard_body,
                                  axiam_http_response_t *resp);
 
@@ -572,6 +573,26 @@ unsigned long axiam_client_epoch(axiam_client_t *c);
 unsigned long axiam_client_generation(axiam_client_t *c);
 int axiam_client_exchange(axiam_client_t *c, const axiam_http_request_t *req,
                           axiam_http_response_t *resp, int capture);
+
+/* One exchange as the bundled transport sees it, for the duration of the call, on the calling
+ * thread. A request can wait there for the handle while a login is on it, and would then go out
+ * with that login's cookies: the transport asks again once it holds the handle (§9 rule 8). */
+typedef struct {
+    axiam_client_t *client;
+    unsigned long made_under; /* the epoch the caller made the request in */
+    int bound;                /* refuse it under any other */
+    int changing;             /* it establishes or ends a session */
+    int settled;              /* the transport moved the epoch for it */
+    unsigned long after;      /* that epoch */
+} axiam_send_t;
+
+extern _Thread_local axiam_send_t *axiam_sending;
+
+/* Nonzero unless the request may no longer go out. */
+int axiam_client_may_send(const axiam_send_t *send);
+/* Called with the handle still held, so that no queued request sees the new cookies and the old
+ * epoch. */
+void axiam_client_sent(axiam_send_t *send);
 
 int axiam_client_send_raw(axiam_client_t *c, const char *method, const char *path,
                           const char *body, axiam_http_response_t *resp);

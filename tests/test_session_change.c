@@ -232,6 +232,109 @@ static void test_logout_empties_the_bundled_cookie_jar(void) {
     TEST_ASSERT_FALSE(g_third_had_cookie);
 }
 
+/* A request queued in the bundled transport behind a login must not go out with that login's
+ * cookies. The server holds the second login; the check is made meanwhile. */
+typedef struct {
+    int listen_fd;
+    sem_t login_held, release, queued;
+    int extra_requests;
+} queue_t;
+
+static void answer_login(int fd, const char *who) {
+    static const char body[] = "{\"session_id\":\"s\",\"user\":{\"id\":\"u\",\"tenant_id\":\"t\"}}";
+    char out[512];
+    int n = snprintf(out, sizeof(out),
+                     "HTTP/1.1 200 OK\r\nSet-Cookie: axiam_access=%s; Path=/\r\n"
+                     "Content-Length: %zu\r\nConnection: close\r\n\r\n%s",
+                     who, strlen(body), body);
+    (void)!write(fd, out, (size_t)n);
+}
+
+static void *queue_server(void *arg) {
+    queue_t *q = arg;
+    for (int i = 0;; i++) {
+        int fd = accept(q->listen_fd, NULL, NULL);
+        if (fd < 0) break; /* the test shut the socket down */
+        char buf[4096];
+        (void)!recv(fd, buf, sizeof(buf) - 1, 0);
+        if (i == 0) {
+            answer_login(fd, "first");
+        } else if (i == 1) {
+            sem_post(&q->login_held);
+            sem_wait(&q->release);
+            answer_login(fd, "second");
+        } else {
+            static const char ok[] = "HTTP/1.1 200 OK\r\nContent-Length: 16\r\n"
+                                     "Connection: close\r\n\r\n{\"allowed\":true}";
+            q->extra_requests++;
+            (void)!write(fd, ok, sizeof(ok) - 1);
+        }
+        close(fd);
+    }
+    return NULL;
+}
+
+static void queued_hook(void *ctx, const axiam_telemetry_event_t *event) {
+    if (event->kind == AXIAM_TELEMETRY_REQUEST_START) sem_post(&((queue_t *)ctx)->queued);
+}
+
+static void *log_in_again(void *arg) {
+    (void)arg;
+    login();
+    return NULL;
+}
+
+static void test_a_queued_request_does_not_go_out_under_the_new_session(void) {
+    queue_t q = {0};
+    sem_init(&q.login_held, 0, 0);
+    sem_init(&q.release, 0, 0);
+    sem_init(&q.queued, 0, 0);
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    q.listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+    TEST_ASSERT_EQUAL_INT(0, bind(q.listen_fd, (struct sockaddr *)&addr, sizeof(addr)));
+    TEST_ASSERT_EQUAL_INT(0, listen(q.listen_fd, 4));
+    socklen_t len = sizeof(addr);
+    getsockname(q.listen_fd, (struct sockaddr *)&addr, &len);
+    char base[64];
+    snprintf(base, sizeof(base), "http://127.0.0.1:%d", ntohs(addr.sin_port));
+    pthread_t server_thread, login_thread, check_thread;
+    pthread_create(&server_thread, NULL, queue_server, &q);
+
+    axiam_client_config_t *cfg = axiam_client_config_new();
+    axiam_client_config_set_base_url(cfg, base);
+    axiam_client_config_set_tenant_slug(cfg, "acme");
+    axiam_client_config_set_timeout_ms(cfg, 10000);
+    axiam_client_config_set_telemetry_hook(cfg, queued_hook, &q);
+    axiam_error_t err;
+    axiam_client_t *fake = client;
+    client = axiam_client_new(cfg, &err);
+    axiam_client_config_free(cfg);
+    login();
+
+    pthread_create(&login_thread, NULL, log_in_again, NULL);
+    sem_wait(&q.login_held); /* the transport is busy with the second login */
+    void *out = NULL;
+    pthread_create(&check_thread, NULL, checker, NULL);
+    sem_wait(&q.queued); /* the check has been made, under the first session */
+    sem_post(&q.release);
+    pthread_join(login_thread, NULL);
+    pthread_join(check_thread, &out);
+    shutdown(q.listen_fd, SHUT_RDWR);
+    pthread_join(server_thread, NULL);
+    close(q.listen_fd);
+
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, (int)(intptr_t)out);
+    TEST_ASSERT_EQUAL_INT(0, q.extra_requests);
+    axiam_client_free(client);
+    client = fake;
+    sem_destroy(&q.login_held);
+    sem_destroy(&q.release);
+    sem_destroy(&q.queued);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_a_refresh_overtaken_by_a_login_changes_nothing);
@@ -243,5 +346,6 @@ int main(void) {
     RUN_TEST(test_logout_500_clears);
     RUN_TEST(test_logout_timeout_clears);
     RUN_TEST(test_logout_empties_the_bundled_cookie_jar);
+    RUN_TEST(test_a_queued_request_does_not_go_out_under_the_new_session);
     return UNITY_END();
 }

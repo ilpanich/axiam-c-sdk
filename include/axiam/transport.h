@@ -87,7 +87,13 @@ typedef struct axiam_http_response {
 void axiam_http_response_dispose(axiam_http_response_t *resp);
 
 /**
- * Transport function. Returns 0 on a completed HTTP exchange (inspect
+ * Transport function. A request that carries the session must go out under the session
+ * its caller made it in (CONTRACT.md §9 rule 8). The SDK checks that right before it calls
+ * the transport, and the bundled libcurl transport checks again once it holds its handle. A
+ * transport of your own that queues requests behind one another and keeps cookies must see to
+ * it that a queued request does not pick up the cookies of a login that overtook it.
+ *
+ * Returns 0 on a completed HTTP exchange (inspect
  * resp->status) or nonzero when the request could not be delivered (a
  * transport failure — resp->transport_err/transport_msg describe it).
  *

@@ -44,6 +44,11 @@ axiam_client_t *axiam_client_new(const axiam_client_config_t *cfg, axiam_error_t
  *   operation on a closed client returns AXIAM_ERR_NETWORK with a message
  *   naming the cause, rather than reconnecting or reading freed memory.
  *
+ * **Do not close while a call is in flight.** Closing releases the transport and its
+ * handle, which a request on another thread is still using: that is undefined
+ * behaviour, and so is calling close() concurrently with any other function on the
+ * same client. Let every call return (join the threads that use the client) first.
+ *
  * Safe on NULL.
  */
 void axiam_client_close(axiam_client_t *client);
@@ -52,6 +57,9 @@ void axiam_client_close(axiam_client_t *client);
  * Destroy a client and free the handle. Calls axiam_client_close() first if the
  * caller has not, so `free` alone remains a complete shutdown (§18.1 rule 1
  * names axiam_client_free as this SDK's canonical form). Safe on NULL.
+ *
+ * Like close(), and for the same reason, it must not run while a call on this
+ * client is in flight on another thread.
  */
 void axiam_client_free(axiam_client_t *client);
 
