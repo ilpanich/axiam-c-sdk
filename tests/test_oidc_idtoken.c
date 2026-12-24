@@ -580,6 +580,21 @@ void test_rule_6_is_skipped_for_a_refresh_issued_id_token(void) {
     axiam_client_free(c);
 }
 
+/* §12.4 rule 8 (contract 1.75): `sub` is a non-empty string. */
+void test_an_id_token_that_names_nobody_is_refused(void) {
+    static const char *const subs[] = {"", "\"sub\":\"\",", "\"sub\":7,", "\"sub\":null,"};
+    for (size_t i = 0; i < sizeof(subs) / sizeof(subs[0]); i++) {
+        long long now = (long long)time(NULL);
+        char payload[512];
+        snprintf(payload, sizeof(payload),
+                 "{\"iss\":\"" OIDC_ISSUER "\",\"aud\":\"" OIDC_CLIENT_ID "\",%s"
+                 "\"exp\":%lld,\"iat\":%lld,\"nonce\":\"the-nonce\"}",
+                 subs[i], now + 900, now - 5);
+        oidc_reset();
+        assert_rejected(payload, AXIAM_OIDC_REASON_INVALID_SIGNATURE, "the-nonce");
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_a_valid_id_token_yields_claims_and_preserves_unknown_ones);
@@ -604,5 +619,6 @@ int main(void) {
     RUN_TEST(test_rule_6_a_mismatched_nonce_is_rejected);
     RUN_TEST(test_rule_6_an_absent_nonce_is_rejected_for_the_exchange);
     RUN_TEST(test_rule_6_is_skipped_for_a_refresh_issued_id_token);
+    RUN_TEST(test_an_id_token_that_names_nobody_is_refused);
     return UNITY_END();
 }

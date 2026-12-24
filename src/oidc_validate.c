@@ -321,6 +321,14 @@ static axiam_error_kind_t check_id_claims(axiam_client_t *c, cJSON *root,
         }
     }
 
+    /* Rule 8 (contract 1.75): `sub` is a non-empty string (OIDC Core §2 requires it). A token
+     * that names nobody is refused under the catch-all code. */
+    const cJSON *sub = cJSON_GetObjectItemCaseSensitive(root, "sub");
+    if (!cJSON_IsString(sub) || !sub->valuestring[0]) {
+        return id_token_fail(err, AXIAM_OIDC_REASON_INVALID_SIGNATURE,
+                             "id_token has no sub claim");
+    }
+
     /* Rule 6. */
     if (expected_nonce) {
         char *nonce = json_str(root, "nonce");

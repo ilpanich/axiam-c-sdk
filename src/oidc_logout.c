@@ -182,6 +182,11 @@ axiam_error_kind_t axiam_verify_logout_token(axiam_client_t *client, const char 
     const cJSON *sub = cJSON_GetObjectItemCaseSensitive(root, "sub");
     int have_sid = cJSON_IsString(sid) && sid->valuestring[0];
     int have_sub = cJSON_IsString(sub) && sub->valuestring[0];
+    /* Rule 5 (contract 1.75): either may be left out; one that is there names something. */
+    if ((sid && !have_sid) || (sub && !have_sub)) {
+        cJSON_Delete(root);
+        return logout_fail(err, "logout token carries a sid or sub that is not a non-empty string");
+    }
     if (!have_sid && !have_sub) {
         cJSON_Delete(root);
         /* Rule 5: a token naming neither identifies nothing. */

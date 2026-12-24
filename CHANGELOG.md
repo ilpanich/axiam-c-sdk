@@ -25,6 +25,8 @@ contract and does not claim conformance to 1.75.
 - **Manifests:** `apply` now **removes** assignments that a manifest does not list for a role it
   names. Run `plan` and read `bindings` before applying. Moving a role needs a server that
   implements contract 1.75.
+- An ID token whose `sub` is missing or not a non-empty string is refused (`invalid_signature`),
+  and so is a logout token carrying an empty or non-string `sid` or `sub`.
 
 ### Security
 

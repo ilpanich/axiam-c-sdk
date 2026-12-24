@@ -393,43 +393,44 @@ void test_an_out_of_range_exp_is_rejected(void) {
     }
 }
 
-void test_empty_and_awkwardly_typed_members_are_treated_as_absent(void) {
-    /* `sid` and `sub` present but empty name nothing, so rule 5 refuses the
-     * token exactly as it does when both are missing. An `aud` array with a
-     * non-string member is skipped rather than fatal, and a non-numeric `iat`
-     * simply yields 0 — it is informational, not a check. */
-    long long now = (long long)time(NULL);
+/* A logout token valid but for `members`, which state `sid`/`sub`/`iat`/`nbf`; returns the
+ * verdict and leaves the result in `out` (dispose it). A fresh rig each time: the fixture mints a
+ * new key under the same `kid`. */
+static axiam_error_kind_t verdict(const char *members, axiam_verified_logout_token_t *out) {
     char payload[1024];
     snprintf(payload, sizeof(payload),
              "{\"iss\":\"" OIDC_ISSUER "\",\"aud\":[7,\"" OIDC_CLIENT_ID "\"],"
-             "\"sid\":\"\",\"sub\":\"\",\"jti\":\"\",\"iat\":\"recently\",\"exp\":%lld,"
-             LOGOUT_EVENTS "}", now + 120);
+             "\"exp\":%lld," LOGOUT_EVENTS "%s}", (long long)time(NULL) + 120, members);
+    oidc_reset();
     mint(payload);
-
     axiam_client_t *c = oidc_make_client();
     axiam_error_t err;
-    axiam_verified_logout_token_t t;
-    TEST_ASSERT_EQUAL(AXIAM_ERR_AUTH, verify(c, &t, &err));
-
-    /* With a real `sid` the same token verifies, and the empty `jti` and
-     * unreadable `iat` come back as "not supplied" rather than as junk. A fresh
-     * client, because the fixture mints a new key pair under the same `kid` and
-     * the first client's JWKS cache is warm with the old one. */
+    axiam_error_kind_t kind = verify(c, out, &err);
     axiam_client_free(c);
-    oidc_reset();
-    c = oidc_make_client();
-    snprintf(payload, sizeof(payload),
-             "{\"iss\":\"" OIDC_ISSUER "\",\"aud\":[7,\"" OIDC_CLIENT_ID "\"],"
-             "\"sid\":\"s-1\",\"sub\":\"\",\"jti\":\"\",\"iat\":\"recently\",\"exp\":%lld,"
-             LOGOUT_EVENTS "}", now + 120);
-    mint(payload);
-    TEST_ASSERT_EQUAL(AXIAM_OK, verify(c, &t, &err));
+    return kind;
+}
+
+/* §12.7.3 rule 5 (contract 1.75): `sid` and `sub`, where present, are non-empty strings. */
+void test_a_present_sid_or_sub_that_names_nothing_is_refused(void) {
+    static const char *const refused[] = {
+        ",\"sid\":\"\",\"sub\":\"\"",
+        ",\"sid\":\"s-1\",\"sub\":\"\"",
+        ",\"sid\":7,\"sub\":\"user-1\"",
+        ",\"sid\":null,\"sub\":\"user-1\"",
+        ",\"sid\":\"s-1\",\"sub\":{}",
+    };
+    for (size_t i = 0; i < sizeof(refused) / sizeof(refused[0]); i++) {
+        axiam_verified_logout_token_t t;
+        TEST_ASSERT_EQUAL_MESSAGE(AXIAM_ERR_AUTH, verdict(refused[i], &t), refused[i]);
+    }
+    /* Either one alone identifies, and an empty `jti` comes back as not supplied. */
+    axiam_verified_logout_token_t t;
+    TEST_ASSERT_EQUAL(AXIAM_OK, verdict(",\"sid\":\"s-1\",\"jti\":\"\"", &t));
     TEST_ASSERT_EQUAL_STRING("s-1", t.sid);
     TEST_ASSERT_NULL(t.subject);
     TEST_ASSERT_NULL(t.jwt_id);
     TEST_ASSERT_EQUAL_INT(0, t.issued_at);
     axiam_verified_logout_token_dispose(&t);
-    axiam_client_free(c);
 }
 
 void test_a_logout_token_payload_that_is_not_an_object_is_rejected(void) {
@@ -483,7 +484,7 @@ int main(void) {
     RUN_TEST(test_an_expired_logout_token_is_rejected);
     RUN_TEST(test_a_key_with_a_numeric_alg_verifies_no_logout_token);
     RUN_TEST(test_an_out_of_range_exp_is_rejected);
-    RUN_TEST(test_empty_and_awkwardly_typed_members_are_treated_as_absent);
+    RUN_TEST(test_a_present_sid_or_sub_that_names_nothing_is_refused);
     RUN_TEST(test_a_logout_token_payload_that_is_not_an_object_is_rejected);
     RUN_TEST(test_a_bad_signature_is_rejected);
     return UNITY_END();
