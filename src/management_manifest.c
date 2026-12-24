@@ -611,10 +611,11 @@ static int scope_contains(const axiam_mgmt_role_assignment_t *a, const char *ten
     return 0;
 }
 
-/* Two `tenant_scope`s are the same when both are absent or name the same SET of tenants. */
+/* Two `tenant_scope`s are the same when both are absent or name the same SET of tenants. A held
+ * `[]` is not an absent one (as in the Java and Kotlin SDKs). */
 static int same_tenant_scope(const axiam_mgmt_role_assignment_t *a,
                              const axiam_mgmt_role_assignment_t *b) {
-    if ((a->tenant_scope_count == 0) != (b->tenant_scope_count == 0)) return 0;
+    if ((a->tenant_scope == NULL) != (b->tenant_scope == NULL)) return 0;
     for (size_t i = 0; i < a->tenant_scope_count; i++)
         if (!scope_contains(b, a->tenant_scope[i])) return 0;
     for (size_t i = 0; i < b->tenant_scope_count; i++)

@@ -75,6 +75,8 @@ contract and does not claim conformance to 1.75.
   conversion, `LONG_MIN` on x86-64): a lifetime to 0..2147483647 seconds, a poll interval to at
   most 2000000 seconds, any other `long` (timestamps, management counts and fields) to
   `LONG_MIN`..`LONG_MAX`. A negative lifetime now reads as 0.
+- A manifest plan treats a held `tenant_scope: []` as different from an absent one, as the Java and
+  Kotlin SDKs do.
 
 ### Changed
 

@@ -952,6 +952,21 @@ static void test_existing_binding_not_named_by_the_manifest_is_untouched(void) {
     axiam_client_free(c);
 }
 
+/* A held `tenant_scope: []` is not the same as an absent one (as the Java and Kotlin SDKs). */
+static void test_an_empty_tenant_scope_differs_from_an_absent_one(void) {
+    axiam_mgmt_manifest_entity_t entities[3];
+    axiam_mgmt_manifest_t m = move_manifest(entities, ON_RES1, 1);
+    mount_move("[" ON_OLD ",\"tenant_scope\":[]}," TENANT_WIDE "}]");
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_mgmt_plan_t *plan = NULL;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, axiam_mgmt_plan(c, &m, &plan, &err));
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_ERR_VALIDATION, axiam_mgmt_error_class(&err));
+    TEST_ASSERT_NULL(plan);
+    axiam_client_free(c);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_metadata_round_trips_apply_then_plan_is_nochange);
@@ -985,5 +1000,6 @@ int main(void) {
     RUN_TEST(test_service_account_move_with_a_refused_assign_keeps_the_old_one);
     RUN_TEST(test_binding_failure_reports_the_remaining_pending_count);
     RUN_TEST(test_existing_binding_not_named_by_the_manifest_is_untouched);
+    RUN_TEST(test_an_empty_tenant_scope_differs_from_an_absent_one);
     return UNITY_END();
 }
