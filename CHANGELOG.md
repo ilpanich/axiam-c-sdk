@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: a sign-in answered without its session cookie fails
+
+- With the bundled transport, a `200` that sets no `axiam_access` cookie is an authentication error
+  and leaves the session held untouched. Before, it was reported as success.
+- A custom transport keeps its cookies where the SDK cannot look, so it is not checked.
+
 ### Fixed: a `401` on a management or account call refreshes once and is replayed once
 
 - Management calls and the signed-in `mfa_enroll`, `mfa_confirm`, passkey registration and

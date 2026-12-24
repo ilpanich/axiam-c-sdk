@@ -1446,6 +1446,21 @@ static void test_row11_a_tenant_switch_while_the_key_is_built_is_not_remembered(
     TEST_ASSERT_EQUAL_INT(2, sent("/authz/check"));
 }
 
+/* ------------------------------------------------------------------ */
+/* A sign-in without its session cookie; a logout whose refresh fails */
+/* ------------------------------------------------------------------ */
+
+static void test_row09_a_sign_in_without_the_session_cookie_fails_and_changes_nothing(void) {
+    server_start();
+    rule("/api/v1/auth/login", LOGIN_A);
+    rule("/api/v1/auth/login", "HTTP/1.1 200 OK\r\nConnection: close\r\nX-CSRF-Token: csrf-b\r\n"
+                               "Content-Length: 52\r\n\r\n" BODY_A);
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, login_as("a"));
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, login_as("b"));
+    cookie_row_check("a");
+    server_stop();
+}
+
 void setUp(void) {
     fake_opaque_install();
     g_apply = 0;
@@ -1500,6 +1515,7 @@ int main(void) {
     RUN_TEST(test_a_request_carrying_the_password_is_not_re_sent);
     RUN_TEST(test_a_late_401_after_a_refresh_is_replayed_without_another);
     RUN_TEST(test_row11_a_tenant_switch_while_the_key_is_built_is_not_remembered);
+    RUN_TEST(test_row09_a_sign_in_without_the_session_cookie_fails_and_changes_nothing);
     RUN_TEST(test_row18_a_waiting_retry_is_abandoned);
     RUN_TEST(test_row18_a_device_login_stops_polling_after_a_logout);
     RUN_TEST(test_row18_a_ciba_wait_stops_polling_after_a_logout);

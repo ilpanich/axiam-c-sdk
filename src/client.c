@@ -1007,6 +1007,18 @@ static void update_principal_gate_locked(axiam_client_t *c, const cJSON *user) {
 /* A sign-in's answer becomes the session in ONE step (§9 rule 10): cookies, CSRF token,
  * tokens, ids, what is known about the principal, and an empty memo. 0, and nothing changes,
  * when a logout, close or later sign-in overtook it. `device_token` is taken over on success. */
+/* With the bundled transport the session is its cookies: an answer that sets none signs nobody
+ * in. A transport of the caller's own keeps its cookies where the SDK cannot look. */
+static int lacks_session_cookie(const axiam_client_t *c, const axiam_http_response_t *resp) {
+    if (!c->curl_ctx) return 0;
+    for (const axiam_kv_t *kv = resp->headers; kv; kv = kv->next)
+        if (strcasecmp(kv->key, "Set-Cookie") == 0 && strncmp(kv->value, "axiam_access=", 13) == 0 &&
+            kv->value[13] != '\0' && kv->value[13] != ';')
+            return 0;
+    return 1;
+}
+
+/* 1: adopted. 0: overtaken. -1: the answer carries no session. Nothing changes unless 1. */
 static int adopt_session(axiam_client_t *c, const axiam_http_response_t *resp,
                          const cJSON *user, axiam_sensitive_t *device_token) {
     axiam_signin_t *signin = signing_in && signing_in->client == c ? signing_in : NULL;
@@ -1018,6 +1030,13 @@ static int adopt_session(axiam_client_t *c, const axiam_http_response_t *resp,
         if (!principal) principal = json_dup_str(user, "tenant_id");
     }
     const char *csrf = resp ? axiam_kv_get(resp->headers, "X-CSRF-Token") : NULL;
+    if (!device_token && resp && lacks_session_cookie(c, resp) &&
+        (!signin || axiam_signin_current(signin))) {
+        free(tid);
+        free(oid);
+        free(principal);
+        return -1;
+    }
 
     void *curl_ctx = c->curl_ctx;
     if (curl_ctx) axiam_curl_ctx_lock(curl_ctx);
@@ -1056,6 +1075,13 @@ static int adopt_session(axiam_client_t *c, const axiam_http_response_t *resp,
         free(principal);
     }
     return current;
+}
+
+axiam_error_kind_t axiam_client_not_adopted(int adopted, axiam_error_t *err) {
+    if (adopted == 0) return session_changed(err);
+    axiam_error_set(err, AXIAM_ERR_AUTH, 0,
+                    "the sign-in was answered without its session cookie");
+    return AXIAM_ERR_AUTH;
 }
 
 static axiam_error_kind_t parse_login_like(axiam_client_t *c, axiam_http_response_t *resp,
@@ -1101,10 +1127,12 @@ static axiam_error_kind_t parse_login_like(axiam_client_t *c, axiam_http_respons
                 read_principal_scope(user, out);
             }
         }
-        if (!adopt_session(c, resp, cJSON_GetObjectItemCaseSensitive(root, "user"), NULL)) {
+        int adopted =
+            adopt_session(c, resp, cJSON_GetObjectItemCaseSensitive(root, "user"), NULL);
+        if (adopted != 1) {
             if (out) axiam_login_result_dispose(out);
             cJSON_Delete(root);
-            return session_changed(err);
+            return axiam_client_not_adopted(adopted, err);
         }
     } else if (status == 403 && root &&
                cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(root, "mfa_setup_required"))) {
@@ -1129,7 +1157,7 @@ axiam_error_kind_t axiam_client_parse_login(axiam_client_t *c, axiam_http_respon
 
 int axiam_client_adopt_session(axiam_client_t *c, axiam_http_response_t *resp) {
     /* A §24.3 ceremony or federation completion: its answer carries no LoginUserInfo. */
-    return c && adopt_session(c, resp, NULL, NULL);
+    return c ? adopt_session(c, resp, NULL, NULL) : 0;
 }
 
 /* POST a login-shaped body (password login, MFA verify, OPAQUE finish) and adopt the
@@ -2045,7 +2073,7 @@ static axiam_error_kind_t authenticate_device(axiam_client_t *client,
      * "unknown" -- never a guessed organization_level=false, and never a PREVIOUS session's
      * true leaking into this one.
      */
-    if (!adopt_session(client, NULL, NULL, access_token)) {
+    if (adopt_session(client, NULL, NULL, access_token) != 1) {
         axiam_sensitive_free(access_token);
         axiam_sensitive_free(returned);
         free(token_type);

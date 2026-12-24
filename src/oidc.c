@@ -1543,11 +1543,9 @@ static axiam_error_kind_t complete_signed_in(axiam_client_t *client, const char 
      * reachable_tenant_ids leaking into this one. */
     int adopted = axiam_client_adopt_session(client, &raw_resp);
     axiam_http_response_dispose(&raw_resp);
-    if (!adopted) {
+    if (adopted != 1) {
         axiam_sso_complete_result_dispose(out);
-        axiam_error_set(err, AXIAM_ERR_AUTH, 0,
-                        "the session changed under this call (login, logout or close)");
-        return AXIAM_ERR_AUTH;
+        return axiam_client_not_adopted(adopted, err);
     }
     return AXIAM_OK;
 }

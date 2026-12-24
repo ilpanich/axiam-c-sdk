@@ -482,11 +482,9 @@ static axiam_error_kind_t finish_login(axiam_client_t *client, const char *path,
      * it; this is the in-memory half. */
     int adopted = axiam_client_adopt_session(client, &resp);
     axiam_http_response_dispose(&resp);
-    if (!adopted) {
+    if (adopted != 1) {
         if (out) axiam_webauthn_login_dispose(out);
-        axiam_error_set(err, AXIAM_ERR_AUTH, 0,
-                        "the session changed under this call (login, logout or close)");
-        return AXIAM_ERR_AUTH;
+        return axiam_client_not_adopted(adopted, err);
     }
     return AXIAM_OK;
 }

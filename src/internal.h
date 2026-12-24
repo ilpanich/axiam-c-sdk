@@ -712,6 +712,8 @@ axiam_error_kind_t axiam_client_parse_login(axiam_client_t *c, axiam_http_respon
 /** Mark the client authenticated after a §24.3 ceremony adoption. */
 /* 0 when the sign-in was overtaken and nothing was adopted. */
 int axiam_client_adopt_session(axiam_client_t *c, axiam_http_response_t *resp);
+/* The error of an axiam_client_adopt_session() that did not return 1. */
+axiam_error_kind_t axiam_client_not_adopted(int adopted, axiam_error_t *err);
 /** The client's own configuration, for resolving a workspace it was built with. */
 const axiam_client_config_t *axiam_client_config_of(const axiam_client_t *c);
 
