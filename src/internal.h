@@ -339,8 +339,10 @@ unsigned long axiam_client_refresh_mark(axiam_client_t *c);
  * set and the call is over. */
 int axiam_client_after_401(axiam_client_t *c, unsigned long epoch, unsigned long sent_under,
                            unsigned long refresh_mark, axiam_error_t *err);
+/* 1: the request carries a password or a single-use proof, so it is sent once. */
+int axiam_client_carries_proof(const char *path, const char *body);
 /* As axiam_client_send_raw(), with the §9 reaction for a call that acts for the session and
- * carries no password. Returns AXIAM_OK with *rc and *resp to be read as usual, or the kind
+ * carries no password or proof. Returns AXIAM_OK with *rc and *resp to be read as usual, or the kind
  * *err was set to. */
 axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *method,
                                              const char *path, const char *body, int *rc,

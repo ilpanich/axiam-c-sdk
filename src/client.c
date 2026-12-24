@@ -2216,6 +2216,19 @@ int axiam_client_after_401(axiam_client_t *c, unsigned long epoch, unsigned long
     return 1;
 }
 
+int axiam_client_carries_proof(const char *path, const char *body) {
+    static const char *const MEMBERS[] = {"\"current_password\"", "\"totp_code\"",
+                                          "\"state_token\"", "\"setup_token\""};
+    /* Operations whose `code` and `state` are spent by one attempt. */
+    static const char *const PATHS[] = {"/oidc/callback", "/oauth2/callback",
+                                        "/federation/handoff"};
+    for (size_t i = 0; path && i < sizeof(PATHS) / sizeof(PATHS[0]); i++)
+        if (strstr(path, PATHS[i])) return 1;
+    for (size_t i = 0; body && i < sizeof(MEMBERS) / sizeof(MEMBERS[0]); i++)
+        if (strstr(body, MEMBERS[i])) return 1;
+    return 0;
+}
+
 axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *method,
                                              const char *path, const char *body, int *rc,
                                              axiam_http_response_t *resp, axiam_error_t *err) {
@@ -2223,9 +2236,10 @@ axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *meth
     unsigned long sent_under = axiam_client_generation(c);
     unsigned long mark = axiam_client_refresh_mark(c);
     *rc = transport_once_ex(c, epoch, method, path, body, 1, 0, 0, 0, NULL, resp);
-    /* §5.2 rule 4: a wrong password counts against the lockout, so it is never sent twice. */
+    /* §5.2 rule 4: a wrong password counts against the lockout, and a single-use proof is
+     * spent by the attempt: neither is sent twice, and their 401 starts no refresh. */
     if (*rc != 0 || resp->status != 401 || !needs_session(path) ||
-        (body && strstr(body, "\"current_password\"")))
+        axiam_client_carries_proof(path, body))
         return AXIAM_OK;
     int again = axiam_client_after_401(c, epoch, sent_under, mark, err);
     if (again == 0) return AXIAM_OK;

@@ -1346,6 +1346,32 @@ static axiam_error_kind_t resend_own(void) {
     return axiam_resend_own_verification(client, &err);
 }
 
+static axiam_error_kind_t passkey_register_finish(void) {
+    axiam_webauthn_credential_t out;
+    axiam_error_t err;
+    axiam_sensitive_t *state = axiam_sensitive_new("state");
+    axiam_error_kind_t k = axiam_webauthn_register_finish(client, state, "key", "{\"id\":\"k\"}",
+                                                          NULL, &out, &err);
+    if (k == AXIAM_OK) axiam_webauthn_credential_dispose(&out);
+    axiam_sensitive_free(state);
+    return k;
+}
+
+static axiam_error_kind_t federation_callback(void) {
+    char code[] = "c", state[] = "s", nonce[] = "n", config[] = "f", redirect[] = "https://app.test/";
+    axiam_mgmt_oidc_callback_request_t body = {0};
+    body.code = code;
+    body.state = state;
+    body.nonce = nonce;
+    body.config_id = config;
+    body.redirect_uri = redirect;
+    axiam_mgmt_oidc_callback_response_t *out = NULL;
+    axiam_error_t err;
+    axiam_error_kind_t k = axiam_federation_oidc_callback(client, &body, &out, &err);
+    if (out) axiam_mgmt_oidc_callback_response_free(out);
+    return k;
+}
+
 static const struct {
     const char *path;
     axiam_error_kind_t (*fn)(void);
@@ -1353,7 +1379,6 @@ static const struct {
     {"/api/v1/users", management},
     {"/mfa-methods/", delete_method},
     {"/auth/mfa/enroll", account},
-    {"/auth/mfa/confirm", confirm_plain},
     {"/webauthn/register/start", passkey_register_start},
     {"/users/me/resend-verification", resend_own},
 };
@@ -1412,6 +1437,24 @@ static void test_a_request_carrying_the_password_is_not_re_sent(void) {
         TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, calls[i].fn());
         TEST_ASSERT_EQUAL_INT(1, sent(calls[i].path));
         TEST_ASSERT_EQUAL_INT(0, sent("/auth/refresh"));
+    }
+}
+
+/* A TOTP code, a WebAuthn answer and a federation code are spent by one attempt, with or
+ * without a password beside them. */
+static void test_a_single_use_proof_is_not_re_sent(void) {
+    const struct {
+        const char *path;
+        axiam_error_kind_t (*fn)(void);
+    } calls[] = {{"/auth/mfa/confirm", confirm_plain},
+                 {"/webauthn/register/finish", passkey_register_finish},
+                 {"/federation/oidc/callback", federation_callback}};
+    for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
+        sign_in_a();
+        answer_401_once(calls[i].path);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_ERR_AUTH, calls[i].fn(), calls[i].path);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(1, sent(calls[i].path), calls[i].path);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, sent("/auth/refresh"), calls[i].path);
     }
 }
 
@@ -1662,6 +1705,7 @@ int main(void) {
     RUN_TEST(test_a_session_call_is_replayed_no_more_than_once);
     RUN_TEST(test_row05_a_login_before_a_management_replay_stops_it);
     RUN_TEST(test_a_request_carrying_the_password_is_not_re_sent);
+    RUN_TEST(test_a_single_use_proof_is_not_re_sent);
     RUN_TEST(test_a_late_401_after_a_refresh_is_replayed_without_another);
     RUN_TEST(test_row11_a_tenant_switch_while_the_key_is_built_is_not_remembered);
     RUN_TEST(test_row18_a_poll_is_abandoned_on_a_login_or_tenant_switch);

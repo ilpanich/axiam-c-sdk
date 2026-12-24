@@ -429,8 +429,9 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
     unsigned long sent_under = axiam_client_generation(c);
     unsigned long made_under = axiam_client_epoch(c);
     if (mgmt_pin.client == c) sent_under = mgmt_pin.generation;
-    /* §5.2 rule 4: a wrong password counts against the lockout, so it is never sent twice. */
-    int replayed = body_json && strstr(body_json, "\"current_password\"") != NULL;
+    /* §5.2 rule 4: a password or single-use proof is never sent twice, and its 401 starts no
+     * refresh (as if the one replay were already spent). */
+    int replayed = axiam_client_carries_proof(path_template, body_json);
     for (int attempt = 1; attempt <= attempts; attempt++) {
         /* §9 rules 8 and 10: not sent under another session. */
         if ((attempt > 1 || mgmt_pin.client == c) && axiam_client_generation(c) != sent_under) {
