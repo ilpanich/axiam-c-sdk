@@ -944,6 +944,37 @@ void test_an_unverifiable_delivery_produces_no_reply(void) {
     axiam_sensitive_free(key);
 }
 
+/* Contract 1.75, §8 rule 1: HMAC accepts an empty key, so anybody could sign with it. Every
+ * entry point that takes the key refuses an empty one, the runtime before it consumes. */
+void test_an_empty_signing_key_is_refused_everywhere(void) {
+    axiam_sensitive_t *empty = axiam_sensitive_new("");
+    TEST_ASSERT_NOT_NULL(empty);
+    script_t s;
+    memset(&s, 0, sizeof(s));
+    s.bodies[s.n_bodies++] = wire_body(vec("server_to_reactor", "login_post_auth"));
+    axiam_reactor_transport_t transport = script_transport(&s);
+    axiam_reactor_config_t config = pinned_config(empty);
+
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL(AXIAM_ERR_AUTH,
+                      axiam_reactor_serve(&config, &transport, always_allow, NULL, &err));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err.message, "signing_key"), err.message);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err.message, "empty"), err.message);
+    TEST_ASSERT_EQUAL_INT(0, s.at); /* nothing was consumed */
+
+    axiam_reactor_verified_t verified;
+    TEST_ASSERT_EQUAL(AXIAM_REACTOR_MALFORMED,
+                      axiam_reactor_verify_event(empty, s.bodies[0], tenant_id(), verified_at(),
+                                                 NULL, &verified));
+    axiam_reactor_verified_dispose(&verified);
+    axiam_reactor_decision_t allow = axiam_reactor_allow();
+    TEST_ASSERT_NULL(axiam_reactor_build_reply(empty, correlation_id(), tenant_id(),
+                                               AXIAM_REACTOR_EVENT_LOGIN_POST_AUTH, &allow,
+                                               g_pinned_nonce, "2026-01-01T00:00:00Z"));
+    script_free(&s);
+    axiam_sensitive_free(empty);
+}
+
 void test_an_abstaining_handler_produces_no_reply(void) {
     axiam_sensitive_t *key = signing_key();
     script_t s;
@@ -1477,6 +1508,7 @@ int main(void) {
     RUN_TEST(test_the_topology_names_match_the_vectors);
     RUN_TEST(test_the_runtime_verifies_dispatches_and_publishes);
     RUN_TEST(test_an_unverifiable_delivery_produces_no_reply);
+    RUN_TEST(test_an_empty_signing_key_is_refused_everywhere);
     RUN_TEST(test_an_abstaining_handler_produces_no_reply);
     RUN_TEST(test_a_reply_the_builder_refuses_produces_no_reply);
     RUN_TEST(test_the_runtime_keeps_one_nonce_set_for_its_whole_lifetime);

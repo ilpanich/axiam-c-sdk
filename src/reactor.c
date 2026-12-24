@@ -207,6 +207,12 @@ static char *hmac_sha256_hex(const axiam_sensitive_t *key, const char *bytes, si
     return hex;
 }
 
+/* §8 rule 1: HMAC accepts a key of zero bytes, so an unconfigured key would verify whatever
+ * anybody signs with the empty one. */
+static int usable_key(const axiam_sensitive_t *key) {
+    return key && axiam_sensitive_len(key) > 0;
+}
+
 /** Constant-time comparison. Never strcmp on the hex strings. */
 static int constant_time_equals(const char *a, const char *b) {
     if (!a || !b) return 0;
@@ -407,7 +413,7 @@ char *axiam_reactor_build_reply(const axiam_sensitive_t *signing_key, const char
                                 const char *tenant_id, const char *event,
                                 const axiam_reactor_decision_t *decision, const char *nonce,
                                 const char *issued_at) {
-    if (!signing_key || !decision) return NULL;
+    if (!usable_key(signing_key) || !decision) return NULL;
     /* Two client-side refusals §22.13 asks for. Both must result in NO REPLY
      * rather than a corrected one: the registration's failure_policy decides,
      * never a synthesized allow. */
@@ -549,7 +555,7 @@ axiam_reactor_refusal_t axiam_reactor_verify_event(const axiam_sensitive_t *sign
                                                    long now, axiam_reactor_nonce_set_t *seen,
                                                    axiam_reactor_verified_t *out) {
     if (out) memset(out, 0, sizeof(*out));
-    if (!signing_key || !body || !expected_tenant) return AXIAM_REACTOR_MALFORMED;
+    if (!usable_key(signing_key) || !body || !expected_tenant) return AXIAM_REACTOR_MALFORMED;
 
     cJSON *message = cJSON_Parse(body);
     if (!message || !cJSON_IsObject(message)) {
@@ -735,9 +741,11 @@ axiam_error_kind_t axiam_reactor_serve(const axiam_reactor_config_t *config,
                         "axiam_reactor_serve needs a config, a transport and a handler");
         return AXIAM_ERR_NETWORK;
     }
-    if (!config->tenant_id || !config->tenant_id[0] || !config->signing_key) {
+    if (!config->tenant_id || !config->tenant_id[0] || !usable_key(config->signing_key)) {
         axiam_error_set(err, AXIAM_ERR_AUTH, 0,
-                        "axiam_reactor_serve needs a tenant_id and a signing key");
+                        config->signing_key && !usable_key(config->signing_key)
+                            ? "axiam_reactor_serve: config->signing_key is empty"
+                            : "axiam_reactor_serve needs a tenant_id and a signing key");
         return AXIAM_ERR_AUTH;
     }
 
