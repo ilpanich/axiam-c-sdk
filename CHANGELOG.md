@@ -34,8 +34,8 @@ contract and does not claim conformance to 1.75.
 
 - A guard requires a stated audience and refuses permission tokens by default. A permission token,
   when accepted, is bounded by its own unexpired entries; a role check refuses it.
-- Time claims outside a usable range are refused or read as absent on every token path (a
-  conversion that was undefined behaviour).
+- Time claims outside a usable range are refused on every token path, and read as absent in the
+  userinfo and introspection results (a conversion that was undefined behaviour).
 - Only an Ed25519 JWK whose `alg` is absent or `EdDSA` verifies a token or a Security Event Token.
 - A Security Event Token must have `iat` within the replay window in the past and 300 seconds in
   the future.
