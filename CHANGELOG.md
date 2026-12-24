@@ -27,6 +27,8 @@ contract and does not claim conformance to 1.75.
   implements contract 1.75.
 - An ID token whose `sub` is missing or not a non-empty string is refused (`invalid_signature`),
   and so is a logout token carrying an empty or non-string `sid` or `sub`.
+- A manifest with two roles, groups or service accounts of one name under different keys is refused
+  before any request, as is one role bound twice to one resource name.
 
 ### Security
 

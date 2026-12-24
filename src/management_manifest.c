@@ -28,6 +28,17 @@ static const axiam_mgmt_manifest_entity_t *find_key(const axiam_mgmt_manifest_t 
     return NULL;
 }
 
+/* Two bindings' scopes are one when both are tenant-wide, when the keys are equal, or when they
+ * are two specs of one resource name (the server's object is found by name). */
+static int same_scope(const axiam_mgmt_manifest_t *m, const char *a, const char *b) {
+    if (!a || !b) return !a && !b;
+    if (strcmp(a, b) == 0) return 1;
+    const axiam_mgmt_manifest_entity_t *x = find_key(m, a), *y = find_key(m, b);
+    return x && y && x->kind == AXIAM_MGMT_MANIFEST_RESOURCE &&
+           y->kind == AXIAM_MGMT_MANIFEST_RESOURCE && x->name && y->name &&
+           strcmp(x->name, y->name) == 0;
+}
+
 /* ---------------------------------------------------------------- */
 /* The `network` namespace -- validation (CONTRACT.md §27.6.2)       */
 /* ---------------------------------------------------------------- */
@@ -204,6 +215,25 @@ axiam_error_kind_t axiam_mgmt_manifest_validate(const axiam_mgmt_manifest_t *man
         }
     }
 
+    /* §27.6.1 item 4: two specs of one kind with one natural name describe one object, and each
+     * would remove what the other lists. */
+    for (size_t i = 0; i < manifest->count; i++) {
+        const axiam_mgmt_manifest_entity_t *a = &manifest->entities[i];
+        if (a->kind != AXIAM_MGMT_MANIFEST_ROLE && a->kind != AXIAM_MGMT_MANIFEST_GROUP &&
+            a->kind != AXIAM_MGMT_MANIFEST_SERVICE_ACCOUNT)
+            continue;
+        for (size_t j = i + 1; j < manifest->count; j++) {
+            const axiam_mgmt_manifest_entity_t *b = &manifest->entities[j];
+            if (a->kind == b->kind && a->name && b->name && strcmp(a->name, b->name) == 0) {
+                snprintf(msg, sizeof msg,
+                         "manifest specs \"%s\" and \"%s\" both name \"%s\" (CONTRACT.md "
+                         "\xc2\xa7""27.6.1)", a->key, b->key, a->name);
+                refuse(err, msg);
+                return AXIAM_ERR_NETWORK;
+            }
+        }
+    }
+
     /* A dangling reference is invisible until apply reaches the entity that needs it, by
      * which point the objects before it are already created. */
     for (size_t i = 0; i < manifest->count; i++) {
@@ -271,9 +301,7 @@ axiam_error_kind_t axiam_mgmt_manifest_validate(const axiam_mgmt_manifest_t *man
             for (size_t b2 = b + 1; b2 < subj->roles_count; b2++) {
                 const axiam_mgmt_role_binding_t *other = &subj->roles[b2];
                 if (!other->role_key || strcmp(other->role_key, rb->role_key) != 0) continue;
-                if ((rb->resource_key == NULL) != (other->resource_key == NULL) ||
-                    (rb->resource_key && strcmp(rb->resource_key, other->resource_key) != 0))
-                    continue;
+                if (!same_scope(manifest, rb->resource_key, other->resource_key)) continue;
                 snprintf(msg, sizeof msg,
                          "\"%s\" binds role \"%s\" %s%s%s twice (CONTRACT.md \xc2\xa7""27.6.1)",
                          subj->key, rb->role_key,
