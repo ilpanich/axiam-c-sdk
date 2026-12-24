@@ -42,6 +42,9 @@ axiam_add_test(test_client_failing_transport test_client_failing_transport.c)
 # The single-flight follower test relies on a 60 ms window for the followers to pile up; under
 # `ctest -j` with sanitizers it has failed once ("Expected 1 Was 2"). Run it alone (C164-23).
 set_tests_properties(test_client_failing_transport PROPERTIES RUN_SERIAL TRUE)
+# Contract 1.75: the guards' audience decision, permission tokens and time-claim ranges.
+axiam_add_test(test_guard_audience test_guard_audience.c)
+target_link_libraries(test_guard_audience PRIVATE axiam_jwtfix)
 axiam_add_test(test_authz test_authz.c)
 axiam_add_test(test_singleflight test_singleflight.c)
 axiam_add_test(test_refresh_org test_refresh_org.c)

@@ -3,6 +3,36 @@
 
 #include "internal.h"
 
+/* A string of only whitespace is not an identifier (§5.2.1 rule 2). NULL is
+ * handled by each caller: absent is legitimate, blank is not. */
+static int is_blank(const char *s) {
+    for (; *s; s++) {
+        if (*s != ' ' && *s != '\t' && *s != '\r' && *s != '\n') return 0;
+    }
+    return 1;
+}
+
+static void free_strings(char **v, size_t n) {
+    for (size_t i = 0; v && i < n; i++) free(v[i]);
+    free(v);
+}
+
+/* A copy of `n` strings, or NULL when there are none, one is missing or blank, or memory ran
+ * out. */
+static char **copy_strings(const char *const *v, size_t n) {
+    if (!v || n == 0) return NULL;
+    char **copy = calloc(n, sizeof(*copy));
+    if (!copy) return NULL;
+    for (size_t i = 0; i < n; i++) {
+        copy[i] = (v[i] && !is_blank(v[i])) ? axiam_strdup0(v[i]) : NULL;
+        if (!copy[i]) {
+            free_strings(copy, n);
+            return NULL;
+        }
+    }
+    return copy;
+}
+
 axiam_client_config_t *axiam_client_config_new(void) {
     axiam_client_config_t *cfg = calloc(1, sizeof(axiam_client_config_t));
     if (!cfg) return NULL;
@@ -34,6 +64,7 @@ void axiam_client_config_free(axiam_client_config_t *cfg) {
     free(cfg->client_cert_pem);
     free(cfg->expected_issuer);
     free(cfg->expected_audience);
+    free_strings(cfg->expected_audiences, cfg->expected_audiences_count);
     free(cfg->resource_metadata_url);
     free(cfg->oidc_client_id);
     axiam_sensitive_free(cfg->client_key);
@@ -92,7 +123,56 @@ void axiam_client_config_set_expected_issuer(axiam_client_config_t *cfg, const c
     if (cfg) set_str(&cfg->expected_issuer, (v && v[0]) ? v : NULL);
 }
 void axiam_client_config_set_expected_audience(axiam_client_config_t *cfg, const char *v) {
-    if (cfg) set_str(&cfg->expected_audience, (v && v[0]) ? v : NULL);
+    if (cfg) set_str(&cfg->expected_audience, (v && !is_blank(v)) ? v : NULL);
+}
+void axiam_client_config_set_expected_audiences(axiam_client_config_t *cfg,
+                                                const char *const *audiences, size_t count) {
+    if (!cfg) return;
+    free_strings(cfg->expected_audiences, cfg->expected_audiences_count);
+    cfg->expected_audiences = copy_strings(audiences, count);
+    cfg->expected_audiences_count = cfg->expected_audiences ? count : 0;
+}
+void axiam_client_config_set_accept_any_tenant_audience(axiam_client_config_t *cfg, int accept) {
+    if (cfg) cfg->accept_any_tenant_audience = accept ? 1 : 0;
+}
+void axiam_client_config_set_accept_permission_tokens(axiam_client_config_t *cfg, int accept) {
+    if (cfg) cfg->accept_permission_tokens = accept ? 1 : 0;
+}
+
+size_t axiam_config_audiences(const axiam_client_config_t *cfg, const char *const **out) {
+    if (cfg->expected_audiences) {
+        if (out) *out = (const char *const *)cfg->expected_audiences;
+        return cfg->expected_audiences_count;
+    }
+    if (out) *out = (const char *const *)&cfg->expected_audience;
+    return cfg->expected_audience ? 1 : 0;
+}
+
+/* 1 when every audience in the list is `one`. */
+static int all_equal(const char *const *v, size_t n, const char *one) {
+    for (size_t i = 0; i < n; i++)
+        if (strcmp(v[i], one) != 0) return 0;
+    return 1;
+}
+
+axiam_error_kind_t axiam_config_check_audience(const axiam_client_config_t *cfg,
+                                               const char *operation, axiam_error_t *err) {
+    const char *const *audiences = NULL;
+    size_t n = axiam_config_audiences(cfg, &audiences);
+    const char *why = NULL;
+    if (n == 0 && !cfg->accept_any_tenant_audience)
+        why = "none is configured: set one (\"axiam:user\" for people, \"axiam:m2m\" for "
+              "machines) or accept_any_tenant_audience";
+    else if (n > 0 && cfg->accept_any_tenant_audience)
+        why = "set it or accept_any_tenant_audience, not both";
+    else if (cfg->resource_metadata_url && cfg->accept_any_tenant_audience)
+        why = "resource_metadata_url cannot be combined with accept_any_tenant_audience";
+    else if (cfg->expected_audience && cfg->expected_audiences &&
+             !all_equal(audiences, n, cfg->expected_audience))
+        why = "set_expected_audience and set_expected_audiences name different audiences";
+    if (!why) return AXIAM_OK;
+    axiam_local_refusal(err, operation, "expected_audience", why);
+    return AXIAM_ERR_NETWORK;
 }
 
 /* §28.5: format validation happens in axiam_client_config_validate() rather
@@ -196,15 +276,6 @@ void axiam_client_config_set_telemetry_hook(axiam_client_config_t *cfg,
     cfg->telemetry_ctx = ctx;
 }
 
-/* A string of only whitespace is not an identifier (§5.2.1 rule 2). NULL is
- * handled by each caller: absent is legitimate, blank is not. */
-static int is_blank(const char *s) {
-    for (; *s; s++) {
-        if (*s != ' ' && *s != '\t' && *s != '\r' && *s != '\n') return 0;
-    }
-    return 1;
-}
-
 axiam_error_kind_t axiam_client_config_validate(const axiam_client_config_t *cfg,
                                                 axiam_error_t *err) {
     axiam_error_reset(err);
@@ -262,9 +333,10 @@ axiam_error_kind_t axiam_client_config_validate(const axiam_client_config_t *cfg
      * options so the fix is one line, and it happens here — at construction,
      * before the first request — rather than as a surprise on the 401 path. */
     if (cfg->resource_metadata_url) {
-        if (!cfg->expected_audience || cfg->expected_audience[0] == '\0') {
+        if (axiam_config_audiences(cfg, NULL) == 0) {
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0,
-                            "resource_metadata_url requires expected_audience to be set "
+                            "resource_metadata_url requires expected_audience (accept_any_tenant_audience "
+                            "does not do) "
                             "(CONTRACT.md §28.5 rule 2) — a resource server that publishes "
                             "\"tokens for me carry this aud\" and does not check aud is opened "
                             "by a token minted for a different resource server");
@@ -291,6 +363,11 @@ axiam_client_config_t *axiam_client_config_clone(const axiam_client_config_t *sr
     c->expected_issuer = axiam_strdup0(src->expected_issuer);
     c->expected_audience = axiam_strdup0(src->expected_audience);
     c->resource_metadata_url = axiam_strdup0(src->resource_metadata_url);
+    c->expected_audiences = copy_strings((const char *const *)src->expected_audiences,
+                                         src->expected_audiences_count);
+    c->expected_audiences_count = c->expected_audiences ? src->expected_audiences_count : 0;
+    c->accept_any_tenant_audience = src->accept_any_tenant_audience;
+    c->accept_permission_tokens = src->accept_permission_tokens;
     c->oidc_client_id = axiam_strdup0(src->oidc_client_id);
     c->oidc_discovery_ttl_s = src->oidc_discovery_ttl_s;
     c->oidc_clock_skew_s = src->oidc_clock_skew_s;

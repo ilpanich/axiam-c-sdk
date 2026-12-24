@@ -135,11 +135,18 @@ void test_a_kidless_id_token_is_unknown_kid_against_a_one_key_jwks(void) {
     axiam_client_free(c);
 }
 
+/* An RP client that also verifies access tokens, so it states its audience choice. */
+static axiam_client_t *access_client(void) {
+    axiam_client_t *c = oidc_make_client();
+    c->cfg->accept_any_tenant_audience = 1;
+    return c;
+}
+
 /* Rules 10 and 11 stay off the logout-token and ID-token paths: both verify through the
  * verifier the access-token guard shares, while that guard refuses both. */
 void test_rules_10_and_11_stay_off_the_logout_and_id_token_paths(void) {
     char payload[1024];
-    axiam_client_t *c = oidc_make_client();
+    axiam_client_t *c = access_client();
     axiam_error_t err;
 
     mint_rotation(SIGNING_KID, "logout+jwt", logout_claims(payload, sizeof(payload)));
@@ -154,7 +161,7 @@ void test_rules_10_and_11_stay_off_the_logout_and_id_token_paths(void) {
     /* A fresh client: the first one cached the first fixture's JWKS. */
     axiam_client_free(c);
     mint_rotation(SIGNING_KID, "JWT", id_token_claims(payload, sizeof(payload)));
-    c = oidc_make_client();
+    c = access_client();
     char reason[32] = "";
     TEST_ASSERT_EQUAL(AXIAM_OK,
                       axiam_jwt_verify_reasoned(c, g_token, &claims, reason, sizeof(reason), &err));

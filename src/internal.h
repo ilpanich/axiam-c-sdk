@@ -53,6 +53,12 @@ struct axiam_client_config {
      * to a hardcoded value. */
     char *expected_issuer;    /* owned, may be NULL */
     char *expected_audience;  /* owned, may be NULL */
+    /* Contract 1.75: the multi-value form of the expected audience (owned; NULL when unset),
+     * and the two guard opt-outs, both off by default. */
+    char **expected_audiences;
+    size_t expected_audiences_count;
+    int accept_any_tenant_audience;
+    int accept_permission_tokens;
     /* CONTRACT §28.5: the MCP resource-server metadata URL. NULL = §28 is
      * off, and off means every guard behaves byte-for-byte as it did before
      * §28 existed. Setting it makes `expected_audience` mandatory (rule 2),
@@ -88,6 +94,22 @@ struct axiam_client_config {
     void *telemetry_ctx;
 };
 axiam_client_config_t *axiam_client_config_clone(const axiam_client_config_t *src);
+
+/* §10.1 "Rule 6 at start-up": AXIAM_OK when the configuration states who a token must be for
+ * (an audience, or the opt-out, not both), else a local refusal naming the options. */
+axiam_error_kind_t axiam_config_check_audience(const axiam_client_config_t *cfg,
+                                               const char *operation, axiam_error_t *err);
+/* The configured audiences, whichever form set them. Returns how many (0 = none). */
+size_t axiam_config_audiences(const axiam_client_config_t *cfg, const char *const **out);
+
+/* A NumericDate (`exp`, `nbf`, `iat`): a JSON number from 0 to the end of year 9999. Anything
+ * else -- negative, huge, infinite, not a number -- is unusable, so no caller ever converts an
+ * out-of-range double to an integer. Returns 1 and fills `out` when usable. */
+struct cJSON;
+int axiam_numeric_date(const struct cJSON *item, double *out);
+/* 1 when a JWK is an Ed25519 signature key this SDK may use (§12.4 rule 1c): `kty` OKP, `crv`
+ * Ed25519, and `alg` absent or exactly "EdDSA". */
+int axiam_jwk_is_ed25519(const struct cJSON *jwk);
 
 /* ---- §19 telemetry dispatch ---- */
 typedef struct axiam_telemetry {
@@ -286,6 +308,8 @@ struct axiam_client {
 
     /* session state */
     int authenticated;          /* set after login/verify_mfa success */
+    /* 1 once axiam_guard_init() succeeded. Guarded by state_mtx. */
+    int guard_ready;
 
     /* CSRF (§3): last captured X-CSRF-Token */
     pthread_mutex_t state_mtx;

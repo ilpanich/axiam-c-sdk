@@ -172,9 +172,11 @@ static char *json_str(const cJSON *root, const char *name) {
     return axiam_strdup0(v->valuestring);
 }
 
+/* A time claim as an integer; `fallback` when absent or not a usable NumericDate. */
 static long long json_int(const cJSON *root, const char *name, long long fallback) {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, name);
-    return cJSON_IsNumber(v) ? (long long)v->valuedouble : fallback;
+    double date;
+    return axiam_numeric_date(v, &date) ? (long long)date : fallback;
 }
 
 /* Copy a JSON array of strings. Also accepts a bare string, which is how `aud`
@@ -312,7 +314,8 @@ static axiam_error_kind_t check_id_claims(axiam_client_t *c, cJSON *root,
     }
     const cJSON *nbf = cJSON_GetObjectItemCaseSensitive(root, "nbf");
     if (nbf) {
-        if (!cJSON_IsNumber(nbf) || (long long)nbf->valuedouble > now + skew) {
+        double date;
+        if (!axiam_numeric_date(nbf, &date) || (long long)date > now + skew) {
             return id_token_fail(err, AXIAM_OIDC_REASON_TOKEN_EXPIRED,
                                  "id_token is not yet valid");
         }

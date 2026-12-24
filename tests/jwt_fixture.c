@@ -47,6 +47,10 @@ static char *concat3(const char *a, const char *b, const char *c) {
 
 /* Shared minting core. `alg` goes into the header verbatim; the signature is
  * chosen from it (see jwt_make_confused in the header for the rationale). */
+/* One signing key for the whole process, once jwt_keep_key() was called. */
+static int g_keep;
+static EVP_PKEY *g_kept;
+
 static int jwt_make_full(const char *kid_header, const char *jwks_kid, const char *typ,
                          const char *alg, const char *payload_json, int decoy_first,
                          char **out_token, char **out_jwks) {
@@ -57,9 +61,15 @@ static int jwt_make_full(const char *kid_header, const char *jwks_kid, const cha
     char *hdr_b64 = NULL, *pl_b64 = NULL, *sig_b64 = NULL, *x_b64 = NULL;
     char *signing_input = NULL, *token = NULL, *jwks = NULL, *decoy_json = NULL;
 
-    if (!pctx || EVP_PKEY_keygen_init(pctx) <= 0 ||
-        EVP_PKEY_keygen(pctx, &pkey) <= 0)
-        goto done;
+    if (g_keep && g_kept) {
+        if (!EVP_PKEY_up_ref(g_kept)) goto done;
+        pkey = g_kept;
+    } else {
+        if (!pctx || EVP_PKEY_keygen_init(pctx) <= 0 ||
+            EVP_PKEY_keygen(pctx, &pkey) <= 0)
+            goto done;
+        if (g_keep && EVP_PKEY_up_ref(pkey)) g_kept = pkey;
+    }
 
     unsigned char pub[32];
     size_t publen = sizeof(pub);
@@ -195,3 +205,5 @@ int jwt_make(const char *kid, const char *payload_json,
              char **out_token, char **out_jwks) {
     return jwt_make_full(kid, kid, "at+jwt", "EdDSA", payload_json, 0, out_token, out_jwks);
 }
+
+void jwt_keep_key(void) { g_keep = 1; }

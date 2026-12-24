@@ -39,7 +39,8 @@ typedef enum axiam_guard_status {
     AXIAM_GUARD_UNAUTHENTICATED = 401, /**< No/invalid session (authentication_failed). */
     AXIAM_GUARD_DENIED = 403,       /**< Authenticated but denied (authorization_denied). */
     AXIAM_GUARD_BAD_REQUEST = 400,  /**< Unresolvable resource id (invalid_request). */
-    AXIAM_GUARD_UNAVAILABLE = 503   /**< Authz endpoint unreachable — fail closed (authz_unavailable). */
+    AXIAM_GUARD_UNAVAILABLE = 503,  /**< Authz endpoint unreachable — fail closed (authz_unavailable). */
+    AXIAM_GUARD_MISCONFIGURED = 500 /**< axiam_guard_init() was not called, or failed (contract 1.75). */
 } axiam_guard_status_t;
 
 /**
@@ -66,9 +67,28 @@ typedef enum axiam_guard_status {
 typedef axiam_kv_t axiam_headers_t;
 
 /**
+ * Start the guards on this client (contract 1.75, §10.1 "Rule 6 at start-up"). Call it once,
+ * after axiam_client_new() and before serving requests, and stop if it fails.
+ *
+ * It fails unless exactly one of these is configured: an expected audience
+ * (axiam_client_config_set_expected_audience() or ..._audiences()), or
+ * axiam_client_config_set_accept_any_tenant_audience(). It also fails for the opt-out together
+ * with a resource_metadata_url. Until it has succeeded, every guard function below returns
+ * AXIAM_GUARD_MISCONFIGURED, reads no token and sends nothing.
+ *
+ * @return AXIAM_OK, or AXIAM_ERR_NETWORK with `transport_cause` 400 (a local refusal) and a
+ *         message naming the options.
+ */
+axiam_error_kind_t axiam_guard_init(axiam_client_t *client, axiam_error_t *err);
+
+/**
  * §11 require_access. Verifies the caller's token (JWKS), then checks
  * (action, resource_id[, scope]) for that caller as subject. Returns an
  * axiam_guard_status_t. scope may be NULL.
+ *
+ * A UMA permission token (admitted only with accept_permission_tokens) is DENIED, with no
+ * check request, unless an unexpired entry of its `permissions` names `resource_id` and lists
+ * `action`; when one does, the server check still decides (§11.2 rule 12).
  */
 axiam_guard_status_t axiam_require_access(axiam_client_t *client,
                                           const axiam_headers_t *headers,
@@ -88,6 +108,7 @@ axiam_guard_status_t axiam_require_auth(axiam_client_t *client,
  * §11 require_role (local). Verifies the token and checks that its `roles`
  * claim contains at least one of the given roles. No server round-trip.
  * Returns AXIAM_GUARD_ALLOW / AXIAM_GUARD_DENIED / AXIAM_GUARD_UNAUTHENTICATED.
+ * A UMA permission token is always DENIED (§11.2 rule 12).
  */
 axiam_guard_status_t axiam_require_role(axiam_client_t *client,
                                         const axiam_headers_t *headers,

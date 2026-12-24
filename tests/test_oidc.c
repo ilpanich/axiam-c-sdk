@@ -384,6 +384,21 @@ void test_introspect_surfaces_the_full_result(void) {
     axiam_client_free(c);
 }
 
+void test_introspect_reads_an_out_of_range_time_as_absent(void) {
+    g_oidc.introspect_answer = (oidc_answer_t){200,
+        "{\"active\":true,\"exp\":1e300,\"iat\":-1e400}", 0};
+    axiam_client_t *c = oidc_make_client();
+    axiam_error_t err;
+    axiam_sensitive_t *token = axiam_sensitive_new("some-token");
+    axiam_introspection_result_t r;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_introspect(c, token, NULL, NULL, &r, &err));
+    TEST_ASSERT_TRUE(r.expires_at == 0);
+    TEST_ASSERT_TRUE(r.issued_at == 0);
+    axiam_introspection_result_dispose(&r);
+    axiam_sensitive_free(token);
+    axiam_client_free(c);
+}
+
 void test_an_inactive_token_is_a_successful_answer_not_an_error(void) {
     g_oidc.introspect_answer = (oidc_answer_t){200, "{\"active\":false}", 0};
     axiam_client_t *c = oidc_make_client();
@@ -538,6 +553,7 @@ int main(void) {
     RUN_TEST(test_client_credentials_omits_an_absent_scope_and_adopts_nothing);
     RUN_TEST(test_introspect_refuses_a_public_client_with_no_wire_call);
     RUN_TEST(test_introspect_surfaces_the_full_result);
+    RUN_TEST(test_introspect_reads_an_out_of_range_time_as_absent);
     RUN_TEST(test_an_inactive_token_is_a_successful_answer_not_an_error);
     RUN_TEST(test_a_401_from_introspect_does_not_enter_the_refresh_guard);
     RUN_TEST(test_revoke_is_idempotent_for_a_token_the_server_never_issued);

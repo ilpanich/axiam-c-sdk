@@ -434,6 +434,24 @@ void test_rule_5_every_time_failure_reports_token_expired(void) {
     assert_rejected(payload, AXIAM_OIDC_REASON_TOKEN_EXPIRED, "the-nonce");
 }
 
+void test_rule_5_time_claims_out_of_range_are_rejected(void) {
+    /* Contract 1.75: judged as numbers, never converted to an integer first. */
+    static const char *const values[] = {"9223372036854775807", "1e300", "1e400", "-1e400"};
+    static const char *const names[] = {"exp", "iat", "nbf"};
+    long long now = (long long)time(NULL);
+    for (size_t n = 0; n < 3; n++) {
+        for (size_t v = 0; v < 4; v++) {
+            char payload[512], extra[80];
+            /* The member under test comes first, so it is the one read. */
+            snprintf(extra, sizeof(extra), "\"%s\":%s", names[n], values[v]);
+            snprintf(payload, sizeof(payload),
+                     "{%s,\"iss\":\"" OIDC_ISSUER "\",\"aud\":\"" OIDC_CLIENT_ID "\",\"sub\":\"u\","
+                     "\"exp\":%lld,\"iat\":%lld,\"nonce\":\"the-nonce\"}", extra, now + 900, now - 5);
+            assert_rejected(payload, AXIAM_OIDC_REASON_TOKEN_EXPIRED, "the-nonce");
+        }
+    }
+}
+
 void test_rule_5_an_id_token_issued_in_the_future_is_rejected(void) {
     /* An `iat` ahead of now by more than the skew means one of the two clocks
      * is wrong, and accepting it would widen every other time check by the same
@@ -556,6 +574,7 @@ int main(void) {
     RUN_TEST(test_rule_4_multiple_audiences_require_a_matching_azp);
     RUN_TEST(test_rule_4_multiple_audiences_with_a_correct_azp_are_accepted);
     RUN_TEST(test_rule_5_every_time_failure_reports_token_expired);
+    RUN_TEST(test_rule_5_time_claims_out_of_range_are_rejected);
     RUN_TEST(test_rule_5_an_id_token_issued_in_the_future_is_rejected);
     RUN_TEST(test_rule_5_a_configured_skew_inside_the_ceiling_is_honoured);
     RUN_TEST(test_rule_5_the_clock_skew_ceiling_is_clamped_down_not_rejected);

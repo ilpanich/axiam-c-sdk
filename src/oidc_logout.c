@@ -172,7 +172,8 @@ axiam_error_kind_t axiam_verify_logout_token(axiam_client_t *client, const char 
     const cJSON *exp = cJSON_GetObjectItemCaseSensitive(root, "exp");
     long skew = (client->cfg->oidc_clock_skew_s < 0) ? AXIAM_OIDC_MAX_CLOCK_SKEW_S
                                                      : client->cfg->oidc_clock_skew_s;
-    if (!cJSON_IsNumber(exp) || (long long)time(NULL) > (long long)exp->valuedouble + skew) {
+    double expires = 0;
+    if (!axiam_numeric_date(exp, &expires) || (long long)time(NULL) > (long long)expires + skew) {
         cJSON_Delete(root);
         return logout_fail(err, "logout token has expired or carries no usable exp");
     }
@@ -199,7 +200,8 @@ axiam_error_kind_t axiam_verify_logout_token(axiam_client_t *client, const char 
     out->jwt_id = (cJSON_IsString(jti) && jti->valuestring[0])
                       ? axiam_strdup0(jti->valuestring) : NULL;
     out->issuer = axiam_strdup0(iss->valuestring);
-    out->issued_at = cJSON_IsNumber(iat) ? (long long)iat->valuedouble : 0;
+    double issued = 0;
+    out->issued_at = axiam_numeric_date(iat, &issued) ? (long long)issued : 0;
     cJSON_Delete(root);
 
     if (!out->issuer || (have_sid && !out->sid) || (have_sub && !out->subject)) {

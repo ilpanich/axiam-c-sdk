@@ -121,10 +121,53 @@ static char *verify_and_claims(axiam_client_t *client, const char *method,
     return NULL;
 }
 
+axiam_error_kind_t axiam_guard_init(axiam_client_t *client, axiam_error_t *err) {
+    axiam_error_reset(err);
+    if (!client) {
+        axiam_local_refusal(err, "axiam_guard_init", "client", "is required");
+        return AXIAM_ERR_NETWORK;
+    }
+    /* The client's configuration is its own copy and never changes, so one check holds. */
+    axiam_error_kind_t kind = axiam_config_check_audience(client->cfg, "axiam_guard_init", err);
+    if (kind != AXIAM_OK) return kind;
+    pthread_mutex_lock(&client->state_mtx);
+    client->guard_ready = 1;
+    pthread_mutex_unlock(&client->state_mtx);
+    return AXIAM_OK;
+}
+
+/* AXIAM_GUARD_ALLOW when the guards may run on this client, else what they all answer. */
+static axiam_guard_status_t guard_state(axiam_client_t *client) {
+    if (!client) return AXIAM_GUARD_UNAVAILABLE;
+    pthread_mutex_lock(&client->state_mtx);
+    int ready = client->guard_ready;
+    pthread_mutex_unlock(&client->state_mtx);
+    return ready ? AXIAM_GUARD_ALLOW : AXIAM_GUARD_MISCONFIGURED;
+}
+
+/* §11.2 rule 12: does an unexpired entry of an RPT's (already validated) `permissions` name
+ * this resource and list this action? */
+static int permissions_cover(const cJSON *permissions, const char *resource_id,
+                             const char *action) {
+    const cJSON *entry = NULL;
+    cJSON_ArrayForEach(entry, permissions) {
+        const cJSON *id = cJSON_GetObjectItemCaseSensitive(entry, "resource_id");
+        const cJSON *exp = cJSON_GetObjectItemCaseSensitive(entry, "exp");
+        /* The UUID is compared as a value, so its letter case does not count. */
+        if (strcasecmp(id->valuestring, resource_id) != 0 ||
+            (double)time(NULL) > exp->valuedouble + (double)AXIAM_JWT_CLOCK_SKEW_SECS)
+            continue;
+        const cJSON *scope = NULL;
+        cJSON_ArrayForEach(scope, cJSON_GetObjectItemCaseSensitive(entry, "resource_scopes"))
+            if (action && strcmp(scope->valuestring, action) == 0) return 1;
+    }
+    return 0;
+}
+
 axiam_guard_status_t axiam_require_auth_ex(axiam_client_t *client, const char *method,
                                            const axiam_headers_t *headers) {
-    if (!client) return AXIAM_GUARD_UNAVAILABLE;
-    axiam_guard_status_t st;
+    axiam_guard_status_t st = guard_state(client);
+    if (st != AXIAM_GUARD_ALLOW) return st;
     char *claims = verify_and_claims(client, method, headers, &st);
     free(claims);
     return st; /* ALLOW / UNAUTHENTICATED / DENIED (§3a) / UNAVAILABLE */
@@ -175,47 +218,14 @@ static char *mint_challenge(axiam_client_t *client,
     return header;
 }
 
-/*
- * The whole of require_access, with the §20.3 challenge as an optional extra on
- * the deny path. axiam_require_access() is this with no challenger; the public
- * axiam_require_access_uma() is this with one. One body, so the two entry points
- * cannot drift on the outcome mapping.
- */
-static axiam_guard_status_t require_access_impl(axiam_client_t *client, const char *method,
-                                                const axiam_headers_t *headers,
-                                                const char *action, const char *resource_id,
-                                                const char *scope,
-                                                const axiam_uma_challenger_t *challenger,
-                                                char **out_challenge,
-                                                char **out_reason_code) {
-    if (out_reason_code) *out_reason_code = NULL;
-    if (!client) return AXIAM_GUARD_UNAVAILABLE;
-    /* §11.2(3): unresolvable/empty resource id is a 400, never a silent allow. */
-    if (!resource_id || resource_id[0] == '\0') return AXIAM_GUARD_BAD_REQUEST;
-
-    axiam_guard_status_t st;
-    char *claims = verify_and_claims(client, method, headers, &st);
-    if (!claims) return st; /* 401, 403 (§3a) or 503 */
-
-    /* §11.2(2): subject propagation — check on behalf of the authenticated user. */
-    char *subject = NULL;
-    cJSON *root = cJSON_Parse(claims);
-    if (root) {
-        const cJSON *sub = cJSON_GetObjectItemCaseSensitive(root, "sub");
-        if (cJSON_IsString(sub) && sub->valuestring) subject = axiam_strdup0(sub->valuestring);
-        cJSON_Delete(root);
-    }
-    free(claims);
-    /* Verification required a `sub`, so this is an allocation failure. Without a
-     * subject the check would be decided for the application itself. */
-    if (!subject) return AXIAM_GUARD_UNAVAILABLE;
-
+/* The server's decision for `subject`, as a guard status. */
+static axiam_guard_status_t check_for(axiam_client_t *client, const char *action,
+                                      const char *resource_id, const char *scope,
+                                      const char *subject, char **out_reason_code) {
     axiam_check_result_t res;
     axiam_error_t err;
     axiam_error_kind_t k = axiam_check_access(client, action, resource_id, scope,
                                               subject, &res, &err);
-    free(subject);
-
     axiam_guard_status_t out;
     if (k == AXIAM_OK) {
         out = res.allowed ? AXIAM_GUARD_ALLOW : AXIAM_GUARD_DENIED;
@@ -230,6 +240,52 @@ static axiam_guard_status_t require_access_impl(axiam_client_t *client, const ch
         *out_reason_code = axiam_strdup0(res.reason_code);
     }
     axiam_check_result_dispose(&res);
+    return out;
+}
+
+/*
+ * The whole of require_access, with the §20.3 challenge as an optional extra on
+ * the deny path. axiam_require_access() is this with no challenger; the public
+ * axiam_require_access_uma() is this with one. One body, so the two entry points
+ * cannot drift on the outcome mapping.
+ */
+static axiam_guard_status_t require_access_impl(axiam_client_t *client, const char *method,
+                                                const axiam_headers_t *headers,
+                                                const char *action, const char *resource_id,
+                                                const char *scope,
+                                                const axiam_uma_challenger_t *challenger,
+                                                char **out_challenge,
+                                                char **out_reason_code) {
+    if (out_reason_code) *out_reason_code = NULL;
+    axiam_guard_status_t st = guard_state(client);
+    if (st != AXIAM_GUARD_ALLOW) return st;
+    /* §11.2(3): unresolvable/empty resource id is a 400, never a silent allow. */
+    if (!resource_id || resource_id[0] == '\0') return AXIAM_GUARD_BAD_REQUEST;
+
+    char *claims = verify_and_claims(client, method, headers, &st);
+    if (!claims) return st; /* 401, 403 (§3a) or 503 */
+
+    /* §11.2(2): subject propagation — check on behalf of the authenticated user. */
+    char *subject = NULL;
+    int covered = 1; /* an ordinary token is the server's to decide */
+    cJSON *root = cJSON_Parse(claims);
+    if (root) {
+        const cJSON *sub = cJSON_GetObjectItemCaseSensitive(root, "sub");
+        if (cJSON_IsString(sub) && sub->valuestring) subject = axiam_strdup0(sub->valuestring);
+        const cJSON *permissions = cJSON_GetObjectItemCaseSensitive(root, "permissions");
+        if (permissions) covered = permissions_cover(permissions, resource_id, action);
+        cJSON_Delete(root);
+    }
+    free(claims);
+    /* Verification required a `sub`, so this is an allocation failure. Without a
+     * subject the check would be decided for the application itself. */
+    if (!subject) return AXIAM_GUARD_UNAVAILABLE;
+
+    axiam_guard_status_t out = AXIAM_GUARD_DENIED;
+    if (covered) {
+        out = check_for(client, action, resource_id, scope, subject, out_reason_code);
+    }
+    free(subject);
 
     if (out == AXIAM_GUARD_DENIED && challenger && out_challenge) {
         *out_challenge = mint_challenge(client, challenger, action, resource_id);
@@ -276,14 +332,16 @@ axiam_guard_status_t axiam_require_access_uma(axiam_client_t *client,
 axiam_guard_status_t axiam_require_role_ex(axiam_client_t *client, const char *method,
                                            const axiam_headers_t *headers,
                                            const char *const *roles, size_t n_roles) {
-    if (!client) return AXIAM_GUARD_UNAVAILABLE;
-    axiam_guard_status_t st;
+    axiam_guard_status_t st = guard_state(client);
+    if (st != AXIAM_GUARD_ALLOW) return st;
     char *claims = verify_and_claims(client, method, headers, &st);
     if (!claims) return st;
 
     int matched = 0;
     cJSON *root = cJSON_Parse(claims);
-    if (root) {
+    /* §11.2 rule 12: a permission token carries no role, and one that appears there one day
+     * changes nothing. */
+    if (root && !cJSON_GetObjectItemCaseSensitive(root, "permissions")) {
         const cJSON *jr = cJSON_GetObjectItemCaseSensitive(root, "roles");
         if (cJSON_IsArray(jr)) {
             const cJSON *item = NULL;
@@ -295,8 +353,8 @@ axiam_guard_status_t axiam_require_role_ex(axiam_client_t *client, const char *m
                 if (matched) break;
             }
         }
-        cJSON_Delete(root);
     }
+    cJSON_Delete(root);
     free(claims);
     return matched ? AXIAM_GUARD_ALLOW : AXIAM_GUARD_DENIED;
 }

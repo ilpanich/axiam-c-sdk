@@ -70,6 +70,32 @@ void axiam_client_config_set_expected_issuer(axiam_client_config_t *cfg, const c
 void axiam_client_config_set_expected_audience(axiam_client_config_t *cfg, const char *audience);
 
 /**
+ * The expected audience with several values (contract 1.75): a token passes when its `aud`
+ * contains at least one of them. A NULL or empty list, or a list with a NULL or blank member,
+ * clears it: it never means "any". Setting this and axiam_client_config_set_expected_audience()
+ * to different sets is refused by axiam_guard_init().
+ */
+void axiam_client_config_set_expected_audiences(axiam_client_config_t *cfg,
+                                                const char *const *audiences, size_t count);
+
+/**
+ * §10.1 "Rule 6 at start-up" (contract 1.75): the guard then admits an access token minted for
+ * any audience of this tenant, machine tokens (`axiam:m2m`) included; every other rule still
+ * applies. Off by default, and refused together with an expected audience or
+ * axiam_client_config_set_resource_metadata_url().
+ */
+void axiam_client_config_set_accept_any_tenant_audience(axiam_client_config_t *cfg, int accept);
+
+/**
+ * §10.1 rule 14 (contract 1.75): accept UMA permission tokens (RPTs), for a service that is
+ * itself a UMA resource server. Off by default: a token with a `permissions` member is then
+ * refused. With it on, only a well-formed claim is admitted; the claims returned by
+ * axiam_jwt_verify() carry the list, and axiam_require_access() admits such a token only for a
+ * pair the list names. A handler behind axiam_require_auth() alone must look at the list.
+ */
+void axiam_client_config_set_accept_permission_tokens(axiam_client_config_t *cfg, int accept);
+
+/**
  * CONTRACT.md §28.5 — the MCP resource-server metadata URL. OFF by default
  * (unset), and off means axiam_require_auth() / axiam_require_access() /
  * axiam_require_role() behave byte-for-byte as they do today: no

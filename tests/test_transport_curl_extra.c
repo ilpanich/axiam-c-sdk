@@ -117,7 +117,9 @@ static void test_get_request_via_real_transport(void) {
     axiam_client_config_set_tenant_slug(cfg, "acme");
     axiam_client_config_set_timeout_ms(cfg, 5000);
     axiam_error_t err;
+    axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
     axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_guard_init(c, NULL);
     axiam_client_config_free(cfg);
     TEST_ASSERT_NOT_NULL(c);
 
@@ -154,7 +156,9 @@ static void test_custom_method_with_body_via_real_transport(void) {
     axiam_client_config_set_base_url(cfg, base);
     axiam_client_config_set_tenant_slug(cfg, "acme");
     axiam_error_t err;
+    axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
     axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_guard_init(c, NULL);
     axiam_client_config_free(cfg);
     TEST_ASSERT_NOT_NULL(c);
 
@@ -213,7 +217,9 @@ static void test_closed_port_failure_with_tls_material_configured(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_client_config_set_client_cert(cfg, cert, key));
 
     axiam_error_t err;
+    axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
     axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_guard_init(c, NULL);
     axiam_client_config_free(cfg);
     TEST_ASSERT_NOT_NULL(c);
 
@@ -314,7 +320,9 @@ static void test_a_write_a_server_drops_unanswered_arrives_exactly_once_A6(void)
     axiam_client_config_set_tenant_slug(cfg, "acme");
     axiam_client_config_set_timeout_ms(cfg, 5000);
     axiam_error_t err;
+    axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
     axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_guard_init(c, NULL);
     axiam_client_config_free(cfg);
     TEST_ASSERT_NOT_NULL(c);
 
@@ -390,7 +398,9 @@ static void test_a_get_keeps_the_connection_pool(void) {
     axiam_client_config_set_tenant_slug(cfg, "acme");
     axiam_client_config_set_timeout_ms(cfg, 5000);
     axiam_error_t err;
+    axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
     axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_guard_init(c, NULL);
     axiam_client_config_free(cfg);
     TEST_ASSERT_NOT_NULL(c);
     for (int i = 0; i < 2; i++) {
@@ -467,7 +477,9 @@ static axiam_error_kind_t raw_get_flood(size_t total, char **body, axiam_error_t
     axiam_client_config_set_base_url(cfg, base);
     axiam_client_config_set_tenant_slug(cfg, "acme");
     axiam_client_config_set_timeout_ms(cfg, FLOOD_TIMEOUT_MS);
+    axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
     axiam_client_t *c = axiam_client_new(cfg, err);
+    axiam_guard_init(c, NULL);
     axiam_client_config_free(cfg);
     TEST_ASSERT_NOT_NULL(c);
     axiam_error_kind_t k = axiam_client_raw_get(c, "/oauth2/jwks", body, err);
@@ -603,7 +615,9 @@ static void test_jwks_etag_and_max_age_reach_the_cache_over_curl(void) {
     axiam_client_config_set_tenant_id(cfg, AXIAM_TEST_TENANT_ID);
     axiam_client_config_set_timeout_ms(cfg, 5000);
     axiam_error_t err;
+    axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
     axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_guard_init(c, NULL);
     axiam_client_config_free(cfg);
     TEST_ASSERT_NOT_NULL(c);
     g_jwks_now = 1900000000;

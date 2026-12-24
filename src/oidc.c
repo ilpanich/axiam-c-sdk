@@ -1273,8 +1273,9 @@ axiam_error_kind_t axiam_introspect(axiam_client_t *client, const axiam_sensitiv
     out->jwt_id = json_opt(root, "jti");
     const cJSON *exp = cJSON_GetObjectItemCaseSensitive(root, "exp");
     const cJSON *iat = cJSON_GetObjectItemCaseSensitive(root, "iat");
-    out->expires_at = cJSON_IsNumber(exp) ? (long long)exp->valuedouble : 0;
-    out->issued_at = cJSON_IsNumber(iat) ? (long long)iat->valuedouble : 0;
+    double date = 0;
+    out->expires_at = axiam_numeric_date(exp, &date) ? (long long)date : 0;
+    out->issued_at = axiam_numeric_date(iat, &date) ? (long long)date : 0;
     cJSON_Delete(root);
     return AXIAM_OK;
 }

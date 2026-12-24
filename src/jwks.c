@@ -17,6 +17,17 @@ static axiam_error_kind_t check_cnf_binding(const cJSON *root,
 
 static const char *usable_etag(const char *etag);
 
+#define AXIAM_MAX_NUMERIC_DATE 253402300799.0 /* 9999-12-31T23:59:59Z */
+
+int axiam_numeric_date(const cJSON *item, double *out) {
+    /* Two-sided, so that NaN fails it. */
+    if (!cJSON_IsNumber(item) ||
+        !(item->valuedouble >= 0 && item->valuedouble <= AXIAM_MAX_NUMERIC_DATE))
+        return 0;
+    *out = item->valuedouble;
+    return 1;
+}
+
 /* The effective JWKS cache TTL in seconds (§12.4 rule 2, contract 1.69): the configured value,
  * else the Cache-Control max-age the last response advertised, else 300; never more than 300.
  * Caller holds jwks_mtx. */
@@ -320,6 +331,35 @@ static int audience_contains(const cJSON *aud, const char *expected) {
     return 0;
 }
 
+/* §10.1 rule 6: at least one of the configured audiences. */
+static int audience_accepted(const cJSON *aud, const axiam_client_config_t *cfg) {
+    const char *const *want = NULL;
+    size_t n = axiam_config_audiences(cfg, &want);
+    for (size_t i = 0; i < n; i++)
+        if (audience_contains(aud, want[i])) return 1;
+    return 0;
+}
+
+/* §10.1 rule 14, the opt-in: the `permissions` claim an RPT may be admitted with is an array of
+ * `{resource_id: UUID, resource_scopes: [string], exp: integer}`. */
+static int permissions_well_formed(const cJSON *permissions) {
+    if (!cJSON_IsArray(permissions)) return 0;
+    const cJSON *entry = NULL;
+    cJSON_ArrayForEach(entry, permissions) {
+        const cJSON *id = cJSON_GetObjectItemCaseSensitive(entry, "resource_id");
+        const cJSON *scopes = cJSON_GetObjectItemCaseSensitive(entry, "resource_scopes");
+        double exp;
+        if (!cJSON_IsString(id) || !oidc_is_uuid(id->valuestring) || !cJSON_IsArray(scopes) ||
+            !axiam_numeric_date(cJSON_GetObjectItemCaseSensitive(entry, "exp"), &exp) ||
+            exp != (double)(long long)exp)
+            return 0;
+        const cJSON *scope = NULL;
+        cJSON_ArrayForEach(scope, scopes)
+            if (!cJSON_IsString(scope)) return 0;
+    }
+    return 1;
+}
+
 /* §10.1 rules 10-12 apply whenever ANY claim policy is in force (flags != SIGNATURE_ONLY) --
  * fail closed. The rules must not hinge on a bit that only a caller recompiled against the 1.4.0
  * header can set: a binary built against 1.3.x passes the old AXIAM_JWT_VERIFY_STRICT value (0x7)
@@ -362,34 +402,45 @@ static axiam_error_kind_t check_claims(axiam_client_t *client, const char *claim
         }
     }
 
+    /* Rule 14: the presence of `permissions` marks a UMA permission token, whatever it holds. */
+    if (axiam_access_rules_apply(flags)) {
+        const cJSON *permissions = cJSON_GetObjectItemCaseSensitive(root, "permissions");
+        if (permissions && !(client->cfg->accept_permission_tokens &&
+                             permissions_well_formed(permissions))) {
+            axiam_error_set(err, AXIAM_ERR_AUTH, 0,
+                            "a UMA permission token is not accepted here");
+            kind = AXIAM_ERR_AUTH;
+            goto done;
+        }
+    }
+
     if (flags & AXIAM_JWT_VERIFY_EXPIRY) {
         double now = (double)time(NULL);
-        const cJSON *exp = cJSON_GetObjectItemCaseSensitive(root, "exp");
-        if (!cJSON_IsNumber(exp)) {
-            /* Missing or unparseable expiry: an unbounded token is refused. */
+        double exp = 0, nbf = 0, iat = 0;
+        /* A missing or unusable expiry is an unbounded token. `nbf` and `iat` are optional,
+         * but one that is present must be usable. */
+        if (!axiam_numeric_date(cJSON_GetObjectItemCaseSensitive(root, "exp"), &exp)) {
             axiam_error_set(err, AXIAM_ERR_AUTH, 0, "token has no usable exp claim");
             kind = AXIAM_ERR_AUTH;
             goto done;
         }
-        if (now > exp->valuedouble + (double)AXIAM_JWT_CLOCK_SKEW_SECS) {
+        if (now > exp + (double)AXIAM_JWT_CLOCK_SKEW_SECS) {
             axiam_error_set(err, AXIAM_ERR_AUTH, 0, "token has expired");
             kind = AXIAM_ERR_AUTH;
             goto done;
         }
-        /* `nbf` is optional (AXIAM access tokens omit it) but honoured when
-         * present — including when it is present but not a number. */
-        const cJSON *nbf = cJSON_GetObjectItemCaseSensitive(root, "nbf");
-        if (nbf) {
-            if (!cJSON_IsNumber(nbf)) {
-                axiam_error_set(err, AXIAM_ERR_AUTH, 0, "token has a malformed nbf claim");
-                kind = AXIAM_ERR_AUTH;
-                goto done;
-            }
-            if (now + (double)AXIAM_JWT_CLOCK_SKEW_SECS < nbf->valuedouble) {
-                axiam_error_set(err, AXIAM_ERR_AUTH, 0, "token is not yet valid");
-                kind = AXIAM_ERR_AUTH;
-                goto done;
-            }
+        const cJSON *jnbf = cJSON_GetObjectItemCaseSensitive(root, "nbf");
+        const cJSON *jiat = cJSON_GetObjectItemCaseSensitive(root, "iat");
+        if ((jnbf && !axiam_numeric_date(jnbf, &nbf)) ||
+            (jiat && !axiam_numeric_date(jiat, &iat))) {
+            axiam_error_set(err, AXIAM_ERR_AUTH, 0, "token has a malformed nbf or iat claim");
+            kind = AXIAM_ERR_AUTH;
+            goto done;
+        }
+        if (jnbf && now + (double)AXIAM_JWT_CLOCK_SKEW_SECS < nbf) {
+            axiam_error_set(err, AXIAM_ERR_AUTH, 0, "token is not yet valid");
+            kind = AXIAM_ERR_AUTH;
+            goto done;
         }
     }
 
@@ -415,11 +466,10 @@ static axiam_error_kind_t check_claims(axiam_client_t *client, const char *claim
     }
 
     if (flags & AXIAM_JWT_VERIFY_ISSUER_AUDIENCE) {
-        /* §10.1 rules 5/6 are CONDITIONAL: an unset expectation means the claim
-         * is not checked. A configured expectation makes it required — absent,
-         * wrong-typed or mismatched all fail closed. The expectations are
-         * config-only and never mutated after client construction, so no lock
-         * is needed here. */
+        /* §10.1 rule 5 is CONDITIONAL: an unset expectation means `iss` is not
+         * checked. A configured one makes it required — absent, wrong-typed or
+         * mismatched all fail closed. It is config-only and never mutated after
+         * client construction, so no lock is needed here. */
         const char *want_iss = client && client->cfg ? client->cfg->expected_issuer : NULL;
         if (want_iss && want_iss[0]) {
             const cJSON *iss = cJSON_GetObjectItemCaseSensitive(root, "iss");
@@ -431,16 +481,15 @@ static axiam_error_kind_t check_claims(axiam_client_t *client, const char *claim
                 goto done;
             }
         }
-        const char *want_aud = client && client->cfg ? client->cfg->expected_audience : NULL;
-        if (want_aud && want_aud[0]) {
-            const cJSON *aud = cJSON_GetObjectItemCaseSensitive(root, "aud");
-            if (!audience_contains(aud, want_aud)) {
-                axiam_error_set(err, AXIAM_ERR_AUTH, 0,
-                                "token aud does not contain the expected audience");
-                kind = AXIAM_ERR_AUTH;
-                goto done;
-            }
-        }
+    }
+
+    /* Rule 6, under every claim policy: a verified identity was minted for this server, unless
+     * the application said it takes any audience of its tenant. */
+    if (axiam_access_rules_apply(flags) && !client->cfg->accept_any_tenant_audience &&
+        !audience_accepted(cJSON_GetObjectItemCaseSensitive(root, "aud"), client->cfg)) {
+        axiam_error_set(err, AXIAM_ERR_AUTH, 0, "token aud does not contain the expected audience");
+        kind = AXIAM_ERR_AUTH;
+        goto done;
     }
 
     /*
@@ -639,6 +688,12 @@ static axiam_error_kind_t verify_core(axiam_client_t *client, const char *token,
                                       axiam_error_t *err) {
     axiam_error_reset(err);
     if (out_claims_json) *out_claims_json = NULL;
+    /* A claim-checking verification yields an identity, so it is a guard entry point: refuse
+     * the CALL, before reading the token, when the audience decision has not been made. */
+    if (client && axiam_access_rules_apply(flags)) {
+        axiam_error_kind_t ck = axiam_config_check_audience(client->cfg, "axiam_jwt_verify", err);
+        if (ck != AXIAM_OK) return ck;
+    }
     if (!client || !token) {
         axiam_error_set(err, AXIAM_ERR_AUTH, 0, "missing token");
         return AXIAM_ERR_AUTH;

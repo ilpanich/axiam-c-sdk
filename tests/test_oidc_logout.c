@@ -364,6 +364,22 @@ void test_an_expired_logout_token_is_rejected(void) {
     axiam_client_free(c);
 }
 
+void test_an_out_of_range_exp_is_rejected(void) {
+    static const char *const values[] = {"9223372036854775807", "1e300", "1e400", "-1e400"};
+    for (size_t v = 0; v < 4; v++) {
+        char payload[1024];
+        snprintf(payload, sizeof(payload),
+                 "{\"exp\":%s,\"iss\":\"" OIDC_ISSUER "\",\"aud\":\"" OIDC_CLIENT_ID "\","
+                 "\"sid\":\"s\",\"jti\":\"j\",\"iat\":1e300," LOGOUT_EVENTS "}", values[v]);
+        mint(payload);
+        axiam_client_t *c = oidc_make_client();
+        axiam_verified_logout_token_t t;
+        axiam_error_t err;
+        TEST_ASSERT_EQUAL_MESSAGE(AXIAM_ERR_AUTH, verify(c, &t, &err), values[v]);
+        axiam_client_free(c);
+    }
+}
+
 void test_empty_and_awkwardly_typed_members_are_treated_as_absent(void) {
     /* `sid` and `sub` present but empty name nothing, so rule 5 refuses the
      * token exactly as it does when both are missing. An `aud` array with a
@@ -452,6 +468,7 @@ int main(void) {
     RUN_TEST(test_an_array_audience_naming_this_client_is_accepted);
     RUN_TEST(test_a_wrong_issuer_is_rejected);
     RUN_TEST(test_an_expired_logout_token_is_rejected);
+    RUN_TEST(test_an_out_of_range_exp_is_rejected);
     RUN_TEST(test_empty_and_awkwardly_typed_members_are_treated_as_absent);
     RUN_TEST(test_a_logout_token_payload_that_is_not_an_object_is_rejected);
     RUN_TEST(test_a_bad_signature_is_rejected);
