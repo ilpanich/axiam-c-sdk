@@ -45,6 +45,9 @@ set_tests_properties(test_client_failing_transport PROPERTIES RUN_SERIAL TRUE)
 # Contract 1.75: the guards' audience decision, permission tokens and time-claim ranges.
 axiam_add_test(test_guard_audience test_guard_audience.c)
 target_link_libraries(test_guard_audience PRIVATE axiam_jwtfix)
+# Contract 1.75: the JWK decides the algorithm (§12.4 rule 1).
+axiam_add_test(test_jwk_alg test_jwk_alg.c)
+target_link_libraries(test_jwk_alg PRIVATE axiam_jwtfix)
 axiam_add_test(test_authz test_authz.c)
 axiam_add_test(test_singleflight test_singleflight.c)
 axiam_add_test(test_refresh_org test_refresh_org.c)

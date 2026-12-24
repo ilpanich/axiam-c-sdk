@@ -19,6 +19,15 @@ static const char *usable_etag(const char *etag);
 
 #define AXIAM_MAX_NUMERIC_DATE 253402300799.0 /* 9999-12-31T23:59:59Z */
 
+int axiam_jwk_is_ed25519(const cJSON *jwk) {
+    const cJSON *kty = cJSON_GetObjectItemCaseSensitive(jwk, "kty");
+    const cJSON *crv = cJSON_GetObjectItemCaseSensitive(jwk, "crv");
+    const cJSON *alg = cJSON_GetObjectItemCaseSensitive(jwk, "alg");
+    if (!cJSON_IsString(kty) || strcmp(kty->valuestring, "OKP") != 0) return 0;
+    if (!cJSON_IsString(crv) || strcmp(crv->valuestring, "Ed25519") != 0) return 0;
+    return !alg || (cJSON_IsString(alg) && strcmp(alg->valuestring, AXIAM_JWT_ALG) == 0);
+}
+
 int axiam_numeric_date(const cJSON *item, double *out) {
     /* Two-sided, so that NaN fails it. */
     if (!cJSON_IsNumber(item) ||
@@ -120,19 +129,10 @@ static int parse_jwks(axiam_client_t *c, const char *json, time_t now, const cha
     struct axiam_jwk *head = NULL, *tail = NULL;
     const cJSON *k = NULL;
     cJSON_ArrayForEach(k, keys) {
-        const cJSON *kty = cJSON_GetObjectItemCaseSensitive(k, "kty");
-        const cJSON *crv = cJSON_GetObjectItemCaseSensitive(k, "crv");
-        const cJSON *alg = cJSON_GetObjectItemCaseSensitive(k, "alg");
         const cJSON *x = cJSON_GetObjectItemCaseSensitive(k, "x");
         const cJSON *kid = cJSON_GetObjectItemCaseSensitive(k, "kid");
-        if (!cJSON_IsString(kty) || !cJSON_IsString(crv) || !cJSON_IsString(x))
-            continue;
-        /* Only Ed25519 / EdDSA keys are usable. */
-        if (strcmp(kty->valuestring, "OKP") != 0) continue;
-        if (strcmp(crv->valuestring, "Ed25519") != 0) continue;
-        if (cJSON_IsString(alg) && alg->valuestring &&
-            strcmp(alg->valuestring, "EdDSA") != 0)
-            continue;
+        /* An entry of another type or algorithm is ignored; the set still loads. */
+        if (!axiam_jwk_is_ed25519(k) || !cJSON_IsString(x)) continue;
         size_t xlen = 0;
         unsigned char *xb = axiam_b64url_decode(x->valuestring,
                                                 strlen(x->valuestring), &xlen);
@@ -755,7 +755,7 @@ static axiam_error_kind_t verify_core(axiam_client_t *client, const char *token,
             access_hdr_ok = 0;
     }
     int alg_ok = cJSON_IsString(alg) && alg->valuestring &&
-                 strcmp(alg->valuestring, "EdDSA") == 0;
+                 strcmp(alg->valuestring, AXIAM_JWT_ALG) == 0;
     if (cJSON_IsString(kid) && kid->valuestring) kid_copy = axiam_strdup0(kid->valuestring);
     cJSON_Delete(hjson);
     if (!alg_ok) {

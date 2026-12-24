@@ -107,8 +107,11 @@ size_t axiam_config_audiences(const axiam_client_config_t *cfg, const char *cons
  * out-of-range double to an integer. Returns 1 and fills `out` when usable. */
 struct cJSON;
 int axiam_numeric_date(const struct cJSON *item, double *out);
+/* §12.4 rule 1a: the algorithms this SDK accepts, fixed at compile time. */
+#define AXIAM_JWT_ALG "EdDSA"
 /* 1 when a JWK is an Ed25519 signature key this SDK may use (§12.4 rule 1c): `kty` OKP, `crv`
- * Ed25519, and `alg` absent or exactly "EdDSA". */
+ * Ed25519, and `alg` absent or exactly AXIAM_JWT_ALG. A present `alg` that is anything else, ""
+ * and null and non-strings included, is never read as unspecified (rule 1c). */
 int axiam_jwk_is_ed25519(const struct cJSON *jwk);
 
 /* ---- §19 telemetry dispatch ---- */

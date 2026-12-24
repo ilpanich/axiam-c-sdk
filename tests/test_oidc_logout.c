@@ -364,6 +364,19 @@ void test_an_expired_logout_token_is_rejected(void) {
     axiam_client_free(c);
 }
 
+void test_a_key_with_a_numeric_alg_verifies_no_logout_token(void) {
+    char payload[1024];
+    mint(logout_claims(payload, sizeof(payload), NULL));
+    char *alg = strstr(g_jwks, "\"alg\":\"EdDSA\"");
+    TEST_ASSERT_NOT_NULL(alg);
+    memcpy(alg, "\"alg\":7      ", 13);
+    axiam_client_t *c = oidc_make_client();
+    axiam_verified_logout_token_t t;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL(AXIAM_ERR_AUTH, verify(c, &t, &err));
+    axiam_client_free(c);
+}
+
 void test_an_out_of_range_exp_is_rejected(void) {
     static const char *const values[] = {"9223372036854775807", "1e300", "1e400", "-1e400"};
     for (size_t v = 0; v < 4; v++) {
@@ -468,6 +481,7 @@ int main(void) {
     RUN_TEST(test_an_array_audience_naming_this_client_is_accepted);
     RUN_TEST(test_a_wrong_issuer_is_rejected);
     RUN_TEST(test_an_expired_logout_token_is_rejected);
+    RUN_TEST(test_a_key_with_a_numeric_alg_verifies_no_logout_token);
     RUN_TEST(test_an_out_of_range_exp_is_rejected);
     RUN_TEST(test_empty_and_awkwardly_typed_members_are_treated_as_absent);
     RUN_TEST(test_a_logout_token_payload_that_is_not_an_object_is_rejected);

@@ -271,13 +271,9 @@ static axiam_error_kind_t fetch_keys(axiam_ssf_receiver_t *r, axiam_error_t *err
     const cJSON *keys = cJSON_GetObjectItemCaseSensitive(doc, "keys");
     struct ssf_key *head = NULL;
     for (const cJSON *k = cJSON_IsArray(keys) ? keys->child : NULL; k; k = k->next) {
-        const cJSON *kty = cJSON_GetObjectItemCaseSensitive(k, "kty");
-        const cJSON *crv = cJSON_GetObjectItemCaseSensitive(k, "crv");
         const cJSON *x = cJSON_GetObjectItemCaseSensitive(k, "x");
         const cJSON *kid = cJSON_GetObjectItemCaseSensitive(k, "kid");
-        if (!cJSON_IsString(kty) || strcmp(kty->valuestring, "OKP") != 0) continue;
-        if (!cJSON_IsString(crv) || strcmp(crv->valuestring, "Ed25519") != 0) continue;
-        if (!cJSON_IsString(x) || !cJSON_IsString(kid)) continue;
+        if (!axiam_jwk_is_ed25519(k) || !cJSON_IsString(x) || !cJSON_IsString(kid)) continue;
         size_t len = 0;
         unsigned char *raw = axiam_b64url_decode(x->valuestring, strlen(x->valuestring), &len);
         struct ssf_key *node = (raw && len == 32) ? calloc(1, sizeof(*node)) : NULL;
@@ -488,7 +484,7 @@ static axiam_error_kind_t verify_inner(axiam_ssf_receiver_t *r, const char *set,
     /* 3. alg, exactly. */
     {
         const cJSON *alg = cJSON_GetObjectItemCaseSensitive(header, "alg");
-        if (!cJSON_IsString(alg) || strcmp(alg->valuestring, "EdDSA") != 0) {
+        if (!cJSON_IsString(alg) || strcmp(alg->valuestring, AXIAM_JWT_ALG) != 0) {
             kind = refuse(AXIAM_SSF_REASON_INVALID_KEY, "alg is not EdDSA", out_reason, err);
             goto done;
         }

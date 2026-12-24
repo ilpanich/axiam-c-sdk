@@ -401,6 +401,28 @@ void test_rule_4_multiple_audiences_with_a_correct_azp_are_accepted(void) {
 /* Rule 5 — time (one code for four distinct failures)                */
 /* ------------------------------------------------------------------ */
 
+void test_rule_1_a_key_with_a_null_alg_verifies_nothing(void) {
+    char payload[512];
+    mint(good_claims(payload, sizeof(payload), NULL));
+    /* Same length, so the edit is in place. */
+    char *alg = strstr(g_jwks, "\"alg\":\"EdDSA\"");
+    TEST_ASSERT_NOT_NULL(alg);
+    memcpy(alg, "\"alg\":null   ", 13);
+
+    char body[8192];
+    snprintf(body, sizeof(body),
+             "{\"access_token\":\"at\",\"token_type\":\"Bearer\",\"expires_in\":900,"
+             "\"id_token\":\"%s\"}", g_token);
+    g_oidc.token_script[0] = (oidc_answer_t){200, body, 0};
+    g_oidc.token_script_len = 1;
+    axiam_client_t *c = oidc_make_client();
+    axiam_error_t err;
+    axiam_oidc_token_set_t set;
+    TEST_ASSERT_EQUAL(AXIAM_ERR_AUTH,
+                      axiam_login_client_credentials(c, NULL, NULL, &set, &err));
+    axiam_client_free(c);
+}
+
 void test_rule_5_every_time_failure_reports_token_expired(void) {
     /*
      * The closed-vocabulary consequence, spelled out in §12.3 rule 3: a past
@@ -573,6 +595,7 @@ int main(void) {
     RUN_TEST(test_rule_4_a_token_for_another_relying_party_is_rejected);
     RUN_TEST(test_rule_4_multiple_audiences_require_a_matching_azp);
     RUN_TEST(test_rule_4_multiple_audiences_with_a_correct_azp_are_accepted);
+    RUN_TEST(test_rule_1_a_key_with_a_null_alg_verifies_nothing);
     RUN_TEST(test_rule_5_every_time_failure_reports_token_expired);
     RUN_TEST(test_rule_5_time_claims_out_of_range_are_rejected);
     RUN_TEST(test_rule_5_an_id_token_issued_in_the_future_is_rejected);

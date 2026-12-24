@@ -315,6 +315,30 @@ static void test_a_valid_set_verifies_and_every_field_is_the_claims(void) {
     axiam_client_free(c);
 }
 
+/* ---- 2a. the JWK decides the algorithm (contract 1.75, §12.4 rule 1) -------------- */
+
+static void test_a_key_with_another_alg_verifies_no_set(void) {
+    static const char *const algs[] = {"\"ES256\"", "\"\"", "null", "7"};
+    axiam_client_t *c = make_client();
+    char jti[33], body[1024];
+    random_jti(jti);
+    payload(body, sizeof body, jti, "\"" AUDIENCE "\"", NULL);
+    char *plain = strdup(g.jwks);
+    for (size_t i = 0; i < 4; i++) {
+        /* `alg` goes in front of the first key's members, so it is the one read. */
+        const char *at = strstr(plain, "\"kty\"");
+        size_t n = strlen(plain) + 32;
+        free(g.jwks);
+        g.jwks = malloc(n);
+        snprintf(g.jwks, n, "%.*s\"alg\":%s,%s", (int) (at - plain), plain, algs[i], at);
+        axiam_ssf_receiver_t *r = make_receiver(c, 0);
+        expect_refused(r, HEADER("k1"), body, AXIAM_SSF_REASON_INVALID_KEY);
+        axiam_ssf_receiver_free(r);
+    }
+    free(plain);
+    axiam_client_free(c);
+}
+
 /* ---- 2. typ and alg --------------------------------------------------------------- */
 
 static void test_typ_and_alg_are_pinned(void) {
@@ -1319,6 +1343,7 @@ int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_a_valid_set_verifies_and_every_field_is_the_claims);
     RUN_TEST(test_typ_and_alg_are_pinned);
+    RUN_TEST(test_a_key_with_another_alg_verifies_no_set);
     RUN_TEST(test_another_key_and_a_tampered_payload_are_invalid_key);
     RUN_TEST(test_another_issuer_and_another_audience);
     RUN_TEST(test_claims_a_set_must_and_must_not_carry);
