@@ -1771,9 +1771,11 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
     detach_session(client, &held, &flight);
 
     axiam_error_kind_t kind = AXIAM_OK;
-    int send = 1, refreshed = 0;
+    /* §6.1 rule 11: a device-certificate token names no session at the server, so there is
+     * nothing to send: it is dropped, and the logout has done all it can. */
+    int send = !held.device, refreshed = 0;
     axiam_error_kind_t refresh_failed = AXIAM_OK;
-    if (flight) {
+    if (flight && send) {
         /* The refresh token is single-use: take the answer of the refresh already sent. */
         pthread_mutex_lock(&client->state_mtx);
         long status = client->flight_status;

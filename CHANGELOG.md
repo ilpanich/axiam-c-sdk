@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security: a single-use proof is sent once
+
+- An MFA confirmation, a passkey registration and the federation callback are no longer refreshed
+  and sent a second time after a `401`, with or without a current password.
+
+### Changed: `logout` after a device-certificate sign-in sends nothing
+
+- The token names no session, and the server answered the request `401`: `axiam_logout` now drops
+  the token and returns `AXIAM_OK`.
+
 ### Security: a code exchange without an `id_token` is refused
 
 - `axiam_oidc_exchange` returns an authentication error with `id_token_reason`

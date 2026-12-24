@@ -386,6 +386,16 @@ int main(void) {
 }
 ```
 
+## Sessions
+
+- **A password or single-use proof is sent once.** A request carrying `current_password`, a TOTP
+  code, a WebAuthn `state_token` or a federation `code` is never repeated after a `401`, and starts
+  no refresh. Other management and account calls refresh once and are repeated once.
+- **`axiam_logout()` ends only a session this client's own sign-in created.** After
+  `axiam_authenticate_device()` there is no session at the server: the token is dropped, nothing is
+  sent and the call succeeds. An application that holds a refresh token from CIBA or the device
+  grant ends that grant with `axiam_revoke()`.
+
 ## TLS & mTLS
 
 Strict server verification is **always on** and cannot be disabled — there is no

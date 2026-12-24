@@ -296,6 +296,11 @@ axiam_error_kind_t axiam_refresh(axiam_client_t *client, axiam_error_t *err);
  * access cookie has expired (or whose logout is answered 401) is refreshed once, privately, and
  * logged out once; a refused refresh (401) means the session had already ended and is AXIAM_OK.
  *
+ * A logout ends only a session this client's own sign-in created. After
+ * axiam_authenticate_device() the token names no session at the server: it is dropped, nothing
+ * is sent and the result is AXIAM_OK. The client adopts no CIBA, device-grant or
+ * client-credentials token; end a CIBA or device grant with axiam_revoke() on its refresh token.
+ *
  * Because it can wait for a refresh, do not call it from inside a transport of your own while
  * that transport is carrying the refresh.
  */

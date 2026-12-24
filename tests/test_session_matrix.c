@@ -1458,6 +1458,17 @@ static void test_a_single_use_proof_is_not_re_sent(void) {
     }
 }
 
+/* A device-certificate token names no session: there is nothing to send. */
+static void test_logout_of_a_device_certificate_token_sends_nothing(void) {
+    sign_in_a();
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, si_device());
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_logout(client, &err));
+    TEST_ASSERT_EQUAL_INT(0, sent("/auth/logout"));
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, management());
+    TEST_ASSERT_EQUAL_INT(0, sent("/api/v1/users"));
+}
+
 /* A 401 for a token already replaced is replayed without another refresh. */
 static void test_a_late_401_after_a_refresh_is_replayed_without_another(void) {
     const struct {
@@ -1706,6 +1717,7 @@ int main(void) {
     RUN_TEST(test_row05_a_login_before_a_management_replay_stops_it);
     RUN_TEST(test_a_request_carrying_the_password_is_not_re_sent);
     RUN_TEST(test_a_single_use_proof_is_not_re_sent);
+    RUN_TEST(test_logout_of_a_device_certificate_token_sends_nothing);
     RUN_TEST(test_a_late_401_after_a_refresh_is_replayed_without_another);
     RUN_TEST(test_row11_a_tenant_switch_while_the_key_is_built_is_not_remembered);
     RUN_TEST(test_row18_a_poll_is_abandoned_on_a_login_or_tenant_switch);
