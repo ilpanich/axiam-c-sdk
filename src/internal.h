@@ -321,6 +321,13 @@ struct axiam_client {
     /* 1 once axiam_guard_init() succeeded. Guarded by state_mtx. */
     int guard_ready;
 
+    /* CONTRACT §9 rules 8 and 9, both guarded by state_mtx. `cred_epoch` changes with every
+     * login, adopted credential, logout and close: a request belongs to the value it was sent
+     * under. `signed_out` holds from a logout until the next credential. */
+    unsigned long cred_epoch;
+    int signed_out;
+    unsigned long refresh_epoch; /* of the refresh in flight; guarded by refresh_mtx */
+
     /* CSRF (§3): last captured X-CSRF-Token */
     pthread_mutex_t state_mtx;
     char *csrf_token;
@@ -507,6 +514,8 @@ struct axiam_client {
  * jar). Returns NULL on failure. */
 void *axiam_curl_ctx_new(const axiam_client_config_t *cfg);
 void  axiam_curl_ctx_free(void *ctx);
+/* Empties the bundled transport's cookie jar (§9 rule 9). */
+void  axiam_curl_ctx_clear_cookies(void *ctx);
 int   axiam_curl_transport(void *ctx, const axiam_http_request_t *req,
                            axiam_http_response_t *resp);
 /* CONTRACT.md §6.2: the group list the default transport offers in this runtime (X25519MLKEM768
@@ -552,6 +561,14 @@ axiam_error_kind_t axiam_client_raw_get(axiam_client_t *c, const char *path,
  * Returns 0 when a response arrived (check resp->status), nonzero on transport
  * failure. The caller disposes `resp` either way.
  */
+/* The session generation, and one round trip that observes it: a request after a logout is
+ * answered 401 here without being sent, and a call that establishes or ends a session moves the
+ * generation before and after. `capture` takes the response's CSRF token, unless the session
+ * changed while the request was on the wire. */
+unsigned long axiam_client_epoch(axiam_client_t *c);
+int axiam_client_exchange(axiam_client_t *c, const axiam_http_request_t *req,
+                          axiam_http_response_t *resp, int capture);
+
 int axiam_client_send_raw(axiam_client_t *c, const char *method, const char *path,
                           const char *body, axiam_http_response_t *resp);
 

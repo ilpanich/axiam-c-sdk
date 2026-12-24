@@ -446,7 +446,7 @@ static int oidc_transport_jar(axiam_client_t *c, const char *method, const char 
     req.body_len = body ? strlen(body) : 0;
     req.replayable = replayable; /* §34.2 P11: 0 = a write never sent twice */
 
-    int rc = c->transport(c->transport_ctx, &req, resp);
+    int rc = axiam_client_exchange(c, &req, resp, 0);
     axiam_kv_free(headers);
     return rc;
 }

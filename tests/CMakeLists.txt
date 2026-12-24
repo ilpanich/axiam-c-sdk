@@ -50,6 +50,7 @@ axiam_add_test(test_jwk_alg test_jwk_alg.c)
 target_link_libraries(test_jwk_alg PRIVATE axiam_jwtfix)
 axiam_add_test(test_authz test_authz.c)
 axiam_add_test(test_singleflight test_singleflight.c)
+axiam_add_test(test_session_change test_session_change.c)
 axiam_add_test(test_refresh_org test_refresh_org.c)
 # CONTRACT.md §5.2 rule 1 (contract 1.51): the acting-tenant helper.
 axiam_add_test(test_acting_tenant test_acting_tenant.c)

@@ -162,6 +162,7 @@ void axiam_client_close(axiam_client_t *client) {
         return;
     }
     client->closed = 1;
+    client->cred_epoch++;
     /* §18.1 rule 3: the cookie jar and the CSRF token go with the handles.
      * §18.1 rule 6: the CSRF token is scrubbed rather than merely freed. */
     if (client->csrf_token) {
@@ -343,13 +344,99 @@ static axiam_kv_t *build_headers(axiam_client_t *c, int state_changing, int has_
     return h;
 }
 
-static void capture_csrf(axiam_client_t *c, const axiam_http_response_t *resp) {
+static void capture_csrf(axiam_client_t *c, const axiam_http_response_t *resp,
+                         unsigned long sent_under) {
     const char *tok = axiam_kv_get(resp->headers, "X-CSRF-Token");
     if (!tok) return;
     pthread_mutex_lock(&c->state_mtx);
-    free(c->csrf_token);
-    c->csrf_token = axiam_strdup0(tok);
+    if (c->cred_epoch == sent_under) {
+        free(c->csrf_token);
+        c->csrf_token = axiam_strdup0(tok);
+    }
     pthread_mutex_unlock(&c->state_mtx);
+}
+
+unsigned long axiam_client_epoch(axiam_client_t *c) {
+    pthread_mutex_lock(&c->state_mtx);
+    unsigned long epoch = c->cred_epoch;
+    pthread_mutex_unlock(&c->state_mtx);
+    return epoch;
+}
+
+static void credentials_changing(axiam_client_t *c) {
+    pthread_mutex_lock(&c->state_mtx);
+    c->cred_epoch++;
+    pthread_mutex_unlock(&c->state_mtx);
+}
+
+/* The calls that establish or end a session. */
+static int changes_credentials(const char *url) {
+    static const char *const PATHS[] = {
+        "/api/v1/auth/login",
+        "/api/v1/auth/logout",
+        "/api/v1/auth/device",
+        "/api/v1/auth/mfa/verify",
+        "/api/v1/auth/mfa/setup/confirm",
+        "/api/v1/auth/opaque/login/finish",
+        "/api/v1/auth/webauthn/authenticate/finish",
+        "/api/v1/auth/webauthn/authenticate/discoverable/finish",
+        "/api/v1/auth/webauthn/setup/register/finish",
+        "/api/v1/auth/federation/handoff",
+        "/api/v1/auth/federation/oidc/callback",
+        "/api/v1/auth/federation/oauth2/callback",
+    };
+    for (size_t i = 0; i < sizeof(PATHS) / sizeof(PATHS[0]); i++)
+        if (strstr(url, PATHS[i])) return 1;
+    return 0;
+}
+
+/* The calls that act for the signed-in principal: none is sent after a logout. */
+static int needs_session(const char *url) {
+    if (!strstr(url, "/api/v1/")) return 0;
+    if (!strstr(url, "/api/v1/auth/")) return 1;
+    return strstr(url, "/api/v1/auth/refresh") || strstr(url, "/api/v1/auth/mfa/enroll") ||
+           strstr(url, "/api/v1/auth/mfa/confirm") ||
+           strstr(url, "/api/v1/auth/webauthn/register/");
+}
+
+int axiam_client_exchange(axiam_client_t *c, const axiam_http_request_t *req,
+                          axiam_http_response_t *resp, int capture) {
+    pthread_mutex_lock(&c->state_mtx);
+    int refused = c->signed_out && needs_session(req->url);
+    pthread_mutex_unlock(&c->state_mtx);
+    if (refused) {
+        resp->status = 401; /* §9 rule 9: AuthError, with no wire call */
+        return 0;
+    }
+    int changing = changes_credentials(req->url);
+    if (changing) credentials_changing(c);
+    unsigned long sent_under = axiam_client_epoch(c);
+    int rc = c->transport(c->transport_ctx, req, resp);
+    if (changing) {
+        credentials_changing(c);
+        sent_under = axiam_client_epoch(c);
+    }
+    if (capture) capture_csrf(c, resp, sent_under);
+    return rc;
+}
+
+/* §9 rule 9: whatever the server answered, the client ends up holding nothing. */
+static void sign_out(axiam_client_t *c) {
+    pthread_mutex_lock(&c->state_mtx);
+    c->cred_epoch++;
+    c->signed_out = 1;
+    c->authenticated = 0;
+    if (c->csrf_token) {
+        axiam_secure_zero(c->csrf_token, strlen(c->csrf_token));
+        free(c->csrf_token);
+        c->csrf_token = NULL;
+    }
+    axiam_sensitive_free(c->device_access_token);
+    c->device_access_token = NULL;
+    c->device_session = 0;
+    void *curl_ctx = c->curl_ctx;
+    pthread_mutex_unlock(&c->state_mtx);
+    if (curl_ctx) axiam_curl_ctx_clear_cookies(curl_ctx);
 }
 
 /* Perform one transport round-trip for a path. state_changing controls CSRF. */
@@ -377,8 +464,7 @@ static int transport_once_ex(axiam_client_t *c, const char *method, const char *
     req.max_response_bytes = max_response_bytes;
     req.discard_body = discard_body;
 
-    int rc = c->transport(c->transport_ctx, &req, resp);
-    capture_csrf(c, resp);
+    int rc = axiam_client_exchange(c, &req, resp, 1);
 
     axiam_kv_free(headers);
     free(url);
@@ -494,7 +580,14 @@ axiam_error_kind_t axiam_client_raw_get(axiam_client_t *c, const char *path,
 /* ------------------------------------------------------------------ */
 
 /* The actual refresh transport call (leader only). */
-static axiam_error_kind_t perform_refresh(axiam_client_t *c, axiam_error_t *err) {
+static axiam_error_kind_t session_changed(axiam_error_t *err) {
+    axiam_error_set(err, AXIAM_ERR_AUTH, 0,
+                    "the session changed under this call (login, logout or close)");
+    return AXIAM_ERR_AUTH;
+}
+
+static axiam_error_kind_t perform_refresh(axiam_client_t *c, unsigned long epoch,
+                                          axiam_error_t *err) {
     /* Prefer the UUIDs resolved from the access-token claims (D-14); fall back
      * to any UUID-form construction options. A slug is never valid here. */
     pthread_mutex_lock(&c->state_mtx);
@@ -512,7 +605,10 @@ static axiam_error_kind_t perform_refresh(axiam_client_t *c, axiam_error_t *err)
     int rc = transport_once(c, "POST", "/api/v1/auth/refresh", body, 1, &resp);
     free(body);
     axiam_error_kind_t kind;
-    if (rc != 0 || resp.status == 0) {
+    if (axiam_client_epoch(c) != epoch) {
+        /* §9 rule 8: whatever it answered, it says nothing about the session held now. */
+        kind = session_changed(err);
+    } else if (rc != 0 || resp.status == 0) {
         kind = AXIAM_ERR_NETWORK;
         axiam_error_set(err, kind, resp.transport_err,
                         resp.transport_msg ? resp.transport_msg : "refresh transport failure");
@@ -533,13 +629,23 @@ static axiam_error_kind_t perform_refresh(axiam_client_t *c, axiam_error_t *err)
 
 /* Coalesce concurrent refreshes: exactly one leader performs the refresh; all
  * other callers block and share its result (§9). */
-static axiam_error_kind_t single_flight_refresh(axiam_client_t *c, axiam_error_t *err) {
+static axiam_error_kind_t single_flight_refresh(axiam_client_t *c, unsigned long epoch,
+                                                axiam_error_t *err) {
     double started = axiam_telemetry_installed(&c->telemetry) ? axiam_now_ms() : 0.0;
 
     pthread_mutex_lock(&c->refresh_mtx);
-    if (c->refresh_in_flight) {
+    for (;;) {
+        /* §9 rule 8: a caller whose session is gone neither joins nor starts a refresh. */
+        if (axiam_client_epoch(c) != epoch) {
+            pthread_mutex_unlock(&c->refresh_mtx);
+            return session_changed(err);
+        }
+        if (!c->refresh_in_flight) break;
+        unsigned long flight = c->refresh_epoch;
         while (c->refresh_in_flight)
             pthread_cond_wait(&c->refresh_cond, &c->refresh_mtx);
+        /* A flight of an earlier session says nothing to this caller: it leads its own. */
+        if (flight != epoch) continue;
         axiam_error_kind_t r = c->refresh_result;
         pthread_mutex_unlock(&c->refresh_mtx);
         /* §19.1 refresh: the caller waited on somebody else's refresh. The
@@ -549,14 +655,16 @@ static axiam_error_kind_t single_flight_refresh(axiam_client_t *c, axiam_error_t
                                 axiam_telemetry_installed(&c->telemetry)
                                     ? axiam_now_ms() - started
                                     : 0.0);
+        if (axiam_client_epoch(c) != epoch) return session_changed(err);
         if (r != AXIAM_OK)
             axiam_error_set(err, r, 0, "token refresh failed");
         return r;
     }
     c->refresh_in_flight = 1;
+    c->refresh_epoch = epoch;
     pthread_mutex_unlock(&c->refresh_mtx);
 
-    axiam_error_kind_t r = perform_refresh(c, err);
+    axiam_error_kind_t r = perform_refresh(c, epoch, err);
 
     pthread_mutex_lock(&c->refresh_mtx);
     c->refresh_in_flight = 0;
@@ -849,6 +957,7 @@ static axiam_error_kind_t parse_login_like(axiam_client_t *c, axiam_http_respons
         }
         pthread_mutex_lock(&c->state_mtx);
         c->authenticated = 1;
+        c->signed_out = 0;
         /* §6.1: a cookie-based session (this one) replaces any device
          * credential this client object held -- the two credentials must
          * never both be attached to a request at once, and build_headers()'s
@@ -889,6 +998,7 @@ void axiam_client_adopt_session(axiam_client_t *c, axiam_http_response_t *resp) 
     if (!c) return;
     pthread_mutex_lock(&c->state_mtx);
     c->authenticated = 1;
+    c->signed_out = 0;
     axiam_sensitive_free(c->device_access_token);
     c->device_access_token = NULL;
     c->device_session = 0;
@@ -1311,7 +1421,7 @@ axiam_error_kind_t axiam_refresh(axiam_client_t *client, axiam_error_t *err) {
         return AXIAM_ERR_NETWORK;
     }
     if (client_is_closed(client)) return closed_error(err);
-    return single_flight_refresh(client, err);
+    return single_flight_refresh(client, axiam_client_epoch(client), err);
 }
 
 axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
@@ -1331,17 +1441,15 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
                         resp.transport_msg ? resp.transport_msg : "network failure");
     } else if (resp.status >= 200 && resp.status < 300) {
         kind = AXIAM_OK;
-        pthread_mutex_lock(&client->state_mtx);
-        client->authenticated = 0;
-        pthread_mutex_unlock(&client->state_mtx);
-        /* §5.2 rule 1: a logged-out client holds no session to gate an acting
-         * tenant on, so it holds no acting tenant either. */
-        reset_acting_tenant_and_gate(client);
     } else {
         kind = axiam_error_kind_from_http_status(resp.status);
         axiam_error_set(err, kind, resp.status, "logout failed");
     }
     axiam_http_response_dispose(&resp);
+    sign_out(client);
+    /* §5.2 rule 1: a logged-out client holds no session to gate an acting tenant on. */
+    reset_acting_tenant_and_gate(client);
+    axiam_memo_clear(&client->memo);
     return kind;
 }
 
@@ -1572,6 +1680,7 @@ axiam_error_kind_t axiam_authenticate_device(axiam_client_t *client,
     client->device_access_token = access_token;
     client->device_session = 1;
     client->authenticated = 1;
+    client->signed_out = 0;
     pthread_mutex_unlock(&client->state_mtx);
 
     /* §17.1 rule 9: a credential change clears the memo -- entries are keyed
@@ -1640,8 +1749,8 @@ static void parse_check_result(const cJSON *obj, axiam_check_result_t *out) {
  * event between consecutive pairs: a caller must be able to count real wire
  * calls from the events, which one pair per logical operation would hide.
  */
-static int transport_retrying(axiam_client_t *c, const char *op, const char *path,
-                              const char *body, axiam_http_response_t *resp,
+static int transport_retrying(axiam_client_t *c, unsigned long epoch, const char *op,
+                              const char *path, const char *body, axiam_http_response_t *resp,
                               int first_attempt, int max_attempts, int *last_attempt) {
     int rc = -1;
     int attempt = first_attempt;
@@ -1682,19 +1791,26 @@ static int transport_retrying(axiam_client_t *c, const char *op, const char *pat
 
         axiam_http_response_dispose(resp);
         c->sleep_fn(c->sleep_ctx, delay);
+        /* §9 rule 8: not sent again under another session. */
+        if (axiam_client_epoch(c) != epoch) {
+            memset(resp, 0, sizeof(*resp));
+            resp->status = 401;
+            rc = 0;
+            break;
+        }
     }
     if (last_attempt) *last_attempt = attempt;
     return rc;
 }
 
 /* Shared POST-with-single-flight-refresh path for authz checks. */
-static axiam_error_kind_t authz_post(axiam_client_t *client, const char *path,
-                                     const char *body, const char *op,
+static axiam_error_kind_t authz_post(axiam_client_t *client, unsigned long epoch,
+                                     const char *path, const char *body, const char *op,
                                      char **out_body, axiam_error_t *err) {
     axiam_http_response_t resp;
     int budget = client->retry_enabled ? AXIAM_RETRY_MAX_ATTEMPTS : 1;
     int spent = 1;
-    int rc = transport_retrying(client, op, path, body, &resp, 1, budget, &spent);
+    int rc = transport_retrying(client, epoch, op, path, body, &resp, 1, budget, &spent);
     if (rc != 0 || resp.status == 0) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
                         resp.transport_msg ? resp.transport_msg : "network failure");
@@ -1708,6 +1824,11 @@ static axiam_error_kind_t authz_post(axiam_client_t *client, const char *path,
      * one §16 budget, per logical call — so the post-refresh attempt below is
      * exactly one attempt, numbered after the ones already spent. */
     if (resp.status == 401) {
+        /* §9 rule 8: no refresh and no replay once a login, logout or close happened. */
+        if (axiam_client_epoch(client) != epoch) {
+            axiam_http_response_dispose(&resp);
+            return session_changed(err);
+        }
         int authed, device_session;
         pthread_mutex_lock(&client->state_mtx);
         authed = client->authenticated;
@@ -1719,9 +1840,10 @@ static axiam_error_kind_t authz_post(axiam_client_t *client, const char *path,
          * way, spending a wire call to be told the same thing again. */
         if (authed && !device_session) {
             axiam_http_response_dispose(&resp);
-            axiam_error_kind_t rk = single_flight_refresh(client, err);
+            axiam_error_kind_t rk = single_flight_refresh(client, epoch, err);
             if (rk != AXIAM_OK) return rk; /* no retry loop */
-            rc = transport_retrying(client, op, path, body, &resp, spent + 1, 1, NULL);
+            if (axiam_client_epoch(client) != epoch) return session_changed(err);
+            rc = transport_retrying(client, epoch, op, path, body, &resp, spent + 1, 1, NULL);
             if (rc != 0 || resp.status == 0) {
                 axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
                                 resp.transport_msg ? resp.transport_msg : "network failure");
@@ -1778,8 +1900,9 @@ axiam_error_kind_t axiam_check_access(axiam_client_t *client, const char *action
     }
 
     char *resp_body = NULL;
+    unsigned long epoch = axiam_client_epoch(client);
     axiam_error_kind_t kind =
-        authz_post(client, PATH_AUTHZ_CHECK, body, "check_access", &resp_body, err);
+        authz_post(client, epoch, PATH_AUTHZ_CHECK, body, "check_access", &resp_body, err);
     free(body);
     if (kind == AXIAM_OK && resp_body) {
         cJSON *root = cJSON_Parse(resp_body);
@@ -1791,7 +1914,8 @@ axiam_error_kind_t axiam_check_access(axiam_client_t *client, const char *action
          * Rule 4: allows and denies are stored identically, because asymmetric
          * caching changes the timing of the two outcomes and so leaks which one
          * occurred to anyone who can observe latency. */
-        if (key) axiam_memo_put(&client->memo, key, out);
+        if (key && axiam_client_epoch(client) == epoch)
+            axiam_memo_put(&client->memo, key, out);
     }
     free(key);
     free(resp_body);
@@ -1825,7 +1949,8 @@ axiam_error_kind_t axiam_batch_check(axiam_client_t *client, const axiam_check_i
      * some from the memo, one composite result). §17 says nothing about batch,
      * so this SDK does the conservative thing rather than inventing semantics. */
     axiam_error_kind_t kind =
-        authz_post(client, PATH_AUTHZ_BATCH, body, "batch_check", &resp_body, err);
+        authz_post(client, axiam_client_epoch(client), PATH_AUTHZ_BATCH, body, "batch_check",
+                   &resp_body, err);
     free(body);
     if (kind == AXIAM_OK && resp_body) {
         cJSON *root = cJSON_Parse(resp_body);

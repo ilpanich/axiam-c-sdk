@@ -274,6 +274,14 @@ void axiam_curl_ctx_free(void *vctx) {
     free(ctx);
 }
 
+void axiam_curl_ctx_clear_cookies(void *vctx) {
+    curl_ctx_t *ctx = vctx;
+    if (!ctx || !ctx->curl) return;
+    pthread_mutex_lock(&ctx->mtx);
+    curl_easy_setopt(ctx->curl, CURLOPT_COOKIELIST, "ALL");
+    pthread_mutex_unlock(&ctx->mtx);
+}
+
 int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
                          axiam_http_response_t *resp) {
     curl_ctx_t *ctx = vctx;

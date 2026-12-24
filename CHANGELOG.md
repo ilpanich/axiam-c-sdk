@@ -6,6 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: sessions (CONTRACT.md §9 rules 8 and 9)
+
+- **A refresh that a login, logout or close overtakes is discarded**, with `AXIAM_ERR_AUTH` for
+  its callers; the session held is not touched. With a caller-supplied transport, what that
+  transport does with its own cookie jar is the caller's.
+- **A request is not refreshed for, or repeated, under another session.**
+- **`axiam_logout()` clears the client whatever the server answers**: the bundled cookie jar, the
+  CSRF token and any device credential. An authenticated call afterwards is `AXIAM_ERR_AUTH`
+  without a request.
+
+
 Security hardening and manifest changes for contract 1.75. This release does not re-vendor the
 contract and does not claim conformance to 1.75.
 

@@ -413,7 +413,14 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
         discard_body = 1;
     }
 
+    unsigned long epoch = axiam_client_epoch(c);
     for (int attempt = 1; attempt <= attempts; attempt++) {
+        /* §9 rule 8: not sent again under another session. */
+        if (attempt > 1 && axiam_client_epoch(c) != epoch) {
+            axiam_error_set(err, AXIAM_ERR_AUTH, 0,
+                            "the session changed under this call (login, logout or close)");
+            return AXIAM_ERR_AUTH;
+        }
         /* Rule 11: the TEMPLATE, never the substituted path. A metrics label carrying a
          * user id is an unbounded-cardinality series and, on this surface, a slow
          * identifier leak into whatever consumes the telemetry. */
