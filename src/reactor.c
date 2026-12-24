@@ -502,7 +502,8 @@ static int nonce_claim(axiam_reactor_nonce_set_t *set, const char *nonce, long n
     }
     set->entries[set->len].nonce = axiam_strdup0(nonce);
     if (!set->entries[set->len].nonce) return 1;
-    set->entries[set->len].expires_at = now + 2 * REACTOR_FRESHNESS_SKEW_SECS;
+    /* One second past 2 x skew: the window is closed at both ends. */
+    set->entries[set->len].expires_at = now + 2 * REACTOR_FRESHNESS_SKEW_SECS + 1;
     set->len++;
     return 1;
 }

@@ -590,6 +590,28 @@ void test_freshness_is_refused_in_both_directions(void) {
     axiam_sensitive_free(key);
 }
 
+/* The nonce is still held at the last instant the event would be accepted. */
+void test_a_nonce_is_kept_through_the_last_accepted_second(void) {
+    axiam_sensitive_t *key = signing_key();
+    char *body = wire_body(vec("server_to_reactor", "login_post_auth"));
+    axiam_reactor_nonce_set_t *seen = axiam_reactor_nonce_set_new();
+    long skew = (long)cJSON_GetObjectItemCaseSensitive(g_vectors, "freshness_skew_secs")
+                    ->valuedouble;
+    axiam_reactor_verified_t verified;
+
+    TEST_ASSERT_EQUAL(AXIAM_REACTOR_OK, axiam_reactor_verify_event(key, body, tenant_id(),
+                                                                   verified_at() - skew, seen,
+                                                                   &verified));
+    axiam_reactor_verified_dispose(&verified);
+    TEST_ASSERT_EQUAL(AXIAM_REACTOR_REPLAY, axiam_reactor_verify_event(key, body, tenant_id(),
+                                                                       verified_at() + skew, seen,
+                                                                       &verified));
+    axiam_reactor_verified_dispose(&verified);
+    axiam_reactor_nonce_set_free(seen);
+    free(body);
+    axiam_sensitive_free(key);
+}
+
 void test_a_repeated_nonce_is_refused_as_a_replay(void) {
     axiam_sensitive_t *key = signing_key();
     char *body = wire_body(vec("server_to_reactor", "login_post_auth"));
@@ -1492,6 +1514,7 @@ int main(void) {
     RUN_TEST(test_an_out_of_range_number_in_a_signed_field_is_malformed);
     RUN_TEST(test_a_timeout_that_does_not_fit_a_long_is_refused_before_the_nonce_is_claimed);
     RUN_TEST(test_freshness_is_refused_in_both_directions);
+    RUN_TEST(test_a_nonce_is_kept_through_the_last_accepted_second);
     RUN_TEST(test_a_repeated_nonce_is_refused_as_a_replay);
     RUN_TEST(test_an_event_for_another_tenant_is_refused_after_the_mac);
     RUN_TEST(test_an_unregistered_operation_is_refused_after_the_mac);

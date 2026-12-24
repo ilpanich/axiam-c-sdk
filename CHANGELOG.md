@@ -12,6 +12,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A logout token or security event token with a future `nbf` is refused** (beyond the clock
   skew, and 300 s respectively).
 
+### Fixed: replay stores
+
+- **A reactor nonce is kept one second longer**, so it is not forgotten in the last second its
+  event is still accepted.
+
 ### Fixed: sessions (CONTRACT.md §9 rules 8 and 9)
 
 - **A refresh that a login, logout or close overtakes is discarded**, with `AXIAM_ERR_AUTH` for
