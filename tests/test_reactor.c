@@ -221,6 +221,31 @@ static axiam_reactor_config_t pinned_config(const axiam_sensitive_t *key) {
     return config;
 }
 
+static void sleep_ms(long ms) {
+    struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
+    nanosleep(&ts, NULL);
+}
+
+static axiam_reactor_decision_t slow_allow(const axiam_reactor_event_t *e, void *ctx) {
+    (void)e;
+    sleep_ms(*(const long *)ctx);
+    return axiam_reactor_allow();
+}
+
+/* The committed event with its own timeout_ms and issued_at, re-signed. */
+static char *event_with_budget(long timeout_ms, const char *issued_at) {
+    cJSON *message = cJSON_Duplicate(
+        cJSON_GetObjectItemCaseSensitive(vec("server_to_reactor", "login_post_auth"), "message"),
+        1);
+    cJSON_GetObjectItemCaseSensitive(message, "timeout_ms")->valuedouble = (double)timeout_ms;
+    cJSON_GetObjectItemCaseSensitive(message, "timeout_ms")->valueint = (int)timeout_ms;
+    cJSON_DeleteItemFromObjectCaseSensitive(message, "issued_at");
+    cJSON_AddStringToObject(message, "issued_at", issued_at);
+    char *body = sign_event(message);
+    cJSON_Delete(message);
+    return body;
+}
+
 static axiam_reactor_decision_t always_allow(const axiam_reactor_event_t *e, void *ctx) {
     (void)e;
     if (ctx) (*(int *)ctx)++;
@@ -1470,6 +1495,58 @@ void test_amqps_guard_fails_closed_on_an_unusable_endpoint(void) {
     axiam_amqps_endpoint_dispose(NULL);
 }
 
+/* §22.10 rule 4 in milliseconds: a delivery received just before a new second, answered in a
+ * few milliseconds, is in time. */
+void test_a_quick_reply_across_a_second_boundary_is_sent(void) {
+    axiam_sensitive_t *key = signing_key();
+    static script_t s;
+    memset(&s, 0, sizeof(s));
+    struct timespec now;
+    do {
+        sleep_ms(0);
+        clock_gettime(CLOCK_REALTIME, &now);
+    } while (now.tv_nsec < 990000000L || now.tv_nsec > 995000000L);
+    time_t received_in = now.tv_sec;
+    char issued_at[32];
+    struct tm tm;
+    gmtime_r(&received_in, &tm);
+    strftime(issued_at, sizeof(issued_at), "%Y-%m-%dT%H:%M:%SZ", &tm);
+    s.bodies[s.n_bodies++] = event_with_budget(500, issued_at);
+    axiam_reactor_transport_t transport = script_transport(&s);
+    axiam_reactor_config_t config = pinned_config(key);
+    config.clock_fn = NULL; /* the system clock, as in production */
+
+    long work_ms = 20;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL(AXIAM_OK,
+                      axiam_reactor_serve(&config, &transport, slow_allow, &work_ms, &err));
+    clock_gettime(CLOCK_REALTIME, &now);
+    TEST_ASSERT_TRUE(now.tv_sec > received_in);
+    TEST_ASSERT_EQUAL_INT(1, s.published);
+
+    script_free(&s);
+    axiam_sensitive_free(key);
+}
+
+/* A handler that overran its budget is not answered, although the clock shows the same second. */
+void test_a_reply_past_its_budget_is_not_sent(void) {
+    axiam_sensitive_t *key = signing_key();
+    static script_t s;
+    memset(&s, 0, sizeof(s));
+    s.bodies[s.n_bodies++] = event_with_budget(20, "2026-07-10T12:00:00Z");
+    axiam_reactor_transport_t transport = script_transport(&s);
+    axiam_reactor_config_t config = pinned_config(key);
+
+    long work_ms = 60;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL(AXIAM_OK,
+                      axiam_reactor_serve(&config, &transport, slow_allow, &work_ms, &err));
+    TEST_ASSERT_EQUAL_INT(0, s.published);
+
+    script_free(&s);
+    axiam_sensitive_free(key);
+}
+
 int main(void) {
     FILE *f = fopen(AXIAM_REACTOR_VECTORS, "rb");
     if (!f) {
@@ -1499,6 +1576,8 @@ int main(void) {
     RUN_TEST(test_require_mfa_is_omitted_when_false);
     RUN_TEST(test_reason_and_patch_are_omitted_when_absent);
     RUN_TEST(test_the_nonce_is_inside_the_signed_bytes);
+    RUN_TEST(test_a_quick_reply_across_a_second_boundary_is_sent);
+    RUN_TEST(test_a_reply_past_its_budget_is_not_sent);
     RUN_TEST(test_a_mutate_never_becomes_allow_plus_patch);
     RUN_TEST(test_a_forbidden_patch_key_is_sent_unfiltered);
     RUN_TEST(test_a_patch_is_emitted_in_byte_order);

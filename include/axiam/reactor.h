@@ -262,7 +262,8 @@ typedef struct axiam_reactor_config {
      * through a reimplementation of the thing under test. Leave both NULL in
      * production, where they default to the real clock and a CSPRNG.
      */
-    long (*clock_fn)(void *ctx);      /**< Unix seconds. */
+    long (*clock_fn)(void *ctx);      /**< Unix seconds: freshness and timestamps only; the
+                                       *   `timeout_ms` budget runs on a monotonic clock. */
     void *clock_ctx;
     /** Writes a NUL-terminated nonce into `out` (at least 64 bytes). */
     void (*nonce_fn)(void *ctx, char *out, size_t n);

@@ -768,6 +768,8 @@ axiam_error_kind_t axiam_reactor_serve(const axiam_reactor_config_t *config,
         memset(&delivery, 0, sizeof(delivery));
         if (!transport->next_delivery(transport->ctx, &delivery)) break;
 
+        /* Receipt twice: the wall clock for freshness, the monotonic one for the budget. */
+        double received_ms = axiam_now_ms();
         long received_at = clock_fn(clock_ctx);
         axiam_reactor_verified_t verified;
         axiam_reactor_refusal_t refusal =
@@ -790,9 +792,11 @@ axiam_error_kind_t axiam_reactor_serve(const axiam_reactor_config_t *config,
 
         /* §22.10 rule 4: work whose window has closed is abandoned rather than
          * answered late. The server has already resolved the event by its
-         * failure_policy, and a reply arriving after that is at best ignored. */
+         * failure_policy, and a reply arriving after that is at best ignored. Measured in
+         * milliseconds: the injectable clock reads whole seconds, which would drop a quick reply
+         * when a new second starts and pass a slow one when none does. */
         if (verified.event.timeout_ms > 0 &&
-            (clock_fn(clock_ctx) - received_at) * 1000 > verified.event.timeout_ms) {
+            axiam_now_ms() - received_ms > (double)verified.event.timeout_ms) {
             axiam_reactor_verified_dispose(&verified);
             continue;
         }

@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: the reactor's dispatch budget is measured in milliseconds
+
+- A reply made within `timeout_ms` could be dropped when a new wall-clock second started while the
+  handler ran, and a late one sent when none did. The budget now runs from receipt on a monotonic
+  clock. An injected `clock_fn` still drives freshness and timestamps, no longer the budget.
+
 ### Fixed: a public client can revoke a token
 
 - `axiam_revoke` no longer refuses a client without a secret: it sends `client_id` alone, which
