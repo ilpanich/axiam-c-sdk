@@ -139,6 +139,10 @@ void axiam_client_config_set_accept_permission_tokens(axiam_client_config_t *cfg
     if (cfg) cfg->accept_permission_tokens = accept ? 1 : 0;
 }
 
+void axiam_client_config_set_prefer_strongest_kex(axiam_client_config_t *cfg, int prefer) {
+    if (cfg) cfg->prefer_strongest_kex = prefer ? 1 : 0;
+}
+
 size_t axiam_config_audiences(const axiam_client_config_t *cfg, const char *const **out) {
     if (cfg->expected_audiences) {
         if (out) *out = (const char *const *)cfg->expected_audiences;
@@ -368,6 +372,7 @@ axiam_client_config_t *axiam_client_config_clone(const axiam_client_config_t *sr
     c->expected_audiences_count = c->expected_audiences ? src->expected_audiences_count : 0;
     c->accept_any_tenant_audience = src->accept_any_tenant_audience;
     c->accept_permission_tokens = src->accept_permission_tokens;
+    c->prefer_strongest_kex = src->prefer_strongest_kex;
     c->oidc_client_id = axiam_strdup0(src->oidc_client_id);
     c->oidc_discovery_ttl_s = src->oidc_discovery_ttl_s;
     c->oidc_clock_skew_s = src->oidc_clock_skew_s;

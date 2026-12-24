@@ -129,7 +129,7 @@ static void *pq_curl_ctx(const axiam_client_t *client) {
 
 axiam_post_quantum_kex_t axiam_post_quantum_kex_available(const axiam_client_t *client) {
     axiam_post_quantum_kex_t out = {0};
-    if (!client) out.rest = axiam_curl_pq_group_list() != NULL;
+    if (!client) out.rest = axiam_curl_pq_group_list(0) != NULL;
     else out.rest = axiam_curl_ctx_offers_pq(pq_curl_ctx(client));
     return out;
 }

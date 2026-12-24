@@ -59,6 +59,7 @@ struct axiam_client_config {
     size_t expected_audiences_count;
     int accept_any_tenant_audience;
     int accept_permission_tokens;
+    int prefer_strongest_kex; /* §6.2 rule 8 */
     /* CONTRACT §28.5: the MCP resource-server metadata URL. NULL = §28 is
      * off, and off means every guard behaves byte-for-byte as it did before
      * §28 existed. Setting it makes `expected_audience` mandatory (rule 2),
@@ -504,7 +505,7 @@ int   axiam_curl_transport(void *ctx, const axiam_http_request_t *req,
                            axiam_http_response_t *resp);
 /* CONTRACT.md §6.2: the group list the default transport offers in this runtime (X25519MLKEM768
  * first), or NULL when libcurl's TLS stack cannot offer the hybrid group. No network I/O. */
-const char *axiam_curl_pq_group_list(void);
+const char *axiam_curl_pq_group_list(int strongest);
 /* Nonzero when this ctx offers X25519MLKEM768 (§6.2 rule 4). */
 int   axiam_curl_ctx_offers_pq(void *ctx);
 /* Copy the group the last handshake on this ctx negotiated (§6.2 rule 5); 0 when unknown. */

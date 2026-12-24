@@ -70,6 +70,16 @@ void axiam_client_config_set_expected_issuer(axiam_client_config_t *cfg, const c
 void axiam_client_config_set_expected_audience(axiam_client_config_t *cfg, const char *audience);
 
 /**
+ * §6.2 rule 8 (contract 1.75): offer `SecP384r1MLKEM1024` before `X25519MLKEM768` on this
+ * client's connections. Off by default. It is a preference: no handshake fails because of
+ * it, other clients are not touched, and axiam_post_quantum_kex_available() answers the
+ * same. The cost is a larger first flight (or, with an OpenSSL without the group, nothing:
+ * the default order is used). It is not a FIPS mode or a claim of FIPS compliance. It does
+ * not apply to a transport of your own.
+ */
+void axiam_client_config_set_prefer_strongest_kex(axiam_client_config_t *cfg, int prefer);
+
+/**
  * The expected audience with several values (contract 1.75): a token passes when its `aud`
  * contains at least one of them. A NULL or empty list, or a list with a NULL or blank member,
  * clears it: it never means "any". Setting this and axiam_client_config_set_expected_audience()

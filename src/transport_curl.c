@@ -107,32 +107,51 @@ static size_t header_cb(char *buffer, size_t size, size_t nitems, void *userdata
 }
 
 /*
- * CONTRACT.md §6.2 (contract 1.70): post-quantum key exchange.
+ * CONTRACT.md §6.2 (contracts 1.70 and 1.75): post-quantum key exchange.
  *
- * AXIAM's listeners take the first group IN THE CLIENT'S ORDER, so a session is post-quantum
- * only if this transport asks for X25519MLKEM768 first. The list is applied per easy handle
- * with CURLOPT_SSL_EC_CURVES, which libcurl hands to SSL_CTX_set1_groups_list() on the
- * SSL_CTX it creates for this handle's connections -- never to a process-global setting
- * (rule 3: no OPENSSL_CONF, no default-context or config-file change).
+ * The list is applied per easy handle with CURLOPT_SSL_EC_CURVES, which libcurl hands to
+ * SSL_CTX_set1_groups_list() on the SSL_CTX it creates for this handle's connections --
+ * never to a process-global setting (rule 3). It replaces OpenSSL's whole default list, so
+ * that list's classical groups are named too. No pure ML-KEM group is ever named (rule 7).
+ * The '*' syntax asks for a key share: an X25519 share goes beside the hybrid one, so a
+ * classical-only server answers without a HelloRetryRequest, and none goes for the two
+ * further hybrid groups.
  *
- * The first list is OpenSSL >= 3.5 syntax: '*' asks for a key share, so an X25519 share is
- * sent beside the hybrid one and a classical-only server answers without a
- * HelloRetryRequest (rule 1's SHOULD). The second is the plain form, for an OpenSSL that
- * knows the group (through a provider) but not the '*' syntax. X25519 stays offered as the
- * fallback, then P-256, P-384 and P-521. Below OpenSSL 3.5 both lists are refused, nothing
- * is set, and the handshake uses OpenSSL's default (classical) groups exactly as before.
+ * Which lists an OpenSSL accepts is asked of it at run time, best first. Below 3.5 they are
+ * all refused (unless a provider supplies the group), nothing is set, and the handshake uses
+ * OpenSSL's default classical groups exactly as before.
  */
+#define CLASSICAL_GROUPS "secp256r1:secp384r1:secp521r1:x448:ffdhe2048:ffdhe3072"
+
+/* axiam_client_config_set_prefer_strongest_kex() (rule 8), tried first when it is on. */
+static const char *const STRONGEST_GROUP_LISTS[] = {
+    "*SecP384r1MLKEM1024:*X25519MLKEM768:SecP256r1MLKEM768:*X25519:" CLASSICAL_GROUPS,
+};
+
 static const char *const PQ_GROUP_LISTS[] = {
+    /* OpenSSL 3.5+ (rule 7). */
+    "*X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:*X25519:" CLASSICAL_GROUPS,
+    /* An OpenSSL that has X25519MLKEM768 but not the two further groups, or not the '*'
+     * syntax (a provider). */
     "*X25519MLKEM768:*X25519:secp256r1:secp384r1:secp521r1",
     "X25519MLKEM768:X25519:secp256r1:secp384r1:secp521r1",
 };
+
+#define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 
 /* Length of the leading version token of `s` ("3.5.1" of "3.5.1 1 Jul 2025"). */
 static size_t version_token_len(const char *s) {
     return strspn(s, "0123456789.");
 }
 
-const char *axiam_curl_pq_group_list(void) {
+/* The first of `lists` this SSL_CTX accepts, else NULL. */
+static const char *accepted_list(SSL_CTX *probe, const char *const *lists, size_t n) {
+    for (size_t i = 0; i < n; i++)
+        if (SSL_CTX_set1_groups_list(probe, lists[i]) == 1) return lists[i];
+    return NULL;
+}
+
+const char *axiam_curl_pq_group_list(int strongest) {
     /* libcurl >= 7.73.0 has CURLOPT_SSL_EC_CURVES. */
     const curl_version_info_data *vi = curl_version_info(CURLVERSION_NOW);
     if (!vi || vi->version_num < 0x074900 || !vi->ssl_version) return NULL;
@@ -153,12 +172,9 @@ const char *axiam_curl_pq_group_list(void) {
     if (!probe) return NULL;
     const char *chosen = NULL;
     ERR_set_mark();
-    for (size_t i = 0; i < sizeof(PQ_GROUP_LISTS) / sizeof(PQ_GROUP_LISTS[0]); i++) {
-        if (SSL_CTX_set1_groups_list(probe, PQ_GROUP_LISTS[i]) == 1) {
-            chosen = PQ_GROUP_LISTS[i];
-            break;
-        }
-    }
+    if (strongest)
+        chosen = accepted_list(probe, STRONGEST_GROUP_LISTS, COUNT(STRONGEST_GROUP_LISTS));
+    if (!chosen) chosen = accepted_list(probe, PQ_GROUP_LISTS, COUNT(PQ_GROUP_LISTS));
     ERR_pop_to_mark();
     SSL_CTX_free(probe);
     return chosen;
@@ -235,10 +251,10 @@ void *axiam_curl_ctx_new(const axiam_client_config_t *cfg) {
     }
     /* §4: enable the per-handle in-memory cookie engine. */
     curl_easy_setopt(ctx->curl, CURLOPT_COOKIEFILE, "");
-    /* §6.2: offer X25519MLKEM768 first where this stack can. The setopt is tried here once so
+    /* §6.2: offer hybrid groups where this stack can. The setopt is tried here once so
      * that a libcurl refusing the option makes the capability query answer `false` rather
      * than every request fail; the per-request setopt below then cannot be refused. */
-    const char *groups = axiam_curl_pq_group_list();
+    const char *groups = axiam_curl_pq_group_list(cfg ? cfg->prefer_strongest_kex : 0);
     if (groups && curl_easy_setopt(ctx->curl, CURLOPT_SSL_EC_CURVES, groups) == CURLE_OK)
         ctx->pq_groups = groups;
     return ctx;
@@ -289,7 +305,7 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
      * offers only TLS 1.2 or older fails the handshake. */
     curl_easy_setopt(c, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_3);
 
-    /* §6.2: hybrid group first, on this handle only. Never required (rule 2): a server that
+    /* §6.2: hybrid groups, on this handle only. Never required (rule 2): a server that
      * picks X25519 or P-256 is answered as before. */
     if (ctx->pq_groups) curl_easy_setopt(c, CURLOPT_SSL_EC_CURVES, ctx->pq_groups);
     ctx->kex_group[0] = '\0';

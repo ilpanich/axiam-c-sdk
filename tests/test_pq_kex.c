@@ -16,6 +16,9 @@
  *       because the SDK failed.
  *   (2) X25519-only server -- succeeds everywhere, with and without a §6.1 client
  *       certificate, and the negotiated group reads "x25519".
+ *   (4) the default order (contract 1.75, rule 7): the supported_groups of the ClientHello,
+ *       read by the in-process server, and a SecP256r1MLKEM768-only server.
+ *   (5) prefer_strongest_kex (rule 8).
  *   (3) no global state -- OPENSSL_CONF and the groups a fresh, unrelated SSL_CTX offers
  *       are the same after the SDK built a client and completed handshake (1) (or (2)
  *       where no hybrid server could be started) as before.
@@ -87,6 +90,24 @@ static int bind_listen(int *out_port) {
     return fd;
 }
 
+/* The `supported_groups` of the ClientHello, in the order sent. */
+typedef struct {
+    int n;
+    unsigned groups[32];
+} hello_t;
+
+static int read_hello(SSL *ssl, int *al, void *arg) {
+    (void)al;
+    hello_t *h = arg;
+    const unsigned char *ext = NULL;
+    size_t len = 0;
+    h->n = 0;
+    if (SSL_client_hello_get0_ext(ssl, TLSEXT_TYPE_supported_groups, &ext, &len) && len >= 2)
+        for (size_t i = 2; i + 1 < len && h->n < 32; i += 2)
+            h->groups[h->n++] = (unsigned)ext[i] << 8 | ext[i + 1];
+    return SSL_CLIENT_HELLO_SUCCESS;
+}
+
 /* ---- in-process OpenSSL TLS 1.3 server restricted to one group list ---- */
 
 typedef struct {
@@ -95,6 +116,7 @@ typedef struct {
     int require_client_cert;
     int handshake_ok;
     int saw_client_cert;
+    hello_t hello;
 } srv_t;
 
 /* Whether the linked OpenSSL can serve `groups` at all. */
@@ -124,6 +146,7 @@ static void *server_thread(void *arg) {
     SSL_CTX *ctx = SSL_CTX_new(TLS_server_method());
     if (!ctx) { close(cfd); return NULL; }
     SSL_CTX_set_min_proto_version(ctx, TLS1_3_VERSION);
+    SSL_CTX_set_client_hello_cb(ctx, read_hello, &s->hello);
     if (SSL_CTX_set1_groups_list(ctx, s->groups) != 1 ||
         SSL_CTX_use_certificate_file(ctx, g_server_crt, SSL_FILETYPE_PEM) != 1 ||
         SSL_CTX_use_PrivateKey_file(ctx, g_server_key, SSL_FILETYPE_PEM) != 1) {
@@ -205,6 +228,9 @@ static void stop_go_server(pid_t pid) {
 
 /* ---- the SDK side ---- */
 
+/* Set by the tests of rule 8: whether the next client prefers the strongest group. */
+static int g_prefer_strongest;
+
 static axiam_client_t *new_client(int port, int with_client_cert) {
     char *ca = read_file(g_ca_path);
     TEST_ASSERT_NOT_NULL_MESSAGE(ca, "missing ca.crt (gen_pki fixture not run?)");
@@ -215,6 +241,7 @@ static axiam_client_t *new_client(int port, int with_client_cert) {
     axiam_client_config_set_tenant_slug(cfg, "acme");
     axiam_client_config_set_timeout_ms(cfg, 5000);
     axiam_client_config_set_connect_timeout_ms(cfg, 3000);
+    axiam_client_config_set_prefer_strongest_kex(cfg, g_prefer_strongest);
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_client_config_set_custom_ca(cfg, ca));
     free(ca);
     if (with_client_cert) {
@@ -243,6 +270,7 @@ typedef struct {
     char group[64];
     int server_handshake_ok;
     int server_saw_cert;
+    hello_t hello;
 } outcome_t;
 
 static void do_get(axiam_client_t *c, outcome_t *o) {
@@ -278,6 +306,7 @@ static outcome_t run_openssl(const char *groups, int mtls) {
     axiam_client_free(c);
     o.server_handshake_ok = s.handshake_ok;
     o.server_saw_cert = s.saw_client_cert;
+    o.hello = s.hello;
     return o;
 }
 
@@ -408,6 +437,65 @@ static void test_x25519_only_server(void) {
     }
 }
 
+/* ---- §6.2 required tests 4 and 5 (contract 1.75) ---- */
+
+#define X25519MLKEM768 0x11ECu
+#define SECP256R1MLKEM768 0x11EBu
+#define SECP384R1MLKEM1024 0x11EDu
+#define X25519 0x001Du
+
+static int position(const hello_t *h, unsigned group) {
+    for (int i = 0; i < h->n; i++)
+        if (h->groups[i] == group) return i;
+    return -1;
+}
+
+static void assert_no_pure_mlkem(const hello_t *h) {
+    for (unsigned g = 0x0200; g <= 0x0202; g++) TEST_ASSERT_EQUAL_INT(-1, position(h, g));
+}
+
+/* Whether this stack has all three hybrid groups (OpenSSL 3.5+). */
+static int has_all_hybrids(void) {
+    return openssl_can_serve("X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024");
+}
+
+static void test_default_group_order(void) {
+    outcome_t o = run_openssl("X25519", 0);
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, o.kind);
+    assert_no_pure_mlkem(&o.hello);
+    if (!o.offered || !has_all_hybrids()) TEST_IGNORE_MESSAGE("no hybrid groups in this stack");
+    TEST_ASSERT_EQUAL_INT(0, position(&o.hello, X25519MLKEM768));
+    TEST_ASSERT_EQUAL_INT(1, position(&o.hello, SECP256R1MLKEM768));
+    TEST_ASSERT_EQUAL_INT(2, position(&o.hello, SECP384R1MLKEM1024));
+    TEST_ASSERT_EQUAL_INT(3, position(&o.hello, X25519));
+
+    /* A peer limited to the NIST curves gets a hybrid session (after a retry request). */
+    o = run_openssl("SecP256r1MLKEM768", 0);
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, o.kind);
+    TEST_ASSERT_EQUAL_STRING("SecP256r1MLKEM768", o.group);
+}
+
+static void test_prefer_strongest_kex(void) {
+    int without = axiam_post_quantum_kex_available(NULL).rest;
+    g_prefer_strongest = 1;
+    outcome_t o = run_openssl("X25519", 0);
+    outcome_t mtls = run_openssl("X25519", 1);
+    g_prefer_strongest = 0;
+    outcome_t other = run_openssl("X25519", 0);
+
+    /* It is a preference: an X25519-only server is still reached, everywhere. */
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, o.kind);
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, mtls.kind);
+    TEST_ASSERT_EQUAL_INT(without, o.offered);
+    assert_no_pure_mlkem(&o.hello);
+    if (!o.offered || !has_all_hybrids()) TEST_IGNORE_MESSAGE("no hybrid groups in this stack");
+    TEST_ASSERT_EQUAL_INT(0, position(&o.hello, SECP384R1MLKEM1024));
+    TEST_ASSERT_EQUAL_INT(1, position(&o.hello, X25519MLKEM768));
+    TEST_ASSERT_EQUAL_INT(0, position(&mtls.hello, SECP384R1MLKEM1024));
+    /* Another client of the same process is untouched. */
+    TEST_ASSERT_EQUAL_INT(0, position(&other.hello, X25519MLKEM768));
+}
+
 /* ---- §6.2 required test 3 ---- */
 
 /* What a fresh, unrelated SSL_CTX gets from process-global OpenSSL state. An SDK that
@@ -495,6 +583,8 @@ int main(int argc, char **argv) {
     RUN_TEST(test_query_shape);
     RUN_TEST(test_hybrid_only_server);
     RUN_TEST(test_x25519_only_server);
+    RUN_TEST(test_default_group_order);
+    RUN_TEST(test_prefer_strongest_kex);
     RUN_TEST(test_no_global_tls_state_changed);
     return UNITY_END();
 }
