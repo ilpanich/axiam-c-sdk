@@ -1986,15 +1986,16 @@ def all_doc(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
         "auto-paging form of 27.4 rule 4.\n\n"
         "Starts at `page` (NULL: the first page at the server's default size, "
         "AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the "
-        "same `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until "
-        "the server answers an empty page. Each request is one call of the single-page "
+        "same `search` term, `offset` advanced by the rows received, not by `limit`: the "
+        "server puts at most 200 rows on a page -- until the server answers an empty page "
+        "(or, for a list that ignores the offset, the offset reaches `total`). Each request is one call of the single-page "
         "operation, so each is retried per 16 as that one is.\n\n"
         "Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is "
         "the server's count from the last page, and `request` is the first request. Any "
         "failure ends the walk and is returned, with `*out` NULL: a walk that stopped "
         "half-way is never handed back as though it were the whole set. The whole set is "
         "held in memory; to process a large one page by page, call the single-page form "
-        "with axiam_mgmt_page_next()."
+        "with `offset` advanced by each page's `count`."
     )
     tags = ["@param c The client. Must have an active session (27.4 rule 1)."]
     for p in op_params(namespace, op):
@@ -2011,7 +2012,8 @@ def all_doc(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
 
 
 def emit_all_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
-    """One `_all` implementation: the single-page operation, called until a page is empty."""
+    """One `_all` implementation: the single-page operation, called until a page is empty, each
+    time after the rows received (the server caps a page below a larger requested limit)."""
     item = page_model(op)
     page_t = f"axiam_mgmt_{item}_page_t"
     page_free = f"axiam_mgmt_{item}_page_free"
@@ -2044,6 +2046,11 @@ def emit_all_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
     out.append(f"            {page_free}(one);")
     out.append("            break;")
     out.append("        }")
+    out.append("        long at = req.offset < 0 ? 0 : req.offset;")
+    out.append("        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */")
+    out.append(f"            {page_free}(one);")
+    out.append("            break;")
+    out.append("        }")
     out.append("        void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));")
     out.append("        if (!grown) {")
     out.append(f"            {page_free}(one);")
@@ -2055,9 +2062,10 @@ def emit_all_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
     out.append("        all->items = grown;")
     out.append("        memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));")
     out.append("        all->count += one->count;")
+    out.append("        req = axiam_mgmt_page_next(req);")
+    out.append("        req.offset = at + (long) one->count; /* after what was received */")
     out.append("        one->count = 0; /* the items are all's now; free one's array only */")
     out.append(f"        {page_free}(one);")
-    out.append("        req = axiam_mgmt_page_next(req);")
     out.append("    }")
     out.append("    axiam_mgmt_pin_end(pin);")
     out.append("    if (out) *out = all;")
@@ -2703,7 +2711,7 @@ def emit_test() -> str:
             params = op_params(namespace, op)
             body = example_response(op)
             items = len(body.get("items") or []) if isinstance(body, dict) else 0
-            empty = {"items": [], "total": items, "offset": 50, "limit": 50}
+            empty = {"items": [], "total": items, "offset": items, "limit": 50}
             m = page_model(op)
             fn = f"test_{cname(namespace)}_{cname(opname)}_all_walks_to_the_empty_page"
             blk = [f"static void {fn}(void) {{"]
@@ -2733,7 +2741,7 @@ def emit_test() -> str:
             blk.append("    TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);")
             blk.append("    TEST_ASSERT_EQUAL_INT(3, mgmt_request_count()); /* sign-in + two pages */")
             blk.append(f"    TEST_ASSERT_EQUAL_STRING(\"{expected_path(op)}\", mgmt_last_path());")
-            blk.append('    TEST_ASSERT_NOT_NULL(strstr(mgmt_last_url(), "offset=50"));')
+            blk.append(f'    TEST_ASSERT_NOT_NULL(strstr(mgmt_last_url(), "offset={items}&"));')
             blk.append(f"    TEST_ASSERT_EQUAL_INT({items}, (int) result->count);")
             blk.append(f"    TEST_ASSERT_EQUAL_INT({items}, (int) result->total);")
             blk.append(f"    axiam_mgmt_{m}_page_free(result);")

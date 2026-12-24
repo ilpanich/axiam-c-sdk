@@ -251,10 +251,10 @@ static void test_page_total_is_not_the_item_count(void) {
 static void test_the_auto_pager_walks_to_exhaustion(void) {
     char first[1024], second[1024];
     snprintf(first, sizeof first, "{\"items\":[%s,%s],\"total\":3,\"offset\":0,\"limit\":50}", ROLE_JSON, ROLE_JSON);
-    snprintf(second, sizeof second, "{\"items\":[%s],\"total\":3,\"offset\":50,\"limit\":50}", ROLE_JSON);
+    snprintf(second, sizeof second, "{\"items\":[%s],\"total\":3,\"offset\":2,\"limit\":50}", ROLE_JSON);
     mgmt_mount(200, first);
     mgmt_mount_next(200, second);
-    mgmt_mount_next(200, "{\"items\":[],\"total\":3,\"offset\":100,\"limit\":50}");
+    mgmt_mount_next(200, "{\"items\":[],\"total\":3,\"offset\":3,\"limit\":50}");
     axiam_client_t *c = mgmt_signed_in_client();
     axiam_error_t err;
     axiam_mgmt_role_page_t *all = NULL;
@@ -262,7 +262,8 @@ static void test_the_auto_pager_walks_to_exhaustion(void) {
     /* NULL: from the first page at the server's default size. */
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_roles_list_all(c, NULL, &all, &err));
     TEST_ASSERT_EQUAL_INT(4, mgmt_request_count()); /* sign-in + three pages */
-    static const char *const offsets[] = {"offset=0", "offset=50", "offset=100"};
+    /* Each page starts after the rows received so far. */
+    static const char *const offsets[] = {"offset=0", "offset=2", "offset=3"};
     for (int i = 0; i < 3; i++) {
         TEST_ASSERT_NOT_NULL(strstr(mgmt_url_at(1 + i), offsets[i]));
         TEST_ASSERT_NOT_NULL(strstr(mgmt_url_at(1 + i), "limit=50"));

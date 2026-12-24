@@ -50,6 +50,13 @@ long mgmt_sleep_ms(int i);
  */
 axiam_client_t *mgmt_signed_in_client(void);
 
+/**
+ * Answers every request past the queue with `fn` (the request URL in, status and a malloc'd
+ * body out): a server whose answer depends on the query. mgmt_reset() removes it.
+ */
+typedef void (*mgmt_responder_t)(const char *url, long *status, char **body);
+void mgmt_respond_with(mgmt_responder_t fn);
+
 /** A client that has NOT logged in -- for the rule 1 cases. */
 axiam_client_t *mgmt_anonymous_client(void);
 

@@ -44,15 +44,17 @@ axiam_error_kind_t axiam_organizations_list(axiam_client_t *c, const axiam_mgmt_
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -119,15 +121,17 @@ axiam_error_kind_t axiam_tenants_list(axiam_client_t *c, const axiam_mgmt_call_s
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param scope Per-call `{org_id}`/`{tenant_id}` override, or NULL for the client's own (27.4 rule 3).
@@ -243,15 +247,17 @@ axiam_error_kind_t axiam_users_list(axiam_client_t *c, const axiam_mgmt_page_req
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -436,15 +442,17 @@ axiam_error_kind_t axiam_users_list_lock_reports(axiam_client_t *c, const char *
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param status The `status` query parameter, or NULL to omit it.
@@ -525,15 +533,17 @@ axiam_error_kind_t axiam_groups_list(axiam_client_t *c, const axiam_mgmt_page_re
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -623,15 +633,17 @@ axiam_error_kind_t axiam_groups_list_members(axiam_client_t *c, const char *grou
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param group_id The `{group_id}` path parameter.
@@ -714,15 +726,17 @@ axiam_error_kind_t axiam_groups_list_service_accounts(axiam_client_t *c, const c
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param group_id The `{group_id}` path parameter.
@@ -792,15 +806,17 @@ axiam_error_kind_t axiam_roles_list(axiam_client_t *c, const axiam_mgmt_page_req
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -1092,15 +1108,17 @@ axiam_error_kind_t axiam_permissions_list(axiam_client_t *c, const axiam_mgmt_pa
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -1193,15 +1211,17 @@ axiam_error_kind_t axiam_resources_list(axiam_client_t *c, const axiam_mgmt_page
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -1410,15 +1430,17 @@ axiam_error_kind_t axiam_service_accounts_list(axiam_client_t *c, const axiam_mg
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -1578,15 +1600,17 @@ axiam_error_kind_t axiam_certificates_list(axiam_client_t *c, const axiam_mgmt_p
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -1679,15 +1703,17 @@ axiam_error_kind_t axiam_ca_certificates_list(axiam_client_t *c, const axiam_mgm
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param scope Per-call `{org_id}`/`{tenant_id}` override, or NULL for the client's own (27.4 rule 3).
@@ -1811,15 +1837,17 @@ axiam_error_kind_t axiam_ca_certificates_list_signing_cas(axiam_client_t *c, con
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param scope Per-call `{org_id}`/`{tenant_id}` override, or NULL for the client's own (27.4 rule 3).
@@ -1890,15 +1918,17 @@ axiam_error_kind_t axiam_pgp_keys_list(axiam_client_t *c, const axiam_mgmt_page_
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -2007,15 +2037,17 @@ axiam_error_kind_t axiam_webhooks_list(axiam_client_t *c, const axiam_mgmt_page_
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -2111,15 +2143,17 @@ axiam_error_kind_t axiam_oauth2_clients_list(axiam_client_t *c, const axiam_mgmt
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -2246,15 +2280,17 @@ axiam_error_kind_t axiam_federation_list_configs(axiam_client_t *c, const axiam_
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -2416,15 +2452,17 @@ axiam_error_kind_t axiam_notification_rules_list(axiam_client_t *c, const axiam_
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -2782,15 +2820,17 @@ axiam_error_kind_t axiam_saml_list_service_providers(axiam_client_t *c, const ax
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param scope Per-call `{org_id}`/`{tenant_id}` override, or NULL for the client's own (27.4 rule 3).
@@ -3002,15 +3042,17 @@ axiam_error_kind_t axiam_ssf_list_streams(axiam_client_t *c, const axiam_mgmt_ca
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param scope Per-call `{org_id}`/`{tenant_id}` override, or NULL for the client's own (27.4 rule 3).
@@ -3134,15 +3176,17 @@ axiam_error_kind_t axiam_scim_targets_list(axiam_client_t *c, const axiam_mgmt_p
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -3280,15 +3324,17 @@ axiam_error_kind_t axiam_network_list_segments(axiam_client_t *c, const char *si
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param site The `site` query parameter, or NULL to omit it.
@@ -3379,15 +3425,17 @@ axiam_error_kind_t axiam_network_list_profiles(axiam_client_t *c, const axiam_mg
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -3661,15 +3709,17 @@ axiam_error_kind_t axiam_reactors_list(axiam_client_t *c, const axiam_mgmt_page_
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param page Where the walk starts, or NULL for the first page at the default size.
@@ -3833,15 +3883,17 @@ axiam_error_kind_t axiam_audit_list(axiam_client_t *c, const char *actor_id, con
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param actor_id The `actor_id` query parameter, or NULL to omit it.
@@ -3885,15 +3937,17 @@ axiam_error_kind_t axiam_audit_list_system(axiam_client_t *c, const char *actor_
  *
  * Starts at `page` (NULL: the first page at the server's default size,
  * AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the same
- * `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until the server
- * answers an empty page. Each request is one call of the single-page operation, so each is
- * retried per 16 as that one is.
+ * `search` term, `offset` advanced by the rows received, not by `limit`: the server puts at
+ * most 200 rows on a page -- until the server answers an empty page (or, for a list that
+ * ignores the offset, the offset reaches `total`). Each request is one call of the
+ * single-page operation, so each is retried per 16 as that one is.
  *
  * Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is the
  * server's count from the last page, and `request` is the first request. Any failure ends
  * the walk and is returned, with `*out` NULL: a walk that stopped half-way is never handed
  * back as though it were the whole set. The whole set is held in memory; to process a large
- * one page by page, call the single-page form with axiam_mgmt_page_next().
+ * one page by page, call the single-page form with `offset` advanced by each page's
+ * `count`.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param actor_id The `actor_id` query parameter, or NULL to omit it.

@@ -131,9 +131,9 @@ typedef struct axiam_mgmt_page_req {
 /**
  * The page after `req` — same size and same `search` term, advanced by exactly `limit`.
  *
- * Advancing by the requested limit rather than by the number of items actually returned
- * is deliberate: §27.4 rule 4 stops auto-paging on an EMPTY page, not a short one, and
- * advancing by a short count would re-request rows the caller has already seen.
+ * A request does not know how many rows came back, so this is right only for a `limit` of at
+ * most 200, the most the server puts on a page. With a larger one it skips rows: set the next
+ * `offset` to the page's `request.offset` plus its `count`, or use the `_list_all` form.
  *
  * The `search` pointer is copied as a pointer, not as a string. See
  * `axiam_mgmt_page_req_t`.

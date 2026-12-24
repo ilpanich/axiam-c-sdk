@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: auto-paging skipped rows with a limit above 200
+
+- **Every `axiam_*_list_all()`** continues after the rows received. They stepped by the
+  requested `limit`, but the server puts at most 200 rows on a page. `axiam_mgmt_page_next()`
+  only sees the request and is unchanged: use it with limits up to 200.
+- A walk over a list that ignores the offset (`axiam_organizations_list_all()`) now ends.
+
 ### Fixed: a manifest plan read only the first 200 of each kind
 
 - **Plan and apply read every page** of every list they look up, however small the pages the

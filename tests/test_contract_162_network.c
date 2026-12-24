@@ -627,7 +627,7 @@ static void test_both_lists_return_a_page_with_a_total_and_the_pager_carries_sea
     }
     TEST_ASSERT_TRUE(has_substr(mgmt_url_at(1), "offset=0"));
     TEST_ASSERT_TRUE(has_substr(mgmt_url_at(2), "offset=2"));
-    TEST_ASSERT_TRUE(has_substr(mgmt_url_at(3), "offset=4"));
+    TEST_ASSERT_TRUE(has_substr(mgmt_url_at(3), "offset=3"));
     axiam_mgmt_network_segment_response_page_free(page);
     axiam_client_free(c);
 }

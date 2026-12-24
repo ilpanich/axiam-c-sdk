@@ -464,6 +464,11 @@ axiam_error_kind_t axiam_organizations_list_all(axiam_client_t *c, const axiam_m
             axiam_mgmt_organization_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_organization_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_organization_page_free(one);
@@ -475,9 +480,10 @@ axiam_error_kind_t axiam_organizations_list_all(axiam_client_t *c, const axiam_m
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_organization_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -636,6 +642,11 @@ axiam_error_kind_t axiam_tenants_list_all(axiam_client_t *c, const axiam_mgmt_ca
             axiam_mgmt_tenant_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_tenant_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_tenant_page_free(one);
@@ -647,9 +658,10 @@ axiam_error_kind_t axiam_tenants_list_all(axiam_client_t *c, const axiam_mgmt_ca
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_tenant_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -902,6 +914,11 @@ axiam_error_kind_t axiam_users_list_all(axiam_client_t *c, const axiam_mgmt_page
             axiam_mgmt_user_response_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_user_response_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_user_response_page_free(one);
@@ -913,9 +930,10 @@ axiam_error_kind_t axiam_users_list_all(axiam_client_t *c, const axiam_mgmt_page
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_user_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -1315,6 +1333,11 @@ axiam_error_kind_t axiam_users_list_lock_reports_all(axiam_client_t *c, const ch
             axiam_mgmt_account_lock_report_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_account_lock_report_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_account_lock_report_page_free(one);
@@ -1326,9 +1349,10 @@ axiam_error_kind_t axiam_users_list_lock_reports_all(axiam_client_t *c, const ch
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_account_lock_report_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -1504,6 +1528,11 @@ axiam_error_kind_t axiam_groups_list_all(axiam_client_t *c, const axiam_mgmt_pag
             axiam_mgmt_group_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_group_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_group_page_free(one);
@@ -1515,9 +1544,10 @@ axiam_error_kind_t axiam_groups_list_all(axiam_client_t *c, const axiam_mgmt_pag
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_group_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -1709,6 +1739,11 @@ axiam_error_kind_t axiam_groups_list_members_all(axiam_client_t *c, const char *
             axiam_mgmt_user_response_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_user_response_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_user_response_page_free(one);
@@ -1720,9 +1755,10 @@ axiam_error_kind_t axiam_groups_list_members_all(axiam_client_t *c, const char *
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_user_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -1887,6 +1923,11 @@ axiam_error_kind_t axiam_groups_list_service_accounts_all(axiam_client_t *c, con
             axiam_mgmt_service_account_response_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_service_account_response_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_service_account_response_page_free(one);
@@ -1898,9 +1939,10 @@ axiam_error_kind_t axiam_groups_list_service_accounts_all(axiam_client_t *c, con
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_service_account_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -2026,6 +2068,11 @@ axiam_error_kind_t axiam_roles_list_all(axiam_client_t *c, const axiam_mgmt_page
             axiam_mgmt_role_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_role_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_role_page_free(one);
@@ -2037,9 +2084,10 @@ axiam_error_kind_t axiam_roles_list_all(axiam_client_t *c, const axiam_mgmt_page
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_role_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -2581,6 +2629,11 @@ axiam_error_kind_t axiam_permissions_list_all(axiam_client_t *c, const axiam_mgm
             axiam_mgmt_permission_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_permission_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_permission_page_free(one);
@@ -2592,9 +2645,10 @@ axiam_error_kind_t axiam_permissions_list_all(axiam_client_t *c, const axiam_mgm
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_permission_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -2782,6 +2836,11 @@ axiam_error_kind_t axiam_resources_list_all(axiam_client_t *c, const axiam_mgmt_
             axiam_mgmt_resource_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_resource_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_resource_page_free(one);
@@ -2793,9 +2852,10 @@ axiam_error_kind_t axiam_resources_list_all(axiam_client_t *c, const axiam_mgmt_
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_resource_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -3206,6 +3266,11 @@ axiam_error_kind_t axiam_service_accounts_list_all(axiam_client_t *c, const axia
             axiam_mgmt_service_account_response_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_service_account_response_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_service_account_response_page_free(one);
@@ -3217,9 +3282,10 @@ axiam_error_kind_t axiam_service_accounts_list_all(axiam_client_t *c, const axia
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_service_account_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -3535,6 +3601,11 @@ axiam_error_kind_t axiam_certificates_list_all(axiam_client_t *c, const axiam_mg
             axiam_mgmt_certificate_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_certificate_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_certificate_page_free(one);
@@ -3546,9 +3617,10 @@ axiam_error_kind_t axiam_certificates_list_all(axiam_client_t *c, const axiam_mg
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_certificate_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -3769,6 +3841,11 @@ axiam_error_kind_t axiam_ca_certificates_list_all(axiam_client_t *c, const axiam
             axiam_mgmt_ca_certificate_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_ca_certificate_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_ca_certificate_page_free(one);
@@ -3780,9 +3857,10 @@ axiam_error_kind_t axiam_ca_certificates_list_all(axiam_client_t *c, const axiam
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_ca_certificate_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -4089,6 +4167,11 @@ axiam_error_kind_t axiam_ca_certificates_list_signing_cas_all(axiam_client_t *c,
             axiam_mgmt_ca_certificate_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_ca_certificate_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_ca_certificate_page_free(one);
@@ -4100,9 +4183,10 @@ axiam_error_kind_t axiam_ca_certificates_list_signing_cas_all(axiam_client_t *c,
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_ca_certificate_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -4262,6 +4346,11 @@ axiam_error_kind_t axiam_pgp_keys_list_all(axiam_client_t *c, const axiam_mgmt_p
             axiam_mgmt_pgp_key_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_pgp_key_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_pgp_key_page_free(one);
@@ -4273,9 +4362,10 @@ axiam_error_kind_t axiam_pgp_keys_list_all(axiam_client_t *c, const axiam_mgmt_p
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_pgp_key_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -4495,6 +4585,11 @@ axiam_error_kind_t axiam_webhooks_list_all(axiam_client_t *c, const axiam_mgmt_p
             axiam_mgmt_webhook_response_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_webhook_response_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_webhook_response_page_free(one);
@@ -4506,9 +4601,10 @@ axiam_error_kind_t axiam_webhooks_list_all(axiam_client_t *c, const axiam_mgmt_p
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_webhook_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -4696,6 +4792,11 @@ axiam_error_kind_t axiam_oauth2_clients_list_all(axiam_client_t *c, const axiam_
             axiam_mgmt_o_auth2_client_response_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_o_auth2_client_response_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_o_auth2_client_response_page_free(one);
@@ -4707,9 +4808,10 @@ axiam_error_kind_t axiam_oauth2_clients_list_all(axiam_client_t *c, const axiam_
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_o_auth2_client_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -4966,6 +5068,11 @@ axiam_error_kind_t axiam_federation_list_configs_all(axiam_client_t *c, const ax
             axiam_mgmt_federation_config_response_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_federation_config_response_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_federation_config_response_page_free(one);
@@ -4977,9 +5084,10 @@ axiam_error_kind_t axiam_federation_list_configs_all(axiam_client_t *c, const ax
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_federation_config_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -5276,6 +5384,11 @@ axiam_error_kind_t axiam_notification_rules_list_all(axiam_client_t *c, const ax
             axiam_mgmt_notification_rule_response_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_notification_rule_response_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_notification_rule_response_page_free(one);
@@ -5287,9 +5400,10 @@ axiam_error_kind_t axiam_notification_rules_list_all(axiam_client_t *c, const ax
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_notification_rule_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -6023,6 +6137,11 @@ axiam_error_kind_t axiam_saml_list_service_providers_all(axiam_client_t *c, cons
             axiam_mgmt_saml_service_provider_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_saml_service_provider_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_saml_service_provider_page_free(one);
@@ -6034,9 +6153,10 @@ axiam_error_kind_t axiam_saml_list_service_providers_all(axiam_client_t *c, cons
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_saml_service_provider_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -6508,6 +6628,11 @@ axiam_error_kind_t axiam_ssf_list_streams_all(axiam_client_t *c, const axiam_mgm
             axiam_mgmt_ssf_stream_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_ssf_stream_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_ssf_stream_page_free(one);
@@ -6519,9 +6644,10 @@ axiam_error_kind_t axiam_ssf_list_streams_all(axiam_client_t *c, const axiam_mgm
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_ssf_stream_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -6789,6 +6915,11 @@ axiam_error_kind_t axiam_scim_targets_list_all(axiam_client_t *c, const axiam_mg
             axiam_mgmt_scim_target_response_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_scim_target_response_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_scim_target_response_page_free(one);
@@ -6800,9 +6931,10 @@ axiam_error_kind_t axiam_scim_targets_list_all(axiam_client_t *c, const axiam_mg
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_scim_target_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -7101,6 +7233,11 @@ axiam_error_kind_t axiam_network_list_segments_all(axiam_client_t *c, const char
             axiam_mgmt_network_segment_response_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_network_segment_response_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_network_segment_response_page_free(one);
@@ -7112,9 +7249,10 @@ axiam_error_kind_t axiam_network_list_segments_all(axiam_client_t *c, const char
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_network_segment_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -7327,6 +7465,11 @@ axiam_error_kind_t axiam_network_list_profiles_all(axiam_client_t *c, const axia
             axiam_mgmt_network_reply_profile_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_network_reply_profile_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_network_reply_profile_page_free(one);
@@ -7338,9 +7481,10 @@ axiam_error_kind_t axiam_network_list_profiles_all(axiam_client_t *c, const axia
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_network_reply_profile_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -7927,6 +8071,11 @@ axiam_error_kind_t axiam_reactors_list_all(axiam_client_t *c, const axiam_mgmt_p
             axiam_mgmt_reactor_response_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_reactor_response_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_reactor_response_page_free(one);
@@ -7938,9 +8087,10 @@ axiam_error_kind_t axiam_reactors_list_all(axiam_client_t *c, const axiam_mgmt_p
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_reactor_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -8293,6 +8443,11 @@ axiam_error_kind_t axiam_audit_list_all(axiam_client_t *c, const char *actor_id,
             axiam_mgmt_audit_log_entry_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_audit_log_entry_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_audit_log_entry_page_free(one);
@@ -8304,9 +8459,10 @@ axiam_error_kind_t axiam_audit_list_all(axiam_client_t *c, const char *actor_id,
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_audit_log_entry_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
@@ -8392,6 +8548,11 @@ axiam_error_kind_t axiam_audit_list_system_all(axiam_client_t *c, const char *ac
             axiam_mgmt_audit_log_entry_page_free(one);
             break;
         }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
+            axiam_mgmt_audit_log_entry_page_free(one);
+            break;
+        }
         void *grown = realloc(all->items, (all->count + one->count) * sizeof(*all->items));
         if (!grown) {
             axiam_mgmt_audit_log_entry_page_free(one);
@@ -8403,9 +8564,10 @@ axiam_error_kind_t axiam_audit_list_system_all(axiam_client_t *c, const char *ac
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_audit_log_entry_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
