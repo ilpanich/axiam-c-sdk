@@ -174,6 +174,9 @@ axiam_error_kind_t axiam_config_check_audience(const axiam_client_config_t *cfg,
     else if (cfg->expected_audience && cfg->expected_audiences &&
              !all_equal(audiences, n, cfg->expected_audience))
         why = "set_expected_audience and set_expected_audiences name different audiences";
+    /* §28.5 rule 3: the document announces one resource, so the guard admits one audience. */
+    else if (cfg->resource_metadata_url && n > 1 && !all_equal(audiences, n, audiences[0]))
+        why = "exactly one value, the document's resource, is allowed with resource_metadata_url";
     if (!why) return AXIAM_OK;
     axiam_local_refusal(err, operation, "expected_audience", why);
     return AXIAM_ERR_NETWORK;

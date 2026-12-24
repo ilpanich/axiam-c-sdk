@@ -166,6 +166,44 @@ static void expect_verify_refused(axiam_client_config_t *cfg) {
     axiam_client_free(c);
 }
 
+/* §28.5 rule 3: the document announces one resource, so the guard admits one audience. */
+static void test_a_metadata_url_with_several_audiences_fails(void) {
+    static const char *two[] = {"https://mcp.example.com", "axiam:user"};
+    static const char *same[] = {"https://mcp.example.com", "https://mcp.example.com"};
+    axiam_client_config_t *cfg = base_config();
+    axiam_client_config_set_expected_audiences(cfg, two, 2);
+    axiam_client_config_set_resource_metadata_url(cfg, "https://mcp.example.com/.well-known/x");
+    expect_refused(cfg, "exactly one value");
+
+    cfg = base_config();
+    axiam_client_config_set_expected_audiences(cfg, same, 2);
+    axiam_client_config_set_resource_metadata_url(cfg, "https://mcp.example.com/.well-known/x");
+    axiam_client_t *c = client_of(cfg);
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_OK, axiam_guard_init(c, &err), err.message);
+    axiam_client_free(c);
+}
+
+/* §11.2 rule 13: with no subject there is no call, since the server would then decide for this
+ * application's own account. */
+static void test_an_empty_subject_is_refused_without_a_call(void) {
+    char payload[256];
+    snprintf(payload, sizeof(payload),
+             "{\"sub\":\"\",\"aud\":\"a\",\"tenant_id\":\"%s\",\"exp\":%lld}",
+             AXIAM_TEST_TENANT_ID, (long long)time(NULL) + 900);
+    char *token = NULL;
+    free(g.jwks);
+    TEST_ASSERT_EQUAL_INT(0, jwt_make_hdr("k1", "at+jwt", payload, &token, &g.jwks));
+    axiam_client_t *c = guard_client("a", 0);
+    axiam_headers_t *h = bearer(token);
+    TEST_ASSERT_EQUAL_INT(AXIAM_GUARD_UNAUTHENTICATED,
+                          axiam_require_access(c, h, "a", RESOURCE, NULL));
+    TEST_ASSERT_EQUAL_INT(0, g.checks);
+    axiam_kv_free(h);
+    free(token);
+    axiam_client_free(c);
+}
+
 static void test_start_without_audience_or_opt_out_fails(void) {
     const char *blank_member[] = {"a", ""};
     for (int variant = 0; variant < 5; variant++) {
@@ -428,6 +466,8 @@ static void test_the_uma_loop(void) {
 int main(void) {
     jwt_keep_key();
     UNITY_BEGIN();
+    RUN_TEST(test_a_metadata_url_with_several_audiences_fails);
+    RUN_TEST(test_an_empty_subject_is_refused_without_a_call);
     RUN_TEST(test_start_without_audience_or_opt_out_fails);
     RUN_TEST(test_start_with_audience_and_opt_out_fails);
     RUN_TEST(test_the_two_audience_forms_must_name_one_set);
