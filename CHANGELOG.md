@@ -46,6 +46,9 @@ contract and does not claim conformance to 1.75.
 - `axiam_client_config_clone()`, and so `axiam_client_new()`, fail when copying a setting runs out
   of memory. The copy was left out before: no issuer check without `expected_issuer`, the system
   roots without `custom_ca_pem`.
+- Time claims (contract 1.75): a logout token with an unusable `iat` or `nbf` is refused (it was
+  accepted, `iat` reported as 0), as is a SET with one; a fraction of `nbf` or `iat` rounds up; a
+  permission entry's `exp` may be any NumericDate, a fraction included.
 
 ### Added
 

@@ -179,6 +179,14 @@ static long long json_int(const cJSON *root, const char *name, long long fallbac
     return axiam_numeric_date(v, &date) ? (long long)date : fallback;
 }
 
+/* `nbf` / `iat`: as json_int(), rounding a fraction up. */
+static long long json_date_up(const cJSON *root, const char *name, long long fallback) {
+    double date;
+    return axiam_numeric_date(cJSON_GetObjectItemCaseSensitive(root, name), &date)
+               ? axiam_date_up(date)
+               : fallback;
+}
+
 /* Copy a JSON array of strings. Also accepts a bare string, which is how `aud`
  * arrives for a single audience (RFC 7519 §4.1.3 permits both). */
 static char **json_str_array(const cJSON *root, const char *name, size_t *out_count) {
@@ -296,7 +304,7 @@ static axiam_error_kind_t check_id_claims(axiam_client_t *c, cJSON *root,
     long long now = (long long)time(NULL);
     long skew = oidc_clock_skew(c);
     long long exp = json_int(root, "exp", -1);
-    long long iat = json_int(root, "iat", -1);
+    long long iat = json_date_up(root, "iat", -1);
     if (exp < 0) {
         return id_token_fail(err, AXIAM_OIDC_REASON_TOKEN_EXPIRED,
                              "id_token has no usable exp claim");
@@ -315,7 +323,7 @@ static axiam_error_kind_t check_id_claims(axiam_client_t *c, cJSON *root,
     const cJSON *nbf = cJSON_GetObjectItemCaseSensitive(root, "nbf");
     if (nbf) {
         double date;
-        if (!axiam_numeric_date(nbf, &date) || (long long)date > now + skew) {
+        if (!axiam_numeric_date(nbf, &date) || axiam_date_up(date) > now + skew) {
             return id_token_fail(err, AXIAM_OIDC_REASON_TOKEN_EXPIRED,
                                  "id_token is not yet valid");
         }
@@ -351,7 +359,7 @@ static axiam_id_token_claims_t *build_claims(cJSON *root, const char *raw) {
     out->issuer = json_str(root, "iss");
     out->audience = json_str_array(root, "aud", &out->audience_count);
     out->expires_at = json_int(root, "exp", 0);
-    out->issued_at = json_int(root, "iat", 0);
+    out->issued_at = json_date_up(root, "iat", 0);
     out->nonce = json_str(root, "nonce");
     out->authorized_party = json_str(root, "azp");
     /* `email` and `tenant_id`: STILL PARSED, and NULL against AXIAM as of

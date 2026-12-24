@@ -383,7 +383,7 @@ void test_an_out_of_range_exp_is_rejected(void) {
         char payload[1024];
         snprintf(payload, sizeof(payload),
                  "{\"exp\":%s,\"iss\":\"" OIDC_ISSUER "\",\"aud\":\"" OIDC_CLIENT_ID "\","
-                 "\"sid\":\"s\",\"jti\":\"j\",\"iat\":1e300," LOGOUT_EVENTS "}", values[v]);
+                 "\"sid\":\"s\",\"jti\":\"j\",\"iat\":1," LOGOUT_EVENTS "}", values[v]);
         mint(payload);
         axiam_client_t *c = oidc_make_client();
         axiam_verified_logout_token_t t;
@@ -430,6 +430,25 @@ void test_a_present_sid_or_sub_that_names_nothing_is_refused(void) {
     TEST_ASSERT_NULL(t.subject);
     TEST_ASSERT_NULL(t.jwt_id);
     TEST_ASSERT_EQUAL_INT(0, t.issued_at);
+    axiam_verified_logout_token_dispose(&t);
+}
+
+/* §10.1 "Time claims": an `iat` or `nbf` that is present and unusable refuses the token. */
+void test_an_unusable_iat_or_nbf_is_refused_and_a_fraction_rounds_up(void) {
+    static const char *const values[] = {"1e300", "1e400", "-1", "253402300800",
+                                         "\"recently\"", "null"};
+    static const char *const names[] = {"iat", "nbf"};
+    for (size_t n = 0; n < 2; n++) {
+        for (size_t v = 0; v < sizeof(values) / sizeof(values[0]); v++) {
+            char members[120];
+            snprintf(members, sizeof(members), ",\"sid\":\"s\",\"%s\":%s", names[n], values[v]);
+            axiam_verified_logout_token_t t;
+            TEST_ASSERT_EQUAL_MESSAGE(AXIAM_ERR_AUTH, verdict(members, &t), members);
+        }
+    }
+    axiam_verified_logout_token_t t;
+    TEST_ASSERT_EQUAL(AXIAM_OK, verdict(",\"sid\":\"s\",\"iat\":1760000000.25", &t));
+    TEST_ASSERT_EQUAL_INT(1760000001, (int)t.issued_at);
     axiam_verified_logout_token_dispose(&t);
 }
 
@@ -485,6 +504,7 @@ int main(void) {
     RUN_TEST(test_a_key_with_a_numeric_alg_verifies_no_logout_token);
     RUN_TEST(test_an_out_of_range_exp_is_rejected);
     RUN_TEST(test_a_present_sid_or_sub_that_names_nothing_is_refused);
+    RUN_TEST(test_an_unusable_iat_or_nbf_is_refused_and_a_fraction_rounds_up);
     RUN_TEST(test_a_logout_token_payload_that_is_not_an_object_is_rejected);
     RUN_TEST(test_a_bad_signature_is_rejected);
     return UNITY_END();

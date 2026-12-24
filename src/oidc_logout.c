@@ -167,6 +167,17 @@ axiam_error_kind_t axiam_verify_logout_token(axiam_client_t *client, const char 
                            "1.0 §2.4 forbids (§12.7.3 rule 4)");
     }
 
+    /* §10.1 "Time claims": every time claim present is a usable NumericDate, checked before
+     * any time comparison. `iat` and `nbf` are not required here. */
+    const cJSON *iat = cJSON_GetObjectItemCaseSensitive(root, "iat");
+    const cJSON *nbf = cJSON_GetObjectItemCaseSensitive(root, "nbf");
+    double issued = 0, not_before = 0;
+    if ((iat && !axiam_numeric_date(iat, &issued)) ||
+        (nbf && !axiam_numeric_date(nbf, &not_before))) {
+        cJSON_Delete(root);
+        return logout_fail(err, "logout token has a malformed iat or nbf claim");
+    }
+
     /* Rule 6. AXIAM issues a 120 s lifetime; the same §13-style tolerance the
      * ID-token path uses applies. */
     const cJSON *exp = cJSON_GetObjectItemCaseSensitive(root, "exp");
@@ -194,7 +205,6 @@ axiam_error_kind_t axiam_verify_logout_token(axiam_client_t *client, const char 
     }
 
     const cJSON *jti = cJSON_GetObjectItemCaseSensitive(root, "jti");
-    const cJSON *iat = cJSON_GetObjectItemCaseSensitive(root, "iat");
     out->sid = have_sid ? axiam_strdup0(sid->valuestring) : NULL;
     out->subject = have_sub ? axiam_strdup0(sub->valuestring) : NULL;
     /* Rule 7: surfaced so the RP can dedup. This SDK deliberately does NOT dedup
@@ -205,8 +215,7 @@ axiam_error_kind_t axiam_verify_logout_token(axiam_client_t *client, const char 
     out->jwt_id = (cJSON_IsString(jti) && jti->valuestring[0])
                       ? axiam_strdup0(jti->valuestring) : NULL;
     out->issuer = axiam_strdup0(iss->valuestring);
-    double issued = 0;
-    out->issued_at = axiam_numeric_date(iat, &issued) ? (long long)issued : 0;
+    out->issued_at = iat ? axiam_date_up(issued) : 0;
     cJSON_Delete(root);
 
     if (!out->issuer || (have_sid && !out->sid) || (have_sub && !out->subject)) {

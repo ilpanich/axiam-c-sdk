@@ -567,9 +567,11 @@ static axiam_error_kind_t verify_inner(axiam_ssf_receiver_t *r, const char *set,
     {
         /* "Accept only if inside", as doubles: NaN and the infinities fail, and nothing is
          * converted to an integer before it is known to be in range. */
-        double now = (double)receiver_now(r), issued = iat->valuedouble;
-        if (!(issued >= now - (double)r->window_s && issued <= now + SSF_MAX_IAT_AHEAD_S &&
-              issued <= (double)LONG_MAX)) {
+        const cJSON *nbf = cJSON_GetObjectItemCaseSensitive(claims, "nbf");
+        double now = (double)receiver_now(r), issued = 0, not_before = 0;
+        if (!(axiam_numeric_date(iat, &issued) &&
+              (!nbf || axiam_numeric_date(nbf, &not_before)) &&
+              issued >= now - (double)r->window_s && issued <= now + SSF_MAX_IAT_AHEAD_S)) {
             kind = refuse(AXIAM_SSF_REASON_INVALID_REQUEST, "iat is outside the accepted range",
                           out_reason, err);
             goto done;
@@ -593,7 +595,7 @@ static axiam_error_kind_t verify_inner(axiam_ssf_receiver_t *r, const char *set,
     /* Build the result BEFORE recording the jti, so an allocation failure here cannot
      * leave a SET recorded that the caller never received. */
     out->jti = axiam_strdup0(jti->valuestring);
-    out->iat = (long)iat->valuedouble;
+    out->iat = axiam_long_from_number((double)axiam_date_up(iat->valuedouble));
     out->iss = axiam_strdup0(iss->valuestring);
     out->aud = cJSON_PrintUnformatted(aud);
     const cJSON *txn = cJSON_GetObjectItemCaseSensitive(claims, "txn");

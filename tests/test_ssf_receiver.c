@@ -1418,6 +1418,44 @@ static void test_a_poll_leaving_sets_unjudged_emits_ssf_unjudged(void) {
     axiam_client_free(c);
 }
 
+/* Contract 1.75 "Time claims": `iat` is a NumericDate (a fraction rounds up, a negative one is
+ * refused however wide the window), and a `nbf` that is present must be one too. */
+static void test_the_signed_time_claims_of_a_set(void) {
+    axiam_client_t *c = make_client();
+    axiam_ssf_receiver_config_t cfg;
+    memset(&cfg, 0, sizeof cfg);
+    cfg.issuer = ISSUER;
+    cfg.audience = AUDIENCE;
+    cfg.jwks_uri = JWKS_URI;
+    cfg.replay_window_s = 2000000000L;
+    axiam_error_t err;
+    axiam_ssf_receiver_t *r = axiam_ssf_receiver_new(c, &cfg, &err);
+    TEST_ASSERT_NOT_NULL(r);
+    axiam_ssf_reason_t reason;
+    char jti[33];
+
+    random_jti(jti);
+    char *set = set_issued_at("-1", jti);
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, verify(r, set, &reason));
+    free(set);
+
+    random_jti(jti);
+    set = set_issued_at("1760000000,\"nbf\":\"soon\"", jti);
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, verify(r, set, &reason));
+    free(set);
+
+    random_jti(jti);
+    set = set_issued_at("1759999999.25", jti);
+    axiam_security_event_t ev;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_ssf_verify_set(r, set, &ev, &reason, &err));
+    TEST_ASSERT_EQUAL_INT(1760000000, (int) ev.iat);
+    axiam_security_event_dispose(&ev);
+    free(set);
+    axiam_ssf_receiver_free(r);
+    axiam_client_free(c);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_a_valid_set_verifies_and_every_field_is_the_claims);
@@ -1445,5 +1483,6 @@ int main(void) {
     RUN_TEST(test_p6_a_failed_fill_counts_and_a_set_inside_the_minute_makes_no_fetch);
     RUN_TEST(test_p6_a_failed_refresh_of_an_expired_cache_counts);
     RUN_TEST(test_a_poll_leaving_sets_unjudged_emits_ssf_unjudged);
+    RUN_TEST(test_the_signed_time_claims_of_a_set);
     return UNITY_END();
 }

@@ -296,7 +296,7 @@ static const char *valid_entry(void) {
 static const char *const UNREADABLE[] = {
     "null", "\"read\"", "{}", "[1]", "[{\"resource_id\":\"x\",\"resource_scopes\":[],\"exp\":1}]",
     "[{\"resource_id\":\"" RESOURCE "\",\"resource_scopes\":[1],\"exp\":1}]",
-    "[{\"resource_id\":\"" RESOURCE "\",\"resource_scopes\":[],\"exp\":1.5}]",
+    "[{\"resource_id\":\"" RESOURCE "\",\"resource_scopes\":[],\"exp\":\"1\"}]",
     "[{\"resource_id\":\"" RESOURCE "\",\"resource_scopes\":[],\"exp\":1e300}]",
     "[{\"resource_id\":\"" RESOURCE "\",\"resource_scopes\":[]}]",
 };
@@ -324,6 +324,15 @@ static void test_the_opt_in_admits_a_well_formed_claim_only(void) {
     TEST_ASSERT_EQUAL_INT(200, auth_status(c, rpt("[]")));
     for (size_t i = 0; i < sizeof(UNREADABLE) / sizeof(UNREADABLE[0]); i++)
         TEST_ASSERT_EQUAL_INT_MESSAGE(401, auth_status(c, rpt(UNREADABLE[i])), UNREADABLE[i]);
+    /* `exp` is a NumericDate (contract 1.75): 5.0, 1e10 and fractions are all readable. */
+    static const char *const readable[] = {"5.0", "1e10", "1.5", "4102444800.25"};
+    for (size_t i = 0; i < sizeof(readable) / sizeof(readable[0]); i++) {
+        char permissions[200];
+        snprintf(permissions, sizeof(permissions),
+                 "[{\"resource_id\":\"" RESOURCE "\",\"resource_scopes\":[],\"exp\":%s}]",
+                 readable[i]);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(200, auth_status(c, rpt(permissions)), readable[i]);
+    }
     /* The identity (the verified claims) carries the list; an ordinary one has no member. */
     char *token = token_of(valid_entry()), *claims = NULL;
     axiam_error_t err;

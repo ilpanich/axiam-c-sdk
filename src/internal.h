@@ -108,6 +108,12 @@ size_t axiam_config_audiences(const axiam_client_config_t *cfg, const char *cons
  * out-of-range double to an integer. Returns 1 and fills `out` when usable. */
 struct cJSON;
 int axiam_numeric_date(const struct cJSON *item, double *out);
+/* A usable NumericDate in whole seconds, rounded UP: for `nbf` and `iat`, so that a fraction
+ * never lets a token live longer (`exp` rounds down, which the plain conversion does). */
+static inline long long axiam_date_up(double date) {
+    long long whole = (long long)date;
+    return (double)whole < date ? whole + 1 : whole;
+}
 /* §12.4 rule 1a: the algorithms this SDK accepts, fixed at compile time. */
 #define AXIAM_JWT_ALG "EdDSA"
 /* 1 when a JWK is an Ed25519 signature key this SDK may use (§12.4 rule 1c): `kty` OKP, `crv`

@@ -341,17 +341,16 @@ static int audience_accepted(const cJSON *aud, const axiam_client_config_t *cfg)
 }
 
 /* §10.1 rule 14, the opt-in: the `permissions` claim an RPT may be admitted with is an array of
- * `{resource_id: UUID, resource_scopes: [string], exp: integer}`. */
+ * `{resource_id: UUID, resource_scopes: [string], exp: NumericDate}`. */
 static int permissions_well_formed(const cJSON *permissions) {
     if (!cJSON_IsArray(permissions)) return 0;
     const cJSON *entry = NULL;
     cJSON_ArrayForEach(entry, permissions) {
         const cJSON *id = cJSON_GetObjectItemCaseSensitive(entry, "resource_id");
         const cJSON *scopes = cJSON_GetObjectItemCaseSensitive(entry, "resource_scopes");
-        double exp;
+        double exp; /* any NumericDate, a fraction included (contract 1.75, "Time claims") */
         if (!cJSON_IsString(id) || !oidc_is_uuid(id->valuestring) || !cJSON_IsArray(scopes) ||
-            !axiam_numeric_date(cJSON_GetObjectItemCaseSensitive(entry, "exp"), &exp) ||
-            exp != (double)(long long)exp)
+            !axiam_numeric_date(cJSON_GetObjectItemCaseSensitive(entry, "exp"), &exp))
             return 0;
         const cJSON *scope = NULL;
         cJSON_ArrayForEach(scope, scopes)

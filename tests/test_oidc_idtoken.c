@@ -595,6 +595,36 @@ void test_an_id_token_that_names_nobody_is_refused(void) {
     }
 }
 
+/* §10.1 "Time claims": `iat` and `nbf` round UP. Half a second beyond the tolerance is beyond
+ * it. Repeated when the clock ticked over between minting and judging. */
+void test_a_fraction_of_iat_and_nbf_rounds_up(void) {
+    static const char *const names[] = {"iat", "nbf"};
+    for (size_t n = 0; n < 2; n++) {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            long long now = (long long)time(NULL);
+            char payload[512];
+            snprintf(payload, sizeof(payload),
+                     "{\"iss\":\"" OIDC_ISSUER "\",\"aud\":\"" OIDC_CLIENT_ID "\",\"sub\":\"u\","
+                     "\"exp\":%lld,\"%s\":%lld.5,%s\"nonce\":\"the-nonce\"}",
+                     now + 900, names[n], now + AXIAM_OIDC_MAX_CLOCK_SKEW_S,
+                     n ? "\"iat\":1760000000," : "");
+            oidc_reset();
+            mint(payload);
+            axiam_client_t *c = oidc_make_client();
+            axiam_error_t err;
+            axiam_oidc_token_set_t set;
+            axiam_error_kind_t kind =
+                exchange_with_id_token(c, g_token, "the-nonce", &set, &err);
+            axiam_oidc_token_set_dispose(&set);
+            axiam_client_free(c);
+            if ((long long)time(NULL) != now) continue;
+            TEST_ASSERT_EQUAL_MESSAGE(AXIAM_ERR_AUTH, kind, names[n]);
+            break;
+        }
+    }
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_a_valid_id_token_yields_claims_and_preserves_unknown_ones);
@@ -620,5 +650,6 @@ int main(void) {
     RUN_TEST(test_rule_6_an_absent_nonce_is_rejected_for_the_exchange);
     RUN_TEST(test_rule_6_is_skipped_for_a_refresh_issued_id_token);
     RUN_TEST(test_an_id_token_that_names_nobody_is_refused);
+    RUN_TEST(test_a_fraction_of_iat_and_nbf_rounds_up);
     return UNITY_END();
 }
