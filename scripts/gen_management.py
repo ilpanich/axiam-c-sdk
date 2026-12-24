@@ -1343,8 +1343,10 @@ def emit_parse_field(f: dict[str, Any], indent: str = "    ") -> list[str]:
         # cannot reach a log line by way of an ordinary struct member.
         o.append(f"{indent}if (cJSON_IsString(item)) out->{n} = axiam_sensitive_new(item->valuestring);")
     elif kind in {"long", "double"}:
-        cast = "(long)" if kind == "long" else "(double)"
-        o.append(f"{indent}if (cJSON_IsNumber(item)) {{ out->{n} = {cast} item->valuedouble;")
+        # A `long` is clamped: converting an out-of-range double is undefined behaviour.
+        value = ("axiam_long_from_number(item->valuedouble)" if kind == "long"
+                 else "item->valuedouble")
+        o.append(f"{indent}if (cJSON_IsNumber(item)) {{ out->{n} = {value};")
         if not f["required"]:
             o.append(f"{indent}    out->has_{n} = 1; }}")
         else:

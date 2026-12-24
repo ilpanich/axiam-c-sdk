@@ -536,6 +536,26 @@ void test_no_operation_calls_the_userinfo_endpoint(void) {
     axiam_client_free(c);
 }
 
+/* A number from the server beyond the C type is clamped, never converted out of range. */
+void test_huge_federation_lifetimes_are_clamped(void) {
+    g_oidc.sso_start_answer = (oidc_answer_t){200,
+        "{\"authorize_url\":\"https://idp.test/a\",\"state\":\"s\",\"expires_in_secs\":1e300}", 0};
+    g_oidc.sso_complete_answer = (oidc_answer_t){200,
+        "{\"user_id\":\"u\",\"session_id\":\"s\",\"expires_in\":-1e300}", 0};
+    axiam_client_t *c = oidc_make_client_ex(OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, NULL, "acme");
+    axiam_error_t err;
+    axiam_sso_start_result_t start;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_sso_start(c, "fed-1", OIDC_REDIRECT_URI, &start, &err));
+    TEST_ASSERT_EQUAL_INT(2147483647, start.expires_in_secs);
+    axiam_sso_start_result_dispose(&start);
+    axiam_sso_complete_result_t done;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_sso_complete(c, "code", "s", &done, &err));
+    TEST_ASSERT_EQUAL_INT(0, done.expires_in);
+    axiam_sso_complete_result_dispose(&done);
+    axiam_client_free(c);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_discovery_reads_every_endpoint_from_the_document);
@@ -561,5 +581,6 @@ int main(void) {
     RUN_TEST(test_sso_start_carries_slug_context_in_a_json_body);
     RUN_TEST(test_sso_complete_round_trips_state_and_returns_no_token_material);
     RUN_TEST(test_no_operation_calls_the_userinfo_endpoint);
+    RUN_TEST(test_huge_federation_lifetimes_are_clamped);
     return UNITY_END();
 }

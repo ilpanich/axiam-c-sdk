@@ -442,7 +442,8 @@ static axiam_error_kind_t webauthn_finish_login(axiam_client_t *client, const ch
             cJSON_IsString(refresh) && refresh->valuestring ? refresh->valuestring : "");
         out->session_id = axiam_strdup0(
             cJSON_IsString(session) && session->valuestring ? session->valuestring : "");
-        out->expires_in = cJSON_IsNumber(expires) ? (long)expires->valuedouble : 0L;
+        out->expires_in =
+            cJSON_IsNumber(expires) ? axiam_lifetime_from_number(expires->valuedouble) : 0L;
 
         /* All-or-nothing, and the session is NOT adopted on this path. The
          * ceremony did succeed server-side, but a caller holding a result whose

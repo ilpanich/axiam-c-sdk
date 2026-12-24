@@ -355,6 +355,20 @@ static void test_resolve_ids_decode_failure_preserves_prior_values(void) {
     axiam_client_free(c);
 }
 
+/* A number from the server beyond the C type is clamped, never converted out of range. */
+static void test_a_huge_login_lifetime_is_clamped(void) {
+    g.login_status = 200;
+    g.login_body = "{\"session_id\":\"s\",\"expires_in\":1e300}";
+    axiam_client_t *c = make_client();
+    axiam_error_t err;
+    axiam_login_result_t res;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_login(c, "alice", "pw", &res, &err));
+    TEST_ASSERT_EQUAL_INT(2147483647, res.expires_in);
+    axiam_login_result_dispose(&res);
+    axiam_client_free(c);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_client_new_null_cfg_fails);
@@ -371,5 +385,6 @@ int main(void) {
     RUN_TEST(test_resolve_ids_cookie_with_attributes);
     RUN_TEST(test_resolve_ids_missing_axiam_access_cookie);
     RUN_TEST(test_resolve_ids_decode_failure_preserves_prior_values);
+    RUN_TEST(test_a_huge_login_lifetime_is_clamped);
     return UNITY_END();
 }

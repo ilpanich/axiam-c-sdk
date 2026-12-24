@@ -464,7 +464,7 @@ axiam_error_kind_t oidc_parse_token_set(axiam_client_t *c, const char *json,
     out->access_token = axiam_sensitive_new(access->valuestring);
     out->token_type = json_str(root, "token_type");
     if (!out->token_type) out->token_type = axiam_strdup0("Bearer");
-    out->expires_in = (long)json_int(root, "expires_in", 0);
+    out->expires_in = axiam_lifetime_from_number((double)json_int(root, "expires_in", 0));
     out->scope = json_str(root, "scope");
     const cJSON *refresh = cJSON_GetObjectItemCaseSensitive(root, "refresh_token");
     if (cJSON_IsString(refresh) && refresh->valuestring[0]) {

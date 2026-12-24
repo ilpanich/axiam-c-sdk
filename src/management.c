@@ -142,7 +142,7 @@ long axiam_mgmt_page_total(const cJSON *envelope, long item_count) {
         /* §27.4 rule 4: `total` is the SERVER's count across every page. Falling back to
          * the item count when the server sent none is the only honest default -- but the
          * two are never conflated when the server DID say. */
-        if (cJSON_IsNumber(t)) return (long) t->valuedouble;
+        if (cJSON_IsNumber(t)) return axiam_long_from_number(t->valuedouble);
     }
     return item_count;
 }

@@ -617,6 +617,24 @@ void axiam_oidc_client_dispose(axiam_client_t *c);
 
 /* ---- Small helpers ---- */
 char *axiam_strdup0(const char *s); /* strdup that tolerates NULL -> NULL */
+
+/* Every number the server sends that becomes a `long` goes through this. A value the type
+ * cannot hold is CLAMPED, not refused: refusing would fail a whole response (a token already
+ * issued, a page of objects) over one absurd member. */
+long axiam_long_clamped(double d, long lo, long hi);
+/* The longest lifetime, in seconds, and the longest poll interval: small enough that the
+ * deadline and millisecond arithmetic done with them cannot overflow. */
+#define AXIAM_MAX_LIFETIME_S 2147483647L
+#define AXIAM_MAX_POLL_INTERVAL_S 2000000L
+static inline long axiam_long_from_number(double d) {
+    return axiam_long_clamped(d, LONG_MIN, LONG_MAX);
+}
+static inline long axiam_lifetime_from_number(double d) {
+    return axiam_long_clamped(d, 0, AXIAM_MAX_LIFETIME_S);
+}
+static inline long axiam_interval_from_number(double d) {
+    return axiam_long_clamped(d, 0, AXIAM_MAX_POLL_INTERVAL_S);
+}
 int   axiam_str_ieq(const char *a, const char *b);
 
 /* RFC 4122 textual-form check (defined in oidc.c, shared here for CONTRACT.md §5.2

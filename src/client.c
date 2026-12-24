@@ -603,7 +603,7 @@ static void free_scrubbed(char *body) {
 
 static long json_get_long(const cJSON *obj, const char *key) {
     const cJSON *it = cJSON_GetObjectItemCaseSensitive(obj, key);
-    if (cJSON_IsNumber(it)) return (long)it->valuedouble;
+    if (cJSON_IsNumber(it)) return axiam_lifetime_from_number(it->valuedouble);
     return 0;
 }
 

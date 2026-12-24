@@ -64,6 +64,10 @@ contract and does not claim conformance to 1.75.
   `axiam_guard_status_t` or `axiam_mgmt_binding_change_action_t` may now warn about the new value.
 
 ## [1.7.1] - 2026-12-22
+- A number from the server that the C type cannot hold is clamped (it was an undefined
+  conversion, `LONG_MIN` on x86-64): a lifetime to 0..2147483647 seconds, a poll interval to at
+  most 2000000 seconds, any other `long` (timestamps, management counts and fields) to
+  `LONG_MIN`..`LONG_MAX`. A negative lifetime now reads as 0.
 
 ### Changed
 

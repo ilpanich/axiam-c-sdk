@@ -5,6 +5,14 @@
 
 #include "internal.h"
 
+long axiam_long_clamped(double d, long lo, long hi) {
+    /* "Convert only if inside": converting a double outside the target type's range is
+     * undefined behaviour. (double)LONG_MAX rounds up to 2^63, hence >= and not >. */
+    if (d >= (double)hi) return hi;
+    if (d <= (double)lo) return lo;
+    return d == d ? (long)d : 0; /* NaN, which JSON cannot spell */
+}
+
 char *axiam_strdup0(const char *s) {
     if (!s) return NULL;
     size_t n = strlen(s);

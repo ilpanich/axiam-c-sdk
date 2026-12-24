@@ -11,6 +11,7 @@
  * redaction assertion reports an offset, never the secret or the rendering it was found
  * in.
  */
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -677,6 +678,19 @@ static void test_an_unserializable_metadata_value_is_refused_locally(void) {
     axiam_client_free(c);
 }
 
+/* A number from the server beyond the C type is clamped, never converted out of range. */
+static void test_a_huge_registration_timestamp_is_clamped(void) {
+    axiam_error_t err;
+    axiam_client_registration_t *reg = axiam_client_registration_parse(
+        "{\"client_id\":\"c\",\"client_id_issued_at\":-1e300,\"client_secret_expires_at\":1e300}",
+        &err);
+    TEST_ASSERT_NOT_NULL(reg);
+    TEST_ASSERT_TRUE(reg->client_secret_expires_at == LONG_MAX);
+    TEST_ASSERT_TRUE(reg->client_id_issued_at == LONG_MIN);
+    axiam_client_registration_free(reg);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_a_uri_at_another_origin_is_refused_before_any_request);
@@ -690,5 +704,6 @@ int main(void) {
     RUN_TEST(test_neither_the_token_nor_the_secret_reaches_any_rendering);
     RUN_TEST(test_decoding_is_tolerant);
     RUN_TEST(test_an_unserializable_metadata_value_is_refused_locally);
+    RUN_TEST(test_a_huge_registration_timestamp_is_clamped);
     return UNITY_END();
 }

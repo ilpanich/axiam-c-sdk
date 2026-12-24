@@ -1073,6 +1073,38 @@ void test_s21_5_the_four_discovery_members_are_optional_and_change_no_method(voi
     axiam_client_free(c);
 }
 
+/* A number from the server beyond the C type is clamped, never converted out of range. */
+void test_huge_device_and_token_numbers_are_clamped(void) {
+    g_oidc.device_answer = (oidc_answer_t){200, DEVICE_AUTH_BODY(",\"interval\":1e300", 1e300), 0};
+    axiam_client_t *c = oidc_make_client();
+    axiam_error_t err;
+    axiam_device_authorization_t a;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_device_authorize(c, NULL, NULL, &a, &err));
+    TEST_ASSERT_EQUAL_INT(2147483647, a.expires_in);
+    TEST_ASSERT_EQUAL_INT(2000000, a.interval);
+    axiam_device_authorization_dispose(&a);
+
+    g_oidc.token_script[0] = (oidc_answer_t){200,
+        "{\"access_token\":\"t\",\"token_type\":\"Bearer\",\"expires_in\":1e300}", 0};
+    g_oidc.token_script_len = 1;
+    axiam_sensitive_t *subject = axiam_sensitive_new("subject");
+    axiam_exchanged_token_t out;
+    TEST_ASSERT_EQUAL(AXIAM_OK, exchange(c, subject, NULL, NULL, 0, &out, &err));
+    TEST_ASSERT_EQUAL_INT(2147483647, out.expires_in);
+    axiam_exchanged_token_dispose(&out);
+    axiam_sensitive_free(subject);
+
+    g_oidc.token_script[0] = (oidc_answer_t){200,
+        "{\"access_token\":\"t\",\"token_type\":\"Bearer\",\"expires_in\":1e10}", 0};
+    g_oidc.token_calls = 0;
+    axiam_oidc_token_set_t set;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_login_client_credentials(c, NULL, NULL, &set, &err));
+    TEST_ASSERT_EQUAL_INT(2147483647, set.expires_in);
+    axiam_oidc_token_set_dispose(&set);
+    axiam_client_free(c);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_device_authorize_sends_no_secret_and_works_without_one);
@@ -1111,5 +1143,6 @@ int main(void) {
     /* Contract 1.60 verify rows. */
     RUN_TEST(test_s12_1_a_refresh_takes_the_responses_scope_as_authoritative);
     RUN_TEST(test_s21_5_the_four_discovery_members_are_optional_and_change_no_method);
+    RUN_TEST(test_huge_device_and_token_numbers_are_clamped);
     return UNITY_END();
 }

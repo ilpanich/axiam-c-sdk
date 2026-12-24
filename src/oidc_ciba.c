@@ -444,8 +444,9 @@ axiam_error_kind_t axiam_ciba_initiate(axiam_client_t *c, const axiam_ciba_initi
     out->auth_req_id = axiam_sensitive_new(id->valuestring);
     /* The response carried the id in a heap string: scrub it before it is freed. */
     axiam_secure_zero(id->valuestring, strlen(id->valuestring));
-    out->expires_in = (long)expires->valuedouble;
-    out->interval = cJSON_IsNumber(interval) ? (long)interval->valuedouble : 0;
+    out->expires_in = axiam_lifetime_from_number(expires->valuedouble);
+    out->interval =
+        cJSON_IsNumber(interval) ? axiam_interval_from_number(interval->valuedouble) : 0;
     if (out->interval <= 0) out->interval = AXIAM_CIBA_DEFAULT_INTERVAL_S;
     out->received_at = c->clock_fn(c->clock_ctx);
     cJSON_Delete(root);

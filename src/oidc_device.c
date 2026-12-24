@@ -147,11 +147,13 @@ axiam_error_kind_t axiam_device_authorize(axiam_client_t *client, const char *sc
     out->verification_uri_complete =
         (cJSON_IsString(complete) && complete->valuestring[0])
             ? axiam_strdup0(complete->valuestring) : NULL;
-    out->expires_in = cJSON_IsNumber(expires) ? (long)expires->valuedouble : 0;
+    out->expires_in =
+        cJSON_IsNumber(expires) ? axiam_lifetime_from_number(expires->valuedouble) : 0;
     /* §14.2 rule 2: from the RESPONSE, with RFC 8628 §3.2's 5 s as the only
      * fallback. No faster floor. */
-    out->interval = cJSON_IsNumber(interval) ? (long)interval->valuedouble
-                                             : AXIAM_DEVICE_DEFAULT_INTERVAL_S;
+    out->interval = cJSON_IsNumber(interval)
+                        ? axiam_interval_from_number(interval->valuedouble)
+                        : AXIAM_DEVICE_DEFAULT_INTERVAL_S;
     if (out->interval <= 0) out->interval = AXIAM_DEVICE_DEFAULT_INTERVAL_S;
     cJSON_Delete(root);
 

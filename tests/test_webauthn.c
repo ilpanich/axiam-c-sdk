@@ -1386,6 +1386,24 @@ void test_a_long_state_token_grows_the_body_builder(void) {
     axiam_client_free(c);
 }
 
+/* A number from the server beyond the C type is clamped, never converted out of range. */
+void test_a_huge_webauthn_session_lifetime_is_clamped(void) {
+    g.body_auth_finish = "{\"access_token\":\"a\",\"refresh_token\":\"r\","
+                         "\"session_id\":\"s\",\"expires_in\":1e300}";
+    axiam_client_t *c = make_client();
+    axiam_error_t err;
+    axiam_error_reset(&err);
+    axiam_sensitive_t *state = axiam_sensitive_new(WA_STATE);
+    axiam_webauthn_login_t login;
+    TEST_ASSERT_EQUAL(AXIAM_OK,
+        axiam_webauthn_authenticate_finish(c, state, WA_RESPONSE, &login, &err));
+    TEST_ASSERT_EQUAL_INT(2147483647, login.expires_in);
+    axiam_webauthn_login_dispose(&login);
+    axiam_sensitive_free(state);
+    axiam_client_free(c);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_register_start_returns_the_options_untouched);
@@ -1442,5 +1460,6 @@ int main(void) {
     RUN_TEST(test_a_credential_that_has_been_used_reports_when);
     RUN_TEST(test_the_workspace_prefers_ids_over_slugs_when_both_are_given);
     RUN_TEST(test_the_workspace_falls_back_to_a_configured_tenant_slug);
+    RUN_TEST(test_a_huge_webauthn_session_lifetime_is_clamped);
     return UNITY_END();
 }

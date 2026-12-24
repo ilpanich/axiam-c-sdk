@@ -323,7 +323,8 @@ axiam_error_kind_t axiam_oidc_par_with_hint(axiam_client_t *client,
     out->url = build_redirect_url(config->authorization_endpoint, client_id,
                                   request_uri->valuestring, tenant_uuid);
     out->request_uri = axiam_sensitive_new(request_uri->valuestring);
-    out->expires_in = cJSON_IsNumber(expires) ? (long)expires->valuedouble : 0L;
+    out->expires_in =
+        cJSON_IsNumber(expires) ? axiam_lifetime_from_number(expires->valuedouble) : 0L;
     out->state = axiam_strdup0(request->state);
     out->nonce = axiam_strdup0(request->nonce);
     out->code_verifier = axiam_sensitive_new(verifier);

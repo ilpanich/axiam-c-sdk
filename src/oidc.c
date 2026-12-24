@@ -1441,7 +1441,8 @@ static axiam_error_kind_t federation_start(axiam_client_t *client, const char *p
     out->authorize_url = json_opt(resp, "authorize_url");
     out->state = json_opt(resp, "state");
     const cJSON *ttl = cJSON_GetObjectItemCaseSensitive(resp, "expires_in_secs");
-    out->expires_in_secs = cJSON_IsNumber(ttl) ? (long)ttl->valuedouble : 0;
+    out->expires_in_secs =
+        cJSON_IsNumber(ttl) ? axiam_lifetime_from_number(ttl->valuedouble) : 0;
     cJSON_Delete(resp);
     /* §12.1 note 7: there is no nonce here and the SDK must not synthesise one —
      * the federation nonce never leaves the server. `state` is round-tripped
@@ -1502,7 +1503,7 @@ static axiam_error_kind_t federation_complete(axiam_client_t *client, const char
     out->session_id = json_opt(resp, "session_id");
     out->redirect_uri = json_opt(resp, "redirect_uri");
     const cJSON *ttl = cJSON_GetObjectItemCaseSensitive(resp, "expires_in");
-    out->expires_in = cJSON_IsNumber(ttl) ? (long)ttl->valuedouble : 0;
+    out->expires_in = cJSON_IsNumber(ttl) ? axiam_lifetime_from_number(ttl->valuedouble) : 0;
     cJSON_Delete(resp);
     if (!out->user_id || !out->session_id) {
         axiam_sso_complete_result_dispose(out);

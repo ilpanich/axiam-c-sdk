@@ -99,7 +99,7 @@ static void take_long(cJSON *root, const char *key, long *out, int *has) {
         return;
     }
     if (!cJSON_IsNumber(item)) return;
-    *out = (long)item->valuedouble;
+    *out = axiam_long_from_number(item->valuedouble);
     *has = 1;
     cJSON_DeleteItemFromObjectCaseSensitive(root, key);
 }
