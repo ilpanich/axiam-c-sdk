@@ -229,76 +229,246 @@ static void test_plain_binding_sends_no_inherit_key(void) {
  * 3. Rebind: unassign then assign, tenant_scope carried, restore on failure.
  * ---------------------------------------------------------------------- */
 
-static void test_rebind_unassigns_then_assigns_carrying_tenant_scope(void) {
-    axiam_mgmt_role_binding_t rb = { "role1", "res1", 0 }; /* declared: scoped to res1, inherit true */
-    axiam_mgmt_manifest_entity_t entities[3] = {
-        role_entity("role1", "editor", 0),
-        resource_entity("res1", "proj", NULL),
-        group_entity("g1", "eng", &rb, 1),
-    };
-    axiam_mgmt_manifest_t m = { entities, 3 };
-
+/* A role on OLD_RES_ID that the manifest declares on res1: resources, roles, groups and
+ * the subject's assignments, as `plan` reads them. */
+static void mount_move(const char *assignments) {
     mgmt_mount(200, "{\"items\":[{\"id\":\"" RES_ID "\",\"name\":\"proj\","
-                    "\"resource_type\":\"project\"}],\"total\":1}"); /* resources */
+                    "\"resource_type\":\"project\"}],\"total\":1}");
     mgmt_mount_next(200, "{\"items\":[{\"id\":\"" ROLE_ID "\",\"name\":\"editor\","
-                    "\"is_global\":false}],\"total\":1}"); /* roles */
+                    "\"is_global\":false}],\"total\":1}");
     mgmt_mount_next(200, "{\"items\":[{\"id\":\"" GROUP_ID "\",\"name\":\"eng\"}],"
-                    "\"total\":1}"); /* groups */
-    /* existing binding: scoped to a DIFFERENT resource -> resource mismatch -> Update */
-    mgmt_mount_next(200, "[{\"inherit\":true,\"resource_id\":\"" OLD_RES_ID "\","
-                    "\"role\":{\"id\":\"" ROLE_ID "\",\"name\":\"editor\",\"is_global\":false},"
-                    "\"tenant_scope\":[\"" OLD_RES_ID "\"]}]");
-    mgmt_mount_next(204, NULL); /* unassign */
-    mgmt_mount_next(204, NULL); /* assign (new) */
+                    "\"total\":1}");
+    mgmt_mount_next(200, assignments);
+}
+
+#define EDITOR "\"role\":{\"id\":\"" ROLE_ID "\",\"name\":\"editor\",\"is_global\":false}"
+#define ON_OLD "{\"inherit\":true,\"resource_id\":\"" OLD_RES_ID "\"," EDITOR
+#define TENANT_WIDE "{\"inherit\":true," EDITOR
+
+static const axiam_mgmt_role_binding_t ON_RES1[] = { { "role1", "res1", 0 } };
+
+static axiam_mgmt_manifest_t move_manifest(axiam_mgmt_manifest_entity_t *entities,
+                                           const axiam_mgmt_role_binding_t *rb, size_t n) {
+    entities[0] = role_entity("role1", "editor", 0);
+    entities[1] = resource_entity("res1", "proj", NULL);
+    entities[2] = group_entity("g1", "eng", rb, n);
+    axiam_mgmt_manifest_t m = { entities, 3 };
+    return m;
+}
+
+static void test_a_move_is_planned_as_create_and_remove_with_reads_only(void) {
+    axiam_mgmt_manifest_entity_t entities[3];
+    axiam_mgmt_manifest_t m = move_manifest(entities, ON_RES1, 1);
+    mount_move("[" ON_OLD "}]");
 
     axiam_client_t *c = mgmt_signed_in_client();
-    int before_apply = mgmt_request_count();
+    int before = mgmt_request_count();
+    axiam_mgmt_plan_t *plan = NULL;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_mgmt_plan(c, &m, &plan, &err));
+    TEST_ASSERT_EQUAL_INT(2, (int) plan->binding_count);
+    TEST_ASSERT_EQUAL_INT(2, (int) plan->binding_pending);
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_BINDING_CREATE, plan->bindings[0].action);
+    TEST_ASSERT_EQUAL_STRING("res1", plan->bindings[0].binding->resource_key);
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_BINDING_REMOVE, plan->bindings[1].action);
+    TEST_ASSERT_EQUAL_STRING("role1", plan->bindings[1].binding->role_key);
+    TEST_ASSERT_EQUAL_STRING(OLD_RES_ID, plan->bindings[1].old_resource_id);
+    /* The manifest does not declare the removed resource, so it is named by id only. */
+    TEST_ASSERT_NULL(plan->bindings[1].binding->resource_key);
+    for (int i = before; i < mgmt_request_count(); i++)
+        TEST_ASSERT_EQUAL_STRING("GET", mgmt_method_at(i));
+    axiam_mgmt_plan_free(plan);
+    axiam_client_free(c);
+}
+
+static void test_a_move_assigns_before_it_unassigns(void) {
+    axiam_mgmt_manifest_entity_t entities[3];
+    axiam_mgmt_manifest_t m = move_manifest(entities, ON_RES1, 1);
+    mount_move("[" ON_OLD ",\"tenant_scope\":[\"" OLD_RES_ID "\"]}]");
+    mgmt_mount_next(204, NULL); /* assign */
+    mgmt_mount_next(204, NULL); /* unassign */
+
+    axiam_client_t *c = mgmt_signed_in_client();
+    int before = mgmt_request_count();
     axiam_mgmt_apply_report_t report;
     axiam_error_t err;
-    axiam_error_kind_t rc = axiam_mgmt_apply(c, &m, &report, &err);
-    TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
-    /* Exactly two requests for the binding phase: unassign, then assign -- the plan/read
-     * phase above already consumed 4 (resources, roles, groups, list_roles). */
-    TEST_ASSERT_EQUAL_INT_MESSAGE(before_apply + 6, mgmt_request_count(),
-                                  "unassign THEN assign -- two requests, not a PATCH");
-    TEST_ASSERT_EQUAL_STRING("POST", mgmt_last_method());
-    TEST_ASSERT_TRUE_MESSAGE(strstr(mgmt_last_body(), "\"resource_id\":\"" RES_ID "\""),
-                             mgmt_last_body());
-    TEST_ASSERT_TRUE_MESSAGE(strstr(mgmt_last_body(), "\"tenant_scope\":[\"" OLD_RES_ID "\"]"),
-                             mgmt_last_body());
-    TEST_ASSERT_EQUAL_INT(0, report.restore_attempted);
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err));
+    TEST_ASSERT_EQUAL_INT(before + 6, mgmt_request_count());
+    TEST_ASSERT_EQUAL_STRING("POST", mgmt_method_at(before + 4));
+    TEST_ASSERT_NOT_NULL(strstr(mgmt_body_at(before + 4), "\"resource_id\":\"" RES_ID "\""));
+    /* The new assignment carries the old one's tenant_scope. */
+    TEST_ASSERT_NOT_NULL(strstr(mgmt_body_at(before + 4),
+                                "\"tenant_scope\":[\"" OLD_RES_ID "\"]"));
+    TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_method_at(before + 5));
+    TEST_ASSERT_NOT_NULL(strstr(mgmt_url_at(before + 5), "resource_id=" OLD_RES_ID));
+    TEST_ASSERT_EQUAL_INT(2, (int) report.bindings_applied);
     axiam_mgmt_apply_report_dispose(&report);
     axiam_client_free(c);
 }
 
-static void test_rebind_restores_the_previous_binding_when_assign_fails(void) {
-    axiam_mgmt_role_binding_t rb = { "role1", "res1", 0 };
-    axiam_mgmt_manifest_entity_t entities[3] = {
-        role_entity("role1", "editor", 0),
-        resource_entity("res1", "proj", NULL),
-        group_entity("g1", "eng", &rb, 1),
-    };
-    axiam_mgmt_manifest_t m = { entities, 3 };
-
-    mgmt_mount(200, "{\"items\":[{\"id\":\"" RES_ID "\",\"name\":\"proj\"}],\"total\":1}");
-    mgmt_mount_next(200, "{\"items\":[{\"id\":\"" ROLE_ID "\",\"name\":\"editor\","
-                    "\"is_global\":false}],\"total\":1}");
-    mgmt_mount_next(200, "{\"items\":[{\"id\":\"" GROUP_ID "\",\"name\":\"eng\"}],\"total\":1}");
-    mgmt_mount_next(200, "[{\"inherit\":true,\"resource_id\":\"" OLD_RES_ID "\","
-                    "\"role\":{\"id\":\"" ROLE_ID "\",\"name\":\"editor\",\"is_global\":false}}]");
-    mgmt_mount_next(204, NULL);            /* unassign: succeeds */
-    mgmt_mount_next(500, "{}");            /* assign (new): FAILS */
-    mgmt_mount_next(204, NULL);            /* restore (reassign the OLD binding): succeeds */
+static void test_a_refused_assign_sends_no_unassign(void) {
+    axiam_mgmt_manifest_entity_t entities[3];
+    axiam_mgmt_manifest_t m = move_manifest(entities, ON_RES1, 1);
+    mount_move("[" ON_OLD "}]");
+    mgmt_mount_next(409, "{}"); /* a server older than 1.75 */
 
     axiam_client_t *c = mgmt_signed_in_client();
+    int before = mgmt_request_count();
     axiam_mgmt_apply_report_t report;
     axiam_error_t err;
-    axiam_error_kind_t rc = axiam_mgmt_apply(c, &m, &report, &err);
-    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, rc);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, report.restore_attempted, "a restore must be attempted");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, report.restore_succeeded, "the restore itself succeeded");
-    TEST_ASSERT_TRUE_MESSAGE(strstr(mgmt_last_body(), "\"resource_id\":\"" OLD_RES_ID "\""),
-                             "the restore call must name the OLD resource, not the new one");
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err));
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_ERR_CONFLICT, axiam_mgmt_error_class(&err));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err.message, "1.75"), err.message);
+    TEST_ASSERT_EQUAL_INT(before + 5, mgmt_request_count());
+    TEST_ASSERT_EQUAL_INT(0, (int) report.restore_attempted);
+    TEST_ASSERT_EQUAL_INT(1, (int) report.bindings_remaining);
+    axiam_mgmt_apply_report_dispose(&report);
+    axiam_client_free(c);
+}
+
+static void test_a_refused_unassign_stops_and_names_what_remains(void) {
+    axiam_mgmt_manifest_entity_t entities[3];
+    axiam_mgmt_manifest_t m = move_manifest(entities, ON_RES1, 1);
+    mount_move("[" ON_OLD "}," TENANT_WIDE "}]");
+    mgmt_mount_next(204, NULL); /* assign */
+    mgmt_mount_next(403, "{}"); /* unassign tenant-wide, the first Remove */
+
+    axiam_client_t *c = mgmt_signed_in_client();
+    int before = mgmt_request_count();
+    axiam_mgmt_apply_report_t report;
+    axiam_error_t err;
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err));
+    TEST_ASSERT_EQUAL_INT(before + 6, mgmt_request_count()); /* nothing after it */
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err.message, "tenant-wide remains"), err.message);
+    TEST_ASSERT_EQUAL_INT(1, (int) report.bindings_applied);
+    TEST_ASSERT_EQUAL_INT(1, (int) report.failed_binding);
+    TEST_ASSERT_EQUAL_INT(1, (int) report.bindings_remaining);
+    axiam_mgmt_apply_report_dispose(&report);
+    axiam_client_free(c);
+}
+
+/* One role at two resources and tenant-wide, on an empty tenant and then again. */
+static void test_one_role_on_several_scopes(void) {
+    static const axiam_mgmt_role_binding_t rb[] = {
+        { "role1", "res1", 0 }, { "role1", "res2", 1 }, { "role1", NULL, 0 } };
+    axiam_mgmt_manifest_entity_t entities[4] = {
+        role_entity("role1", "editor", 0),
+        resource_entity("res1", "proj", NULL),
+        resource_entity("res2", "docs", NULL),
+        group_entity("g1", "eng", rb, 3),
+    };
+    axiam_mgmt_manifest_t m = { entities, 4 };
+#define TWO_RESOURCES "{\"items\":[{\"id\":\"" RES_ID "\",\"name\":\"proj\"}," \
+                      "{\"id\":\"" OLD_RES_ID "\",\"name\":\"docs\"}],\"total\":2}"
+#define ONE_ROLE "{\"items\":[{\"id\":\"" ROLE_ID "\",\"name\":\"editor\"," \
+                 "\"is_global\":false}],\"total\":1}"
+#define ONE_GROUP "{\"items\":[{\"id\":\"" GROUP_ID "\",\"name\":\"eng\"}],\"total\":1}"
+    mgmt_mount(200, TWO_RESOURCES);
+    mgmt_mount_next(200, ONE_ROLE);
+    mgmt_mount_next(200, ONE_GROUP);
+    mgmt_mount_next(200, "[]");
+    for (int i = 0; i < 3; i++) mgmt_mount_next(204, NULL);
+
+    axiam_client_t *c = mgmt_signed_in_client();
+    int before = mgmt_request_count();
+    axiam_mgmt_apply_report_t report;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err), err.message);
+    TEST_ASSERT_EQUAL_INT(3, (int) report.bindings_applied);
+    TEST_ASSERT_EQUAL_INT(before + 7, mgmt_request_count());
+    for (int i = before + 4; i < before + 7; i++) {
+        TEST_ASSERT_EQUAL_STRING("POST", mgmt_method_at(i));
+        /* A role not yet held: no tenant_scope. */
+        TEST_ASSERT_NULL(strstr(mgmt_body_at(i), "tenant_scope"));
+    }
+    axiam_mgmt_apply_report_dispose(&report);
+    axiam_client_free(c);
+
+    mgmt_reset();
+    mgmt_mount(200, TWO_RESOURCES);
+    mgmt_mount_next(200, ONE_ROLE);
+    mgmt_mount_next(200, ONE_GROUP);
+    mgmt_mount_next(200, "[" TENANT_WIDE "},{\"inherit\":false,\"resource_id\":\"" OLD_RES_ID
+                         "\"," EDITOR "},{\"inherit\":true,\"resource_id\":\"" RES_ID "\","
+                         EDITOR "}]");
+    c = mgmt_signed_in_client();
+    axiam_mgmt_plan_t *plan = NULL;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_mgmt_plan(c, &m, &plan, &err));
+    TEST_ASSERT_EQUAL_INT(3, (int) plan->binding_count);
+    TEST_ASSERT_EQUAL_INT(0, (int) plan->binding_pending);
+    axiam_mgmt_plan_free(plan);
+    axiam_client_free(c);
+}
+
+/* Removes: tenant-wide first, then ascending resource id, whatever order the server lists. */
+static void test_removes_are_ordered_and_stable(void) {
+    axiam_mgmt_manifest_entity_t entities[3];
+    axiam_mgmt_manifest_t m = move_manifest(entities, ON_RES1, 1);
+    mount_move("[" ON_OLD "},{\"inherit\":true,\"resource_id\":\"0\"," EDITOR "}," TENANT_WIDE "}]");
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_mgmt_plan_t *plan = NULL;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_mgmt_plan(c, &m, &plan, &err));
+    TEST_ASSERT_EQUAL_INT(4, (int) plan->binding_count);
+    TEST_ASSERT_NULL(plan->bindings[1].old_resource_id);
+    TEST_ASSERT_EQUAL_STRING("0", plan->bindings[2].old_resource_id);
+    TEST_ASSERT_EQUAL_STRING(OLD_RES_ID, plan->bindings[3].old_resource_id);
+    axiam_mgmt_plan_free(plan);
+    axiam_client_free(c);
+}
+
+/* A Create needs one tenant_scope to carry: differing ones fail the plan, the same SET does
+ * not. */
+static void test_differing_tenant_scope_fails_the_plan(void) {
+    static const char *const held[] = {
+        "[" ON_OLD ",\"tenant_scope\":[\"a\"]}," TENANT_WIDE "}]",
+        "[" ON_OLD ",\"tenant_scope\":[\"a\",\"b\"]}," TENANT_WIDE ",\"tenant_scope\":[\"a\"]}]",
+        "[" ON_OLD ",\"tenant_scope\":[\"a\",\"b\"]}," TENANT_WIDE ",\"tenant_scope\":[\"b\",\"a\"]}]",
+    };
+    for (int i = 0; i < 3; i++) {
+        axiam_mgmt_manifest_entity_t entities[3];
+        axiam_mgmt_manifest_t m = move_manifest(entities, ON_RES1, 1);
+        mgmt_reset();
+        mount_move(held[i]);
+        axiam_client_t *c = mgmt_signed_in_client();
+        int before = mgmt_request_count();
+        axiam_mgmt_plan_t *plan = NULL;
+        axiam_error_t err;
+        axiam_error_kind_t rc = axiam_mgmt_plan(c, &m, &plan, &err);
+        if (i < 2) {
+            TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
+            TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_ERR_VALIDATION, axiam_mgmt_error_class(&err));
+            TEST_ASSERT_NOT_NULL(strstr(err.message, "\"g1\""));
+            TEST_ASSERT_NOT_NULL(strstr(err.message, "\"role1\""));
+            TEST_ASSERT_NULL(plan);
+        } else {
+            TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
+            TEST_ASSERT_EQUAL_INT(2, (int) plan->bindings[0].old_tenant_scope_count);
+            axiam_mgmt_plan_free(plan);
+        }
+        TEST_ASSERT_EQUAL_INT(before + 4, mgmt_request_count());
+        axiam_client_free(c);
+    }
+}
+
+static void test_an_inherit_change_restores_the_previous_binding_when_assign_fails(void) {
+    static const axiam_mgmt_role_binding_t here_only[] = { { "role1", "res1", 1 } };
+    axiam_mgmt_manifest_entity_t entities[3];
+    axiam_mgmt_manifest_t m = move_manifest(entities, here_only, 1);
+    mount_move("[{\"inherit\":true,\"resource_id\":\"" RES_ID "\"," EDITOR "}]");
+    mgmt_mount_next(204, NULL); /* unassign */
+    mgmt_mount_next(500, "{}"); /* assign: FAILS */
+    mgmt_mount_next(204, NULL); /* restore */
+
+    axiam_client_t *c = mgmt_signed_in_client();
+    int before = mgmt_request_count();
+    axiam_mgmt_apply_report_t report;
+    axiam_error_t err;
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err));
+    TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_method_at(before + 4));
+    TEST_ASSERT_EQUAL_INT(1, report.restore_attempted);
+    TEST_ASSERT_EQUAL_INT(1, report.restore_succeeded);
+    TEST_ASSERT_NULL(strstr(mgmt_last_body(), "\"inherit\":false"));
     axiam_mgmt_apply_report_dispose(&report);
     axiam_client_free(c);
 }
@@ -307,26 +477,26 @@ static void test_rebind_restores_the_previous_binding_when_assign_fails(void) {
  * 4. Client-side refusals, zero wire calls, with the I4 twin each.
  * ---------------------------------------------------------------------- */
 
-static void test_one_role_bound_twice_refused_zero_wire_calls(void) {
-    axiam_mgmt_role_binding_t rb[2] = {
-        { "role1", NULL, 0 },
-        { "role1", "res1", 1 },
+static void test_one_role_bound_twice_on_one_scope_refused_zero_wire_calls(void) {
+    static const axiam_mgmt_role_binding_t twice[2][2] = {
+        { { "role1", NULL, 0 }, { "role1", NULL, 0 } },
+        { { "role1", "res1", 0 }, { "role1", "res1", 1 } }, /* differing only in inherit */
     };
-    axiam_mgmt_manifest_entity_t entities[3] = {
-        role_entity("role1", "editor", 0),
-        resource_entity("res1", "proj", NULL),
-        group_entity("g1", "eng", rb, 2),
-    };
-    axiam_mgmt_manifest_t m = { entities, 3 };
+    for (int i = 0; i < 2; i++) {
+        axiam_mgmt_manifest_entity_t entities[3];
+        axiam_mgmt_manifest_t m = move_manifest(entities, twice[i], 2);
 
-    axiam_client_t *c = mgmt_signed_in_client();
-    int before = mgmt_request_count();
-    axiam_mgmt_plan_t *plan = NULL;
-    axiam_error_t err;
-    axiam_error_kind_t rc = axiam_mgmt_plan(c, &m, &plan, &err);
-    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
-    TEST_ASSERT_EQUAL_INT(before, mgmt_request_count());
-    axiam_client_free(c);
+        axiam_client_t *c = mgmt_signed_in_client();
+        int before = mgmt_request_count();
+        axiam_mgmt_plan_t *plan = NULL;
+        axiam_error_t err;
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, axiam_mgmt_plan(c, &m, &plan, &err));
+        TEST_ASSERT_EQUAL_INT(before, mgmt_request_count());
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "\"g1\""));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "\"role1\""));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, i ? "\"res1\"" : "tenant-wide"));
+        axiam_client_free(c);
+    }
 }
 
 /* I4 twin: the SAME role bound to TWO DIFFERENT subjects is fine. */
@@ -443,11 +613,11 @@ static void test_non_global_role_with_inherit_false_is_allowed(void) {
 }
 
 /* ------------------------------------------------------------------------
- * 5. A plain binding over a resource-scoped server assignment is an Update
- *    (plan-only; C-1's EXECUTED item 5).
+ * 5. A plain binding over a resource-scoped server assignment is a Create and a
+ *    Remove (plan-only).
  * ---------------------------------------------------------------------- */
 
-static void test_plain_binding_over_scoped_server_assignment_is_update(void) {
+static void test_plain_binding_over_scoped_server_assignment_creates_and_removes(void) {
     axiam_mgmt_role_binding_t rb = { "role1", NULL, 0 }; /* declared: plain */
     axiam_mgmt_manifest_entity_t entities[2] = {
         role_entity("role1", "editor", 0),
@@ -467,9 +637,9 @@ static void test_plain_binding_over_scoped_server_assignment_is_update(void) {
     axiam_error_t err;
     axiam_error_kind_t rc = axiam_mgmt_plan(c, &m, &plan, &err);
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
-    TEST_ASSERT_EQUAL_INT(1, (int) plan->binding_count);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_MGMT_BINDING_UPDATE, plan->bindings[0].action,
-                                  "a plain binding over a scoped server assignment is an Update");
+    TEST_ASSERT_EQUAL_INT(2, (int) plan->binding_count);
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_BINDING_CREATE, plan->bindings[0].action);
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_BINDING_REMOVE, plan->bindings[1].action);
     axiam_mgmt_plan_free(plan);
     axiam_client_free(c);
 }
@@ -682,7 +852,7 @@ static void test_service_account_subject_binding_created_on_apply(void) {
  * unassign the old, assign the new, restore on failure -- this is the
  * is_group==false half of perform_binding(), exercised nowhere else in this
  * file (every rebind test above uses a group subject). */
-static void test_service_account_subject_rebind_restores_on_failure(void) {
+static void test_service_account_move_with_a_refused_assign_keeps_the_old_one(void) {
     axiam_mgmt_role_binding_t rb = { "role1", "res1", 0 }; /* declared: scoped to res1 */
     axiam_mgmt_manifest_entity_t entities[3] = {
         role_entity("role1", "editor", 0),
@@ -695,22 +865,17 @@ static void test_service_account_subject_rebind_restores_on_failure(void) {
     mgmt_mount_next(200, "{\"items\":[{\"id\":\"" ROLE_ID "\",\"name\":\"editor\","
                     "\"is_global\":false}],\"total\":1}");
     mgmt_mount_next(200, "{\"items\":[{\"id\":\"" SA_ID_1 "\",\"name\":\"svc1\"}],\"total\":1}");
-    /* existing binding: scoped to a DIFFERENT resource -> mismatch -> Update */
-    mgmt_mount_next(200, "[{\"inherit\":true,\"resource_id\":\"" OLD_RES_ID "\","
-                    "\"role\":{\"id\":\"" ROLE_ID "\",\"name\":\"editor\",\"is_global\":false}}]");
-    mgmt_mount_next(204, NULL);            /* unassign: succeeds */
-    mgmt_mount_next(500, "{}");            /* assign (new): FAILS */
-    mgmt_mount_next(204, NULL);            /* restore (reassign the OLD binding): succeeds */
+    /* held on another resource -> Create then Remove */
+    mgmt_mount_next(200, "[" ON_OLD "}]");
+    mgmt_mount_next(500, "{}"); /* assign: FAILS */
 
     axiam_client_t *c = mgmt_signed_in_client();
+    int before = mgmt_request_count();
     axiam_mgmt_apply_report_t report;
     axiam_error_t err;
-    axiam_error_kind_t rc = axiam_mgmt_apply(c, &m, &report, &err);
-    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, rc);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, report.restore_attempted, "a restore must be attempted");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, report.restore_succeeded, "the restore itself succeeded");
-    TEST_ASSERT_TRUE_MESSAGE(strstr(mgmt_last_body(), "\"resource_id\":\"" OLD_RES_ID "\""),
-                             "the restore call must name the OLD resource, not the new one");
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err));
+    TEST_ASSERT_EQUAL_INT(before + 5, mgmt_request_count());
+    TEST_ASSERT_EQUAL_INT(0, report.restore_attempted);
     axiam_mgmt_apply_report_dispose(&report);
     axiam_client_free(c);
 }
@@ -794,16 +959,22 @@ int main(void) {
     RUN_TEST(test_metadata_omitted_in_manifest_is_never_drift);
     RUN_TEST(test_scoped_binding_sends_resource_id_and_inherit_false);
     RUN_TEST(test_plain_binding_sends_no_inherit_key);
-    RUN_TEST(test_rebind_unassigns_then_assigns_carrying_tenant_scope);
-    RUN_TEST(test_rebind_restores_the_previous_binding_when_assign_fails);
+    RUN_TEST(test_a_move_is_planned_as_create_and_remove_with_reads_only);
+    RUN_TEST(test_a_move_assigns_before_it_unassigns);
+    RUN_TEST(test_a_refused_assign_sends_no_unassign);
+    RUN_TEST(test_a_refused_unassign_stops_and_names_what_remains);
+    RUN_TEST(test_one_role_on_several_scopes);
+    RUN_TEST(test_removes_are_ordered_and_stable);
+    RUN_TEST(test_differing_tenant_scope_fails_the_plan);
+    RUN_TEST(test_an_inherit_change_restores_the_previous_binding_when_assign_fails);
     RUN_TEST(test_binding_an_undeclared_role_refused_zero_wire_calls);
     RUN_TEST(test_binding_an_undeclared_resource_refused_zero_wire_calls);
     RUN_TEST(test_inherit_false_without_a_resource_refused_zero_wire_calls);
-    RUN_TEST(test_one_role_bound_twice_refused_zero_wire_calls);
+    RUN_TEST(test_one_role_bound_twice_on_one_scope_refused_zero_wire_calls);
     RUN_TEST(test_one_role_bound_to_two_different_subjects_is_allowed);
     RUN_TEST(test_global_role_with_inherit_false_refused_zero_wire_calls);
     RUN_TEST(test_non_global_role_with_inherit_false_is_allowed);
-    RUN_TEST(test_plain_binding_over_scoped_server_assignment_is_update);
+    RUN_TEST(test_plain_binding_over_scoped_server_assignment_creates_and_removes);
     RUN_TEST(test_scoped_binding_matching_existing_is_nochange);
     RUN_TEST(test_plan_fails_cleanly_when_listing_a_subjects_bindings_fails);
     RUN_TEST(test_ambiguous_service_account_name_fails_plan_before_any_write);
@@ -811,7 +982,7 @@ int main(void) {
     RUN_TEST(test_service_account_description_drift_is_updated);
     RUN_TEST(test_second_apply_of_created_service_account_is_nochange_no_rotate);
     RUN_TEST(test_service_account_subject_binding_created_on_apply);
-    RUN_TEST(test_service_account_subject_rebind_restores_on_failure);
+    RUN_TEST(test_service_account_move_with_a_refused_assign_keeps_the_old_one);
     RUN_TEST(test_binding_failure_reports_the_remaining_pending_count);
     RUN_TEST(test_existing_binding_not_named_by_the_manifest_is_untouched);
     return UNITY_END();

@@ -18,8 +18,9 @@
  *   writes exactly when the server is saying something is wrong.
  * - **Ordering is derived, not declared.** By kind, then by dependency, then by key. The
  *   tie-break on key is what makes a plan stable across runs.
- * - **Omission is never deletion.** There is no delete action at all, so an incomplete
- *   manifest cannot become a destructive one.
+ * - **Omission is never deletion**, with one exception: for a role a subject's `roles[]`
+ *   names, that list is complete, and an assignment of the role on a scope it does not list
+ *   is removed (AXIAM_MGMT_BINDING_REMOVE). Run `plan` first. No entity is ever deleted.
  *
  * Entities are addressed by a manifest-local `key`, never by a server-assigned UUID —
  * that is what lets the same manifest mean the same thing against a fresh tenant and an
@@ -230,37 +231,38 @@ typedef struct axiam_mgmt_planned_change {
 /**
  * What a plan intends to do to one declared role binding (CONTRACT.md §27.6.1).
  *
- * There is no DELETE here either. `AXIAM_MGMT_BINDING_UPDATE` is the ONE case §27.6.1
- * gives a binding that is not create-or-leave-alone: the natural key is
- * `(subject, role)`, and its resource/inherit are fields, so a binding whose resource
- * or inherit flag differs from the server's is an UPDATE — applied as unassign then
- * assign, never a PATCH (there is no update endpoint for an assignment).
+ * A binding's natural key is `(subject, role, resource)`, tenant-wide being a scope of its
+ * own, and `inherit` is a field. For each subject and role the manifest names, `plan`
+ * compares the listed scopes with all of the subject's assignments of that role; a role the
+ * manifest does not name for the subject is left alone. Within one subject and role the
+ * entries are ordered CREATE, UPDATE, NOCHANGE, REMOVE, so a moved role is assigned on the
+ * new resource before it is taken from the old one.
  */
 typedef enum axiam_mgmt_binding_action {
     AXIAM_MGMT_BINDING_NOCHANGE = 0, /**< The server's assignment already matches. */
-    AXIAM_MGMT_BINDING_CREATE,       /**< No assignment of this role to this subject exists. */
-    AXIAM_MGMT_BINDING_UPDATE        /**< Exists but its resource/inherit differs: rebind. */
+    AXIAM_MGMT_BINDING_CREATE,       /**< Listed, not held: assign. */
+    AXIAM_MGMT_BINDING_UPDATE,       /**< Held with another inherit: unassign, then assign. */
+    AXIAM_MGMT_BINDING_REMOVE        /**< Held, not listed: unassign, naming that resource. */
 } axiam_mgmt_binding_change_action_t;
 
 /**
- * One entry in a plan: what would happen to one declared role binding.
+ * One entry in a plan: what would happen to one role binding.
  *
- * `old_resource_id`/`old_inherit`/`old_tenant_scope` are the SERVER's current
- * assignment, captured at plan time, for an `AXIAM_MGMT_BINDING_UPDATE`: an apply
- * that unassigns the old binding and then fails to assign the new one restores
- * exactly this — CONTRACT.md §27.6.1's "if the assign fails, the SDK MUST attempt to
- * assign the previous binding again (same resource, same inherit)", with
- * `tenant_scope` carried across per the same rule. Meaningless (and NULL/0) for
- * `AXIAM_MGMT_BINDING_CREATE` and `AXIAM_MGMT_BINDING_NOCHANGE`, since there is
- * nothing to restore.
+ * `old_resource_id`/`old_inherit` are the SERVER's assignment for an UPDATE and a REMOVE
+ * (`old_resource_id` NULL means tenant-wide). `old_tenant_scope` is that assignment's
+ * `tenant_scope`; on a CREATE it is the `tenant_scope` the new assignment will carry, taken
+ * from the assignments of the role the subject already holds, or NULL.
+ *
+ * A REMOVE has no declaration: its `binding` is the plan's own, naming the role, with
+ * `resource_key` set only when the manifest declares the removed resource.
  */
 typedef struct axiam_mgmt_planned_binding {
     const axiam_mgmt_manifest_entity_t *subject; /**< The group or service_account entity. */
-    const axiam_mgmt_role_binding_t *binding;    /**< Which of `subject->roles[]`. */
+    const axiam_mgmt_role_binding_t *binding;    /**< Of `subject->roles[]`, or the plan's own. */
     axiam_mgmt_binding_change_action_t action;
-    char *old_resource_id;          /**< The server's CURRENT resource_id, or NULL (plain). */
-    int old_inherit;                /**< The server's CURRENT inherit, when old_resource_id set. */
-    char **old_tenant_scope;        /**< The server's CURRENT tenant_scope, or NULL. */
+    char *old_resource_id;          /**< The server's resource_id, or NULL (tenant-wide). */
+    int old_inherit;                /**< The server's inherit. */
+    char **old_tenant_scope;        /**< See above; NULL when absent. */
     size_t old_tenant_scope_count;
 } axiam_mgmt_planned_binding_t;
 
@@ -309,7 +311,7 @@ typedef struct axiam_mgmt_plan {
     axiam_mgmt_planned_change_t *changes; /**< Every declared entity, in apply order. */
     size_t count;                         /**< How many. */
     size_t pending;                        /**< How many would actually send a request. */
-    axiam_mgmt_planned_binding_t *bindings; /**< Every declared role binding, in apply order. */
+    axiam_mgmt_planned_binding_t *bindings; /**< Every role binding entry, in apply order. */
     size_t binding_count;
     size_t binding_pending;                 /**< How many bindings would actually send a request. */
     /**
@@ -361,6 +363,9 @@ typedef struct axiam_mgmt_apply_report {
     long failed_binding;       /**< Index into `bindings` of the failing one, or -1. */
     size_t bindings_remaining; /**< How many binding changes were never attempted. */
     /**
+     * A failed CREATE leaves the subject as it was; a failed REMOVE leaves that assignment
+     * in place, named in the error message. Running the apply again finishes it.
+     *
      * For an `AXIAM_MGMT_BINDING_UPDATE` whose ASSIGN half failed (the unassign
      * having already landed): 1 once a restore of the previous binding was attempted,
      * and, of those, 1 again if it succeeded. Both 0 when no rebind failed this way.
