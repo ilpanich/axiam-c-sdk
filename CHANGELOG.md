@@ -6,6 +6,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: a manifest matched resources by name alone (CONTRACT.md §27.6 rule 2)
+
+- **A resource is matched by its name AND its parent**, so an update or a role binding no longer
+  reaches a resource of the same name under another parent. The child of a parent that does not
+  exist yet is a create. Plan and apply refuse when the server holds two resources of one name
+  under the declared parent, and two specs of one name under one parent are refused before any
+  request.
+
+#### Upgrade note
+
+- A resource declared without `depends_on` is a root. If the server holds that name only under a
+  parent, the plan now shows a create: declare the parent to match it.
+
 ### Fixed: sessions, second pass (CONTRACT.md §9, §16, §17, §18)
 
 - **A sign-in that a logout, or a later sign-in, overtakes now fails** with `AXIAM_ERR_AUTH` and

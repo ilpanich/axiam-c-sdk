@@ -2275,7 +2275,7 @@ itself declares `is_global: true` — is refused *before* the first request.
 
 | Kind | Covered | Notes |
 |---|---|---|
-| `resources` | yes, nested (`depends_on` names the parent, sent as `parent_id`) | `metadata` (contract 1.51, §27.6.1 item 1): JSON value equality of the whole object, never a key-by-key merge |
+| `resources` | yes, nested (`depends_on` names the parent, sent as `parent_id`); matched by name **and** parent | `metadata` (contract 1.51, §27.6.1 item 1): JSON value equality of the whole object, never a key-by-key merge |
 | `permissions` | yes | |
 | `roles` | yes | |
 | `groups` | yes | `roles[]` bindings (contract 1.51, §27.6.1 item 2): both shapes — a bare role key, or `{role_key, resource_key, inherit_false}` |

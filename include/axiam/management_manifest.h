@@ -53,7 +53,7 @@ extern "C" {
  * service-account role bindings after the SERVICE_ACCOUNT phase.
  */
 typedef enum axiam_mgmt_manifest_kind {
-    AXIAM_MGMT_MANIFEST_RESOURCE = 0, /**< Hierarchical resource; parents before children. */
+    AXIAM_MGMT_MANIFEST_RESOURCE = 0, /**< Hierarchical; matched by name within its parent. */
     AXIAM_MGMT_MANIFEST_PERMISSION,   /**< A permission (an action). Depends on nothing. */
     AXIAM_MGMT_MANIFEST_ROLE,         /**< A role. Depends on permissions. */
     AXIAM_MGMT_MANIFEST_GROUP,        /**< A group. Depends on roles. */

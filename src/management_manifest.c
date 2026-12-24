@@ -28,15 +28,10 @@ static const axiam_mgmt_manifest_entity_t *find_key(const axiam_mgmt_manifest_t 
     return NULL;
 }
 
-/* Two bindings' scopes are one when both are tenant-wide, when the keys are equal, or when they
- * are two specs of one resource name (the server's object is found by name). */
-static int same_scope(const axiam_mgmt_manifest_t *m, const char *a, const char *b) {
-    if (!a || !b) return !a && !b;
-    if (strcmp(a, b) == 0) return 1;
-    const axiam_mgmt_manifest_entity_t *x = find_key(m, a), *y = find_key(m, b);
-    return x && y && x->kind == AXIAM_MGMT_MANIFEST_RESOURCE &&
-           y->kind == AXIAM_MGMT_MANIFEST_RESOURCE && x->name && y->name &&
-           strcmp(x->name, y->name) == 0;
+/* Two bindings' scopes are one when both are tenant-wide or the keys are equal: validate()
+ * refuses two specs of one resource. */
+static int same_scope(const char *a, const char *b) {
+    return (!a || !b) ? !a && !b : strcmp(a, b) == 0;
 }
 
 /* ---------------------------------------------------------------- */
@@ -234,6 +229,24 @@ axiam_error_kind_t axiam_mgmt_manifest_validate(const axiam_mgmt_manifest_t *man
         }
     }
 
+    /* A resource's natural key is its name within a parent (§27.6 rule 2). */
+    for (size_t i = 0; i < manifest->count; i++) {
+        const axiam_mgmt_manifest_entity_t *a = &manifest->entities[i];
+        if (a->kind != AXIAM_MGMT_MANIFEST_RESOURCE || !a->name) continue;
+        for (size_t j = i + 1; j < manifest->count; j++) {
+            const axiam_mgmt_manifest_entity_t *b = &manifest->entities[j];
+            if (b->kind != a->kind || !b->name || strcmp(a->name, b->name) != 0) continue;
+            if (strcmp(a->depends_on ? a->depends_on : "", b->depends_on ? b->depends_on : "") != 0)
+                continue;
+            snprintf(msg, sizeof msg,
+                     "manifest specs \"%s\" and \"%s\" both name \"%s\" under one parent: one "
+                     "resource declared twice (CONTRACT.md \xc2\xa7""27.6.1)",
+                     a->key, b->key, a->name);
+            refuse(err, msg);
+            return AXIAM_ERR_NETWORK;
+        }
+    }
+
     /* A dangling reference is invisible until apply reaches the entity that needs it, by
      * which point the objects before it are already created. */
     for (size_t i = 0; i < manifest->count; i++) {
@@ -301,7 +314,7 @@ axiam_error_kind_t axiam_mgmt_manifest_validate(const axiam_mgmt_manifest_t *man
             for (size_t b2 = b + 1; b2 < subj->roles_count; b2++) {
                 const axiam_mgmt_role_binding_t *other = &subj->roles[b2];
                 if (!other->role_key || strcmp(other->role_key, rb->role_key) != 0) continue;
-                if (!same_scope(manifest, rb->resource_key, other->resource_key)) continue;
+                if (!same_scope(rb->resource_key, other->resource_key)) continue;
                 snprintf(msg, sizeof msg,
                          "\"%s\" binds role \"%s\" %s%s%s twice (CONTRACT.md \xc2\xa7""27.6.1)",
                          subj->key, rb->role_key,
@@ -394,6 +407,7 @@ typedef struct {
     char *id;
     char *description;
     char *metadata;
+    char *parent_id; /* resources only; NULL for a root */
 } existing_t;
 
 typedef struct {
@@ -408,6 +422,7 @@ static void existing_free(existing_set_t *set) {
         free(set->rows[i].id);
         free(set->rows[i].description);
         free(set->rows[i].metadata);
+        free(set->rows[i].parent_id);
     }
     free(set->rows);
     set->rows = NULL;
@@ -451,8 +466,25 @@ static int existing_push(existing_set_t *set, const char *name, const char *id,
     set->rows[set->count].id = axiam_strdup0(id);
     set->rows[set->count].description = axiam_strdup0(description);
     set->rows[set->count].metadata = axiam_strdup0(metadata);
+    set->rows[set->count].parent_id = NULL;
     set->count++;
     return 0;
+}
+
+/* The resource of this name under `parent_id` (NULL: a root), and how many there are. */
+static const existing_t *resource_find(const existing_set_t *set, const char *name,
+                                       const char *parent_id, size_t *matches) {
+    const existing_t *found = NULL;
+    *matches = 0;
+    for (size_t i = 0; name && i < set->count; i++) {
+        const char *theirs = set->rows[i].parent_id;
+        if (!set->rows[i].name || strcmp(set->rows[i].name, name) != 0) continue;
+        if (parent_id ? (!theirs || strcmp(theirs, parent_id) != 0) : (theirs && theirs[0]))
+            continue;
+        if (!found) found = &set->rows[i];
+        (*matches)++;
+    }
+    return found;
 }
 
 /* Read the tenant's current state for one kind. Only the kinds a manifest mentions are
@@ -470,9 +502,10 @@ static axiam_error_kind_t read_existing(axiam_client_t *c, axiam_mgmt_manifest_k
         rc = axiam_resources_list(c, &page, &p, err);
         if (rc == AXIAM_OK && p) {
             for (size_t i = 0; i < p->count; i++)
-                if (p->items[i])
+                if (p->items[i] &&
                     existing_push(out, p->items[i]->name, p->items[i]->id, NULL,
-                                  p->items[i]->metadata);
+                                  p->items[i]->metadata) == 0)
+                    out->rows[out->count - 1].parent_id = axiam_strdup0(p->items[i]->parent_id);
         }
         axiam_mgmt_resource_page_free(p);
     } else if (kind == AXIAM_MGMT_MANIFEST_PERMISSION) {
@@ -853,6 +886,30 @@ static axiam_error_kind_t plan_pinned(axiam_client_t *c, const axiam_mgmt_manife
                          "\"%s\": more than one existing service account is named \"%s\" "
                          "-- name is not unique server-side (CONTRACT.md \xc2\xa7""27.6.1 "
                          "item 3); plan cannot pick one", e->key, match_name(e));
+                refuse(err, msg);
+                for (int k = 0; k < AXIAM_MGMT_MANIFEST_KIND_COUNT; k++)
+                    if (loaded[k]) existing_free(&cache[k]);
+                axiam_mgmt_plan_free(plan);
+                free(ordered);
+                return AXIAM_ERR_NETWORK;
+            }
+        } else if (e->kind == AXIAM_MGMT_MANIFEST_RESOURCE) {
+            /* By name within the parent, which is planned already (parents come first). The
+             * child of a parent that does not exist yet does not exist either. */
+            const axiam_mgmt_manifest_entity_t *parent = find_key(manifest, e->depends_on);
+            const char *parent_id = NULL;
+            if (parent && parent->kind == e->kind)
+                parent_id = resolved_id_for_key(plan, e->depends_on);
+            size_t matches = 0;
+            found = (parent && parent->kind == e->kind && !parent_id)
+                        ? NULL
+                        : resource_find(&cache[e->kind], e->name, parent_id, &matches);
+            if (matches > 1) {
+                char msg[256];
+                snprintf(msg, sizeof msg,
+                         "\"%s\": the server holds more than one resource named \"%s\" under "
+                         "its parent; plan cannot pick one (CONTRACT.md \xc2\xa7""27.6 rule 2)",
+                         e->key, e->name);
                 refuse(err, msg);
                 for (int k = 0; k < AXIAM_MGMT_MANIFEST_KIND_COUNT; k++)
                     if (loaded[k]) existing_free(&cache[k]);
