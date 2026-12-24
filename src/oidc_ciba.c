@@ -510,7 +510,7 @@ static axiam_error_kind_t ciba_poll_with(axiam_client_t *c, const axiam_oidc_con
     }
 
     int budget = c->retry_enabled ? AXIAM_RETRY_MAX_ATTEMPTS : 1;
-    unsigned long ended = axiam_client_ended(c);
+    unsigned long started_under = axiam_client_session_mark(c);
     int abandoned = 0;
     axiam_http_response_t resp = {0};
     int rc = -1;
@@ -535,7 +535,7 @@ static axiam_error_kind_t ciba_poll_with(axiam_client_t *c, const axiam_oidc_con
         axiam_http_response_dispose(&resp);
         if (clk_injected) clk->sleep(clk->ctx, wait_s);
         else c->sleep_fn(c->sleep_ctx, delay);
-        if (axiam_client_ended(c) != ended) {
+        if (axiam_client_session_mark(c) != started_under) {
             abandoned = 1;
             break;
         }
@@ -543,10 +543,8 @@ static axiam_error_kind_t ciba_poll_with(axiam_client_t *c, const axiam_oidc_con
     free(url);
     oidc_form_dispose(&form);
 
-    if (abandoned) {
-        axiam_error_set(err, AXIAM_ERR_AUTH, 0,
-                        "ciba_poll: abandoned, the client logged out or was closed");
-        kind = AXIAM_ERR_AUTH;
+    if (abandoned || axiam_client_session_mark(c) != started_under) {
+        kind = axiam_client_abandoned("ciba_poll", err);
     } else if (rc != 0 || resp.status == 0) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
                         resp.transport_msg ? resp.transport_msg : "network failure");
@@ -655,7 +653,7 @@ axiam_error_kind_t axiam_ciba_await(axiam_client_t *c, const axiam_ciba_initiate
     long interval = initiated->interval > 0 ? initiated->interval : AXIAM_CIBA_DEFAULT_INTERVAL_S;
     time_t deadline = initiated->received_at + (time_t)initiated->expires_in;
 
-    unsigned long ended = axiam_client_ended(c);
+    unsigned long started_under = axiam_client_session_mark(c);
     for (;;) {
         /* §33.7 rule 4: the NEXT poll must fall before the deadline. */
         if (clk->now(clk->ctx) + (time_t)interval >= deadline) {
@@ -668,11 +666,9 @@ axiam_error_kind_t axiam_ciba_await(axiam_client_t *c, const axiam_ciba_initiate
         }
         /* §33.7 rule 2: the first poll waits too. */
         clk->sleep(clk->ctx, interval);
-        /* §16, §18.1: a logout or close abandons the poll. */
-        if (axiam_client_ended(c) != ended) {
-            axiam_error_set(err, AXIAM_ERR_AUTH, 0,
-                            "ciba_await: abandoned, the client logged out or was closed");
-            kind = AXIAM_ERR_AUTH;
+        /* §16, §18.1: the poll belongs to the session it started under. */
+        if (axiam_client_session_mark(c) != started_under) {
+            kind = axiam_client_abandoned("ciba_await", err);
             break;
         }
 
@@ -681,6 +677,11 @@ axiam_error_kind_t axiam_ciba_await(axiam_client_t *c, const axiam_ciba_initiate
         int transient = 0;
         kind = ciba_poll_with(c, use, raw, client_id, secret, tenant, clk, clock_injected, deadline, out, &transient,
                               &poll_err);
+        if (axiam_client_session_mark(c) != started_under) {
+            axiam_oidc_token_set_dispose(out);
+            kind = axiam_client_abandoned("ciba_await", err);
+            break;
+        }
         if (kind == AXIAM_OK) break;
         if (transient || strcmp(poll_err.oauth_error, "authorization_pending") == 0) continue;
         if (strcmp(poll_err.oauth_error, "slow_down") == 0) {

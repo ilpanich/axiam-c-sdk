@@ -410,6 +410,15 @@ unsigned long axiam_client_session_mark(axiam_client_t *c) {
     return mark;
 }
 
+axiam_error_kind_t axiam_client_abandoned(const char *operation, axiam_error_t *err) {
+    char message[128];
+    snprintf(message, sizeof(message),
+             "%s: abandoned, the session changed (login, logout, close or tenant switch)",
+             operation);
+    axiam_error_set(err, AXIAM_ERR_AUTH, 0, message);
+    return AXIAM_ERR_AUTH;
+}
+
 unsigned long axiam_client_refresh_mark(axiam_client_t *c) {
     pthread_mutex_lock(&c->state_mtx);
     unsigned long mark = c->refreshed;

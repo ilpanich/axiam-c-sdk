@@ -332,6 +332,8 @@ unsigned long axiam_client_ended(axiam_client_t *c);
 /* Moves with every adopted sign-in, logout, close and tenant switch: what a poll belongs to. A
  * sign-in that fails does not move it. */
 unsigned long axiam_client_session_mark(axiam_client_t *c);
+/* The error of a poll whose session is gone. */
+axiam_error_kind_t axiam_client_abandoned(const char *operation, axiam_error_t *err);
 /* To be read before a request is sent, for axiam_client_after_401(). */
 unsigned long axiam_client_refresh_mark(axiam_client_t *c);
 /* §9, a 401 on a call made for the session: 1 send it once more, 0 the 401 stands, -1 *err is

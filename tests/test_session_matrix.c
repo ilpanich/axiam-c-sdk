@@ -1449,6 +1449,102 @@ static void test_row11_a_tenant_switch_while_the_key_is_built_is_not_remembered(
 }
 
 /* ------------------------------------------------------------------ */
+/* A poll belongs to the session it started under (§16, §18.1)        */
+/* ------------------------------------------------------------------ */
+
+static int g_sleeps, g_change_at_sleep;
+
+static void sleeping(void *ctx, long ms) {
+    (void)ctx;
+    (void)ms;
+    if (++g_sleeps == g_change_at_sleep && g_while_waiting) g_while_waiting();
+    if (g_sleeps > 8) g.always_status = 400; /* ends a poll that wrongly went on */
+}
+
+static axiam_error_kind_t device_wait(void) {
+    axiam_oidc_token_set_t out = {0};
+    axiam_error_t err;
+    axiam_error_kind_t k =
+        axiam_device_login(client, NULL, TENANT_CFG, NULL, NULL, &out, &err);
+    axiam_oidc_token_set_dispose(&out);
+    return k;
+}
+
+static void sleeping_s(void *ctx, long s_) { sleeping(ctx, s_ * 1000L); }
+
+static axiam_error_kind_t ciba_wait(void) {
+    axiam_ciba_initiate_response_t init = {0};
+    init.auth_req_id = axiam_sensitive_new("req");
+    init.expires_in = 600;
+    init.interval = 5;
+    init.received_at = 1000;
+    axiam_ciba_clock_t clock = {ciba_now, sleeping_s, NULL};
+    axiam_oidc_token_set_t out = {0};
+    axiam_error_t err;
+    axiam_error_kind_t k = axiam_ciba_await(client, &init, TENANT_CFG, NULL, &clock, &out, &err);
+    axiam_sensitive_free(init.auth_req_id);
+    axiam_oidc_token_set_dispose(&out);
+    return k;
+}
+
+static void poll_under(void (*change)(void), int at_sleep) {
+    sign_in_a();
+    client->sleep_fn = sleeping;
+    g_sleeps = 0;
+    g_change_at_sleep = at_sleep;
+    g_while_waiting = change;
+}
+
+static void test_row18_a_poll_is_abandoned_on_a_login_or_tenant_switch(void) {
+    void (*const changes[])(void) = {login_b, switch_tenant};
+    for (size_t i = 0; i < 2; i++) {
+        axiam_error_kind_t (*const polls[])(void) = {device_wait, ciba_wait};
+        for (size_t p = 0; p < 2; p++) {
+            poll_under(changes[i], 1);
+            g.always_path = "/oauth2/token"; /* would end a poll that went on */
+            g.always_status = 400;
+            TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, polls[p]());
+            TEST_ASSERT_EQUAL_INT(0, sent("/oauth2/token"));
+            /* During the wait before a §16 retry, too. */
+            poll_under(changes[i], 2);
+            g.always_path = "/oauth2/token";
+            g.always_status = 503;
+            TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, polls[p]());
+            TEST_ASSERT_EQUAL_INT(1, sent("/oauth2/token"));
+        }
+    }
+    g_while_waiting = NULL;
+}
+
+/* A token that arrives after the change is not handed out. */
+static void test_row18_a_poll_answered_after_a_login_hands_out_nothing(void) {
+    axiam_error_kind_t (*const polls[])(void) = {device_wait, ciba_wait};
+    for (size_t p = 0; p < 2; p++) {
+        poll_under(NULL, 0);
+        hold_t *h = hold(0, "/oauth2/token", 200);
+        h->held_body = "{\"access_token\":\"x\",\"token_type\":\"Bearer\",\"expires_in\":60}";
+        call_t c;
+        held(&c, 0, polls[p]);
+        login_b();
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, finish(&c, 0));
+    }
+}
+
+static void failed_login(void) {
+    answer_401_once("/auth/login");
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, login_as("b"));
+}
+
+static void test_row18_a_failed_sign_in_does_not_abandon_a_poll(void) {
+    poll_under(failed_login, 1);
+    g.always_path = "/oauth2/token";
+    g.always_status = 400;
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, device_wait());
+    TEST_ASSERT_EQUAL_INT(1, sent("/oauth2/token"));
+    g_while_waiting = NULL;
+}
+
+/* ------------------------------------------------------------------ */
 /* A sign-in without its session cookie; a logout whose refresh fails */
 /* ------------------------------------------------------------------ */
 
@@ -1541,6 +1637,9 @@ int main(void) {
     RUN_TEST(test_a_request_carrying_the_password_is_not_re_sent);
     RUN_TEST(test_a_late_401_after_a_refresh_is_replayed_without_another);
     RUN_TEST(test_row11_a_tenant_switch_while_the_key_is_built_is_not_remembered);
+    RUN_TEST(test_row18_a_poll_is_abandoned_on_a_login_or_tenant_switch);
+    RUN_TEST(test_row18_a_poll_answered_after_a_login_hands_out_nothing);
+    RUN_TEST(test_row18_a_failed_sign_in_does_not_abandon_a_poll);
     RUN_TEST(test_row09_a_sign_in_without_the_session_cookie_fails_and_changes_nothing);
     RUN_TEST(test_row17_a_logout_tries_the_held_token_when_the_refresh_fails);
     RUN_TEST(test_row18_a_waiting_retry_is_abandoned);

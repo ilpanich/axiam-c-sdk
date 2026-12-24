@@ -473,7 +473,7 @@ int oidc_post_ex(axiam_client_t *c, const char *url, const char *content_type,
      * path onto the base URL. Same primitives, same table — §16.1's values are
      * in retry.c and neither loop can raise them.
      */
-    unsigned long ended = axiam_client_ended(c);
+    unsigned long started_under = axiam_client_session_mark(c);
     int rc = -1;
     for (int attempt = 1; attempt <= budget; attempt++) {
         rc = oidc_transport_once(c, "POST", url, content_type, body, budget > 1, resp);
@@ -493,8 +493,9 @@ int oidc_post_ex(axiam_client_t *c, const char *url, const char *content_type,
             break;
         axiam_http_response_dispose(resp);
         c->sleep_fn(c->sleep_ctx, delay);
-        /* §16: a poll's waiting retry is abandoned after a logout. */
-        if (retryable == OIDC_RETRY_LOOP_OWNS_429 && axiam_client_ended(c) != ended) {
+        /* §16: a poll's waiting retry is abandoned on a session change. */
+        if (retryable == OIDC_RETRY_LOOP_OWNS_429 &&
+            axiam_client_session_mark(c) != started_under) {
             memset(resp, 0, sizeof(*resp));
             break;
         }

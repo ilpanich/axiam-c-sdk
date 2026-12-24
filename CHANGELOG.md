@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed: a device or CIBA poll is abandoned on any session change
+
+- A login, logout, close or acting-tenant switch abandons a waiting poll with an authentication
+  error, and a token answered after it is not handed out. A sign-in that fails does not.
+- **Upgrade note:** run a poll that must outlive sign-ins on its own client.
+
 ### Fixed: logout tries the held access token when the running refresh fails
 
 - If the refresh a logout waits for fails with a `5xx` or no answer, the logout is still sent once.
