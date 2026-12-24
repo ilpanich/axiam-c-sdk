@@ -1950,6 +1950,7 @@ axiam_error_kind_t axiam_check_access(axiam_client_t *client, const char *action
 
     char *resp_body = NULL;
     unsigned long epoch = axiam_client_epoch(client);
+    unsigned long asked_under = axiam_client_generation(client);
     axiam_error_kind_t kind =
         authz_post(client, epoch, PATH_AUTHZ_CHECK, body, "check_access", &resp_body, err);
     free(body);
@@ -1963,8 +1964,12 @@ axiam_error_kind_t axiam_check_access(axiam_client_t *client, const char *action
          * Rule 4: allows and denies are stored identically, because asymmetric
          * caching changes the timing of the two outcomes and so leaks which one
          * occurred to anyone who can observe latency. */
-        if (key && axiam_client_epoch(client) == epoch)
+        /* §9 rule 10: nor one asked under an earlier session or acting tenant; compared and
+         * stored under one lock, so no change can come between. */
+        pthread_mutex_lock(&client->state_mtx);
+        if (key && client->cred_epoch + client->tenant_switches == asked_under)
             axiam_memo_put(&client->memo, key, out);
+        pthread_mutex_unlock(&client->state_mtx);
     }
     free(key);
     free(resp_body);
