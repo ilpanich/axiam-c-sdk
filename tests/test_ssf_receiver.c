@@ -455,26 +455,105 @@ static void test_claims_a_set_must_and_must_not_carry(void) {
     expect_refused(r, HEADER("k1"), body, AXIAM_SSF_REASON_INVALID_REQUEST);
     static const char *const shapes[] = {
         /* two events */
-        "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":1,\"jti\":\"j1\",\"sub_id\":{},"
+        "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":1760000000,\"jti\":\"j1\",\"sub_id\":{},"
         "\"events\":{\"a\":{},\"b\":{}}}",
         /* no events member at all */
-        "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":1,\"jti\":\"j1\",\"sub_id\":{},"
+        "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":1760000000,\"jti\":\"j1\",\"sub_id\":{},"
         "\"events\":{}}",
         /* no jti */
-        "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":1,\"sub_id\":{},\"events\":{\"a\":{}}}",
+        "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":1760000000,\"sub_id\":{},\"events\":{\"a\":{}}}",
         /* an empty jti */
-        "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":1,\"jti\":\"\",\"sub_id\":{},"
+        "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":1760000000,\"jti\":\"\",\"sub_id\":{},"
         "\"events\":{\"a\":{}}}",
         /* no iat */
         "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"jti\":\"j1\",\"sub_id\":{},\"events\":{\"a\":{}}}",
         /* no sub_id */
-        "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":1,\"jti\":\"j1\",\"events\":{\"a\":{}}}",
+        "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":1760000000,\"jti\":\"j1\",\"events\":{\"a\":{}}}",
         /* events not an object */
-        "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":1,\"jti\":\"j1\",\"sub_id\":{},"
+        "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":1760000000,\"jti\":\"j1\",\"sub_id\":{},"
         "\"events\":[1]}",
     };
     for (size_t i = 0; i < sizeof shapes / sizeof shapes[0]; i++)
         expect_refused(r, HEADER("k1"), shapes[i], AXIAM_SSF_REASON_INVALID_REQUEST);
+    axiam_ssf_receiver_free(r);
+    axiam_client_free(c);
+}
+
+/* A SET issued at `iat` (spliced in verbatim), with `jti`. */
+static char *set_issued_at(const char *iat, const char *jti) {
+    char body[1024];
+    snprintf(body, sizeof body,
+             "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":%s,\"jti\":\"%s\","
+             "\"sub_id\":" SUB_ID ",\"events\":{\"e\":{}}}", iat, jti);
+    return sign_set(g_key, HEADER("k1"), body);
+}
+
+static char *set_aged(long seconds_from_now, const char *jti) {
+    char iat[32];
+    snprintf(iat, sizeof iat, "%lld", (long long) g.now + seconds_from_now);
+    return set_issued_at(iat, jti);
+}
+
+/* Contract 1.75, H-116: `now - window <= iat <= now + 300`, both ends included. */
+static void test_iat_must_be_inside_the_two_sided_range(void) {
+    axiam_client_t *c = make_client();
+    axiam_ssf_receiver_t *r = make_receiver(c, 0);
+    static const long inside[] = {-AXIAM_SSF_MIN_REPLAY_WINDOW_S, 0, 300};
+    static const long outside[] = {-AXIAM_SSF_MIN_REPLAY_WINDOW_S - 1, 301};
+    axiam_ssf_reason_t reason;
+    for (size_t i = 0; i < 3; i++) {
+        char jti[33];
+        random_jti(jti);
+        char *set = set_aged(inside[i], jti);
+        TEST_ASSERT_EQUAL_INT(AXIAM_OK, verify(r, set, &reason));
+        free(set);
+    }
+    for (size_t i = 0; i < 2; i++) {
+        char jti[33];
+        random_jti(jti);
+        char *set = set_aged(outside[i], jti);
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, verify(r, set, &reason));
+        TEST_ASSERT_EQUAL_INT(AXIAM_SSF_REASON_INVALID_REQUEST, reason);
+        free(set);
+        /* A refused SET leaves its jti out of the store. */
+        set = set_aged(0, jti);
+        TEST_ASSERT_EQUAL_INT(AXIAM_OK, verify(r, set, &reason));
+        free(set);
+    }
+    static const char *const unusable[] = {"1e300", "-1e300", "1e400", "-1e400",
+                                           "9223372036854775807"};
+    for (size_t i = 0; i < 5; i++) {
+        char jti[33];
+        random_jti(jti);
+        char *set = set_issued_at(unusable[i], jti);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_ERR_AUTH, verify(r, set, &reason), unusable[i]);
+        TEST_ASSERT_EQUAL_INT(AXIAM_SSF_REASON_INVALID_REQUEST, reason);
+        free(set);
+    }
+    axiam_ssf_receiver_free(r);
+    axiam_client_free(c);
+}
+
+/* A captured SET is never accepted a second time, however late it comes back. */
+static void test_a_captured_set_cannot_be_replayed(void) {
+    axiam_client_t *c = make_client();
+    axiam_ssf_receiver_t *r = make_receiver(c, 0);
+    char jti[33];
+    random_jti(jti);
+    char *set = set_aged(300, jti);
+    time_t accepted_at = g.now;
+    axiam_ssf_reason_t reason;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, verify(r, set, &reason));
+    const long later[] = {1, AXIAM_SSF_MIN_REPLAY_WINDOW_S, AXIAM_SSF_MIN_REPLAY_WINDOW_S + 300};
+    for (size_t i = 0; i < 3; i++) {
+        g.now = accepted_at + later[i];
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, verify(r, set, &reason));
+        TEST_ASSERT_EQUAL_INT(AXIAM_SSF_REASON_REPLAYED, reason);
+    }
+    g.now = accepted_at + AXIAM_SSF_MIN_REPLAY_WINDOW_S + 301;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, verify(r, set, &reason));
+    TEST_ASSERT_EQUAL_INT(AXIAM_SSF_REASON_INVALID_REQUEST, reason);
+    free(set);
     axiam_ssf_receiver_free(r);
     axiam_client_free(c);
 }
@@ -492,11 +571,10 @@ static void test_the_same_set_twice_is_replayed_and_the_window_has_a_floor(void)
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, verify(r, set, &reason));
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, verify(r, set, &reason));
     TEST_ASSERT_EQUAL_INT(AXIAM_SSF_REASON_REPLAYED, reason);
-    /* Still a replay just inside the window; new again once it has passed. */
-    g.now += AXIAM_SSF_MIN_REPLAY_WINDOW_S - 1;
+    /* Still a replay at the end of the window. */
+    g.now += AXIAM_SSF_MIN_REPLAY_WINDOW_S;
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, verify(r, set, &reason));
-    g.now += 1;
-    TEST_ASSERT_EQUAL_INT(AXIAM_OK, verify(r, set, &reason));
+    TEST_ASSERT_EQUAL_INT(AXIAM_SSF_REASON_REPLAYED, reason);
     free(set);
 
     /* A SET refused at an earlier step does not burn its jti. */
@@ -968,7 +1046,8 @@ static int g_store_answer;
 static int shared_store(void *ctx, const char *jti, long window_s) {
     (void) ctx;
     (void) jti;
-    TEST_ASSERT_EQUAL_INT(AXIAM_SSF_MIN_REPLAY_WINDOW_S, (int) window_s);
+    /* Asked to remember for longer than a SET is accepted (contract 1.75). */
+    TEST_ASSERT_EQUAL_INT(AXIAM_SSF_MIN_REPLAY_WINDOW_S + 600, (int) window_s);
     g_store_calls++;
     return g_store_answer;
 }
@@ -1347,6 +1426,8 @@ int main(void) {
     RUN_TEST(test_another_key_and_a_tampered_payload_are_invalid_key);
     RUN_TEST(test_another_issuer_and_another_audience);
     RUN_TEST(test_claims_a_set_must_and_must_not_carry);
+    RUN_TEST(test_iat_must_be_inside_the_two_sided_range);
+    RUN_TEST(test_a_captured_set_cannot_be_replayed);
     RUN_TEST(test_the_same_set_twice_is_replayed_and_the_window_has_a_floor);
     RUN_TEST(test_an_unknown_kid_forces_one_refetch_at_most_once_a_minute);
     RUN_TEST(test_poll_passes_ack_and_set_errs_through_and_returns_verified_and_refused_apart);

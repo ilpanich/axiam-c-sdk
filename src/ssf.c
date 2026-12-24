@@ -16,7 +16,9 @@
  *    expires AXIAM_SSF_JWKS_CACHE_TTL_S after the fetch that filled it (contract 1.60, P6).
  */
 
+#include <limits.h>
 #include <pthread.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -108,6 +110,12 @@ struct axiam_ssf_receiver {
     struct ssf_seen *seen;
 };
 
+/* §32.7 step 8: how far ahead of this clock a SET's `iat` may be. Not an option. */
+#define SSF_MAX_IAT_AHEAD_S 300L
+/* Step 9 records a `jti` for the window plus this, so that its record is still there when
+ * `iat` alone starts to refuse the SET. */
+#define SSF_RECORD_MARGIN_S (2 * SSF_MAX_IAT_AHEAD_S)
+
 static time_t receiver_now(const axiam_ssf_receiver_t *r) {
     return r->client->clock_fn(r->client->clock_ctx);
 }
@@ -172,6 +180,11 @@ axiam_ssf_receiver_t *axiam_ssf_receiver_new(axiam_client_t *client,
         axiam_local_refusal(err, op, "replay_window",
                             "must be at least seven days, the transmitter's buffer retention "
                             "(CONTRACT.md \xc2\xa7" "32.7)");
+        return NULL;
+    }
+
+    if (window > INT32_MAX - SSF_RECORD_MARGIN_S) {
+        axiam_local_refusal(err, op, "replay_window", "is too large");
         return NULL;
     }
 
@@ -380,7 +393,7 @@ static int memory_check_and_record(axiam_ssf_receiver_t *r, const char *jti) {
             result = -1;
         } else {
             s->jti = copy;
-            s->expires = now + (time_t)r->window_s;
+            s->expires = now + (time_t)(r->window_s + SSF_RECORD_MARGIN_S);
             s->next = r->seen;
             r->seen = s;
         }
@@ -551,6 +564,17 @@ static axiam_error_kind_t verify_inner(axiam_ssf_receiver_t *r, const char *set,
         kind = refuse(AXIAM_SSF_REASON_INVALID_REQUEST, "no numeric iat", out_reason, err);
         goto done;
     }
+    {
+        /* "Accept only if inside", as doubles: NaN and the infinities fail, and nothing is
+         * converted to an integer before it is known to be in range. */
+        double now = (double)receiver_now(r), issued = iat->valuedouble;
+        if (!(issued >= now - (double)r->window_s && issued <= now + SSF_MAX_IAT_AHEAD_S &&
+              issued <= (double)LONG_MAX)) {
+            kind = refuse(AXIAM_SSF_REASON_INVALID_REQUEST, "iat is outside the accepted range",
+                          out_reason, err);
+            goto done;
+        }
+    }
     if (!cJSON_IsObject(sub_id)) {
         kind = refuse(AXIAM_SSF_REASON_INVALID_REQUEST, "no sub_id", out_reason, err);
         goto done;
@@ -586,7 +610,8 @@ static axiam_error_kind_t verify_inner(axiam_ssf_receiver_t *r, const char *set,
 
     /* 9. Not seen within the window -- recorded only now that 1-8 passed. */
     {
-        int fresh = r->store_fn ? r->store_fn(r->store_ctx, jti->valuestring, r->window_s)
+        int fresh = r->store_fn ? r->store_fn(r->store_ctx, jti->valuestring,
+                                              r->window_s + SSF_RECORD_MARGIN_S)
                                 : memory_check_and_record(r, jti->valuestring);
         if (fresh <= 0) {
             axiam_security_event_dispose(out);
