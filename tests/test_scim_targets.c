@@ -522,6 +522,8 @@ static void test_errors_and_reconcile(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTHZ, axiam_scim_targets_get(c, TARGET_ID, NULL, &err));
     TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_ERR_NOT_FOUND, axiam_mgmt_error_class(&err));
     mgmt_mount(401, "{\"error\":\"unauthorized\"}");
+    mgmt_mount_next(200, "{}"); /* the one refresh */
+    mgmt_mount_next(401, "{\"error\":\"unauthorized\"}"); /* the one replay */
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, axiam_scim_targets_get(c, TARGET_ID, NULL, &err));
 
     mgmt_mount(202, "{\"target_id\":\"" TARGET_ID "\",\"status\":\"started\"}");

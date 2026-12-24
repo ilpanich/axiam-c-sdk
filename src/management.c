@@ -429,6 +429,8 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
     unsigned long sent_under = axiam_client_generation(c);
     unsigned long made_under = axiam_client_epoch(c);
     if (mgmt_pin.client == c) sent_under = mgmt_pin.generation;
+    /* §5.2 rule 4: a wrong password counts against the lockout, so it is never sent twice. */
+    int replayed = body_json && strstr(body_json, "\"current_password\"") != NULL;
     for (int attempt = 1; attempt <= attempts; attempt++) {
         /* §9 rules 8 and 10: not sent under another session. */
         if ((attempt > 1 || mgmt_pin.client == c) && axiam_client_generation(c) != sent_under) {
@@ -444,6 +446,7 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
                                       path_template, attempt);
 
         axiam_http_response_t resp;
+        unsigned long mark = axiam_client_refresh_mark(c);
         int rc = axiam_client_send_raw_capped(c, made_under, method, path, body_json, max_response,
                                               discard_body, &resp);
         long status = (rc == 0) ? resp.status : 0;
@@ -483,6 +486,21 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
             axiam_http_response_dispose(&resp);
             axiam_error_reset(err);
             return AXIAM_OK;
+        }
+
+        /* §9, §27: refresh once and send once more, outside the §16 budget. */
+        if (status == 401 && !replayed) {
+            int again = axiam_client_after_401(c, made_under, sent_under, mark, err);
+            if (again < 0) {
+                axiam_http_response_dispose(&resp);
+                return err ? err->kind : AXIAM_ERR_AUTH;
+            }
+            if (again) {
+                axiam_http_response_dispose(&resp);
+                replayed = 1;
+                attempts = attempt + 1;
+                continue;
+            }
         }
 
         axiam_mgmt_classify(err, status, operation, resp.body);

@@ -312,6 +312,8 @@ static void test_errors_map_per_section_2(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTHZ, axiam_ssf_get_stream(c, NULL, STREAM_ID, NULL, &err));
     TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_ERR_NOT_FOUND, axiam_mgmt_error_class(&err));
     mgmt_mount(401, "{\"error\":\"unauthorized\"}");
+    mgmt_mount_next(200, "{}"); /* the one refresh */
+    mgmt_mount_next(401, "{\"error\":\"unauthorized\"}"); /* the one replay */
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, axiam_ssf_get_stream(c, NULL, STREAM_ID, NULL, &err));
     axiam_client_free(c);
 }

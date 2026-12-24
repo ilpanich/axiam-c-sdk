@@ -53,6 +53,9 @@ static struct {
     char user; /* whom the next sign-in without a password names */
     const char *once_path, *once_body;
     int once_status;
+    const char *always_path; /* every request to it is answered `always_status` */
+    int always_status;
+    const char *once_header; /* a header of the `once` answer */
 } g;
 
 static int sign_in_path(const char *url) {
@@ -108,6 +111,7 @@ static int fake_transport(void *ctx, const axiam_http_request_t *req,
                 : req->body && strstr(req->body, "a@example") ? 'a' : g.user;
     int once = g.once_path && strstr(url, g.once_path);
     if (once) g.once_path = NULL;
+    int always = g.always_path && strstr(url, g.always_path) ? g.always_status : 0;
     pthread_mutex_unlock(&g.mtx);
 
     if (h) {
@@ -122,6 +126,10 @@ static int fake_transport(void *ctx, const axiam_http_request_t *req,
                   "stale");
         if (h->held_cookie) resp->headers = axiam_kv_append(resp->headers, "Set-Cookie",
                                                             h->held_cookie);
+        return 0;
+    }
+    if (always) {
+        resp_fill(resp, always, strstr(url, "/oauth2/token") ? "{\"error\":\"access_denied\"}" : "{}", NULL);
         return 0;
     }
     if (once) {
@@ -263,6 +271,12 @@ static void logout(void) { (void)do_logout(); }
 static void switch_tenant(void) {
     axiam_error_t err;
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_client_set_acting_tenant(client, RESOURCE, &err));
+}
+
+static void switch_to_another_tenant(void) {
+    axiam_error_t err;
+    axiam_i_after_memo_key = NULL;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_client_set_acting_tenant(client, TENANT_B, &err));
 }
 
 static axiam_error_kind_t check(const char *action) {
@@ -472,6 +486,8 @@ static void sign_in_a(void) {
     for (int i = 0; i < 2; i++) g.hold[i].hold = NULL;
     pthread_mutex_unlock(&g.mtx);
     g_on_refresh = g_on_request_end = NULL;
+    g.once_path = g.always_path = NULL;
+    g.once_header = NULL;
     client = new_client("https://iam.example.com", 0, 0);
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, login_as("a"));
 }
@@ -1290,6 +1306,146 @@ static void test_row14_a_stalled_body_ends_at_the_deadline(void) {
     row14("/api/v1/auth/logout", do_logout);
 }
 
+/* ------------------------------------------------------------------ */
+/* A management or account call answered 401 (§9, §27)                */
+/* ------------------------------------------------------------------ */
+
+static void answer_401_once(const char *path) {
+    g.once_path = path;
+    g.once_status = 401;
+    g.once_body = "{}";
+}
+
+static axiam_error_kind_t delete_mfa_method(const char *password) {
+    axiam_sensitive_t *pw = password ? axiam_sensitive_new(password) : NULL;
+    axiam_error_t err;
+    axiam_error_kind_t k = axiam_users_delete_mfa_method(client, RESOURCE, RESOURCE, pw, &err);
+    axiam_sensitive_free(pw);
+    return k;
+}
+
+static axiam_error_kind_t delete_method(void) { return delete_mfa_method(NULL); }
+static axiam_error_kind_t delete_method_step_up(void) { return delete_mfa_method("pw"); }
+
+static axiam_error_kind_t confirm_mfa(const char *password) {
+    axiam_sensitive_t *pw = password ? axiam_sensitive_new(password) : NULL;
+    int enabled = 0;
+    axiam_error_t err;
+    axiam_error_kind_t k = axiam_mfa_confirm(client, "123456", pw, &enabled, &err);
+    axiam_sensitive_free(pw);
+    return k;
+}
+
+static axiam_error_kind_t confirm_plain(void) { return confirm_mfa(NULL); }
+static axiam_error_kind_t confirm_step_up(void) { return confirm_mfa("pw"); }
+
+static axiam_error_kind_t resend_own(void) {
+    axiam_error_t err;
+    return axiam_resend_own_verification(client, &err);
+}
+
+static const struct {
+    const char *path;
+    axiam_error_kind_t (*fn)(void);
+} SESSION_CALLS[] = {
+    {"/api/v1/users", management},
+    {"/mfa-methods/", delete_method},
+    {"/auth/mfa/enroll", account},
+    {"/auth/mfa/confirm", confirm_plain},
+    {"/webauthn/register/start", passkey_register_start},
+    {"/users/me/resend-verification", resend_own},
+};
+
+static void test_a_session_call_answered_401_is_refreshed_and_replayed_once(void) {
+    for (size_t i = 0; i < sizeof(SESSION_CALLS) / sizeof(SESSION_CALLS[0]); i++) {
+        sign_in_a();
+        answer_401_once(SESSION_CALLS[i].path);
+        (void)SESSION_CALLS[i].fn(); /* the fake's 200 does not fit every operation */
+        TEST_ASSERT_EQUAL_INT_MESSAGE(2, sent(SESSION_CALLS[i].path), SESSION_CALLS[i].path);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(1, sent("/auth/refresh"), SESSION_CALLS[i].path);
+    }
+    sign_in_a();
+    answer_401_once("/api/v1/users");
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, management());
+}
+
+static void test_a_session_call_is_replayed_no_more_than_once(void) {
+    for (size_t i = 0; i < sizeof(SESSION_CALLS) / sizeof(SESSION_CALLS[0]); i++) {
+        sign_in_a();
+        g.always_path = SESSION_CALLS[i].path;
+        g.always_status = 401;
+        TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_ERR_AUTH, SESSION_CALLS[i].fn(),
+                                      SESSION_CALLS[i].path);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(2, sent(SESSION_CALLS[i].path), SESSION_CALLS[i].path);
+        TEST_ASSERT_EQUAL_INT(1, sent("/auth/refresh"));
+    }
+    /* A refused refresh: nothing is replayed. */
+    sign_in_a();
+    g.always_path = "/auth/refresh";
+    g.always_status = 401;
+    answer_401_once("/api/v1/users");
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, management());
+    TEST_ASSERT_EQUAL_INT(1, sent("/api/v1/users"));
+}
+
+static void test_row05_a_login_before_a_management_replay_stops_it(void) {
+    sign_in_a();
+    answer_401_once("/api/v1/users");
+    g_on_refresh = login_b;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, management());
+    TEST_ASSERT_EQUAL_INT(1, sent("/api/v1/users"));
+    TEST_ASSERT_EQUAL_INT(1, sent("/auth/refresh"));
+    assert_signed_in_b();
+}
+
+/* §5.2 rule 4: a wrong password counts against the lockout, so it is not sent twice. */
+static void test_a_request_carrying_the_password_is_not_re_sent(void) {
+    const struct {
+        const char *path;
+        axiam_error_kind_t (*fn)(void);
+    } calls[] = {{"/mfa-methods/", delete_method_step_up}, {"/auth/mfa/confirm", confirm_step_up}};
+    for (size_t i = 0; i < 2; i++) {
+        sign_in_a();
+        answer_401_once(calls[i].path);
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, calls[i].fn());
+        TEST_ASSERT_EQUAL_INT(1, sent(calls[i].path));
+        TEST_ASSERT_EQUAL_INT(0, sent("/auth/refresh"));
+    }
+}
+
+/* A 401 for a token already replaced is replayed without another refresh. */
+static void test_a_late_401_after_a_refresh_is_replayed_without_another(void) {
+    const struct {
+        const char *path;
+        axiam_error_kind_t (*fn)(void);
+    } calls[] = {{"/authz/check", check_a},
+                 {"/authz/check/batch", batch},
+                 {"/api/v1/users", management},
+                 {"/auth/mfa/enroll", account}};
+    for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
+        sign_in_a();
+        hold(0, calls[i].path, 401);
+        call_t c;
+        held(&c, 0, calls[i].fn);
+        TEST_ASSERT_EQUAL_INT(AXIAM_OK, refresh());
+        (void)finish(&c, 0);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(2, sent(calls[i].path), calls[i].path);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(1, sent("/auth/refresh"), calls[i].path);
+    }
+}
+
+/* The acting tenant and the session mark of a remembered decision are one reading. */
+static void test_row11_a_tenant_switch_while_the_key_is_built_is_not_remembered(void) {
+    sign_in_a();
+    switch_tenant();
+    axiam_i_after_memo_key = switch_to_another_tenant;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, check("x"));
+    axiam_i_after_memo_key = NULL;
+    switch_tenant();
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, check("x"));
+    TEST_ASSERT_EQUAL_INT(2, sent("/authz/check"));
+}
+
 void setUp(void) {
     fake_opaque_install();
     g_apply = 0;
@@ -1338,6 +1494,12 @@ int main(void) {
     RUN_TEST(test_row17_a_logout_answered_401_refreshes_once);
     RUN_TEST(test_row17_a_logout_waits_for_the_refresh_in_flight);
     RUN_TEST(test_row17_a_refused_logout_refreshes_once_on_a_custom_transport);
+    RUN_TEST(test_a_session_call_answered_401_is_refreshed_and_replayed_once);
+    RUN_TEST(test_a_session_call_is_replayed_no_more_than_once);
+    RUN_TEST(test_row05_a_login_before_a_management_replay_stops_it);
+    RUN_TEST(test_a_request_carrying_the_password_is_not_re_sent);
+    RUN_TEST(test_a_late_401_after_a_refresh_is_replayed_without_another);
+    RUN_TEST(test_row11_a_tenant_switch_while_the_key_is_built_is_not_remembered);
     RUN_TEST(test_row18_a_waiting_retry_is_abandoned);
     RUN_TEST(test_row18_a_device_login_stops_polling_after_a_logout);
     RUN_TEST(test_row18_a_ciba_wait_stops_polling_after_a_logout);

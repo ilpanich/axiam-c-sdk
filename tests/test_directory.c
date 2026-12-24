@@ -343,6 +343,8 @@ static void test_errors_map_per_section_2_and_link_account_sends_only_the_user_i
     TEST_ASSERT_NULL(out);
 
     mgmt_mount(401, "{\"error\":\"unauthorized\"}");
+    mgmt_mount_next(200, "{}"); /* the one refresh */
+    mgmt_mount_next(401, "{\"error\":\"unauthorized\"}"); /* the one replay */
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, axiam_directory_get(c, NULL, &out, &err));
 
     const char *user = "55555555-5555-4555-8555-555555555555";

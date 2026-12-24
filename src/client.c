@@ -403,6 +403,20 @@ int axiam_signin_current(const axiam_signin_t *signin) {
     return current;
 }
 
+unsigned long axiam_client_session_mark(axiam_client_t *c) {
+    pthread_mutex_lock(&c->state_mtx);
+    unsigned long mark = c->commits + c->tenant_switches; /* both only grow */
+    pthread_mutex_unlock(&c->state_mtx);
+    return mark;
+}
+
+unsigned long axiam_client_refresh_mark(axiam_client_t *c) {
+    pthread_mutex_lock(&c->state_mtx);
+    unsigned long mark = c->refreshed;
+    pthread_mutex_unlock(&c->state_mtx);
+    return mark;
+}
+
 unsigned long axiam_client_epoch(axiam_client_t *c) {
     pthread_mutex_lock(&c->state_mtx);
     unsigned long epoch = c->cred_epoch;
@@ -425,6 +439,9 @@ static unsigned long credentials_changing(axiam_client_t *c) {
 }
 
 _Thread_local axiam_send_t *axiam_sending;
+#ifdef AXIAM_TESTING
+void (*axiam_i_after_memo_key)(void);
+#endif
 
 int axiam_client_may_send(const axiam_send_t *send) {
     return !send->bound || axiam_client_epoch(send->client) == send->made_under;
@@ -704,6 +721,9 @@ static axiam_error_kind_t perform_refresh(axiam_client_t *c, unsigned long epoch
                         resp.transport_msg ? resp.transport_msg : "refresh transport failure");
     } else if (resp.status >= 200 && resp.status < 300) {
         kind = AXIAM_OK;
+        pthread_mutex_lock(&c->state_mtx);
+        c->refreshed++;
+        pthread_mutex_unlock(&c->state_mtx);
     } else {
         /* §9.3: a 401 on refresh means re-authenticate; no retry loop. */
         kind = axiam_error_kind_from_http_status(resp.status);
@@ -720,7 +740,7 @@ static axiam_error_kind_t perform_refresh(axiam_client_t *c, unsigned long epoch
 /* Coalesce concurrent refreshes: exactly one leader performs the refresh; all
  * other callers block and share its result (§9). */
 static axiam_error_kind_t single_flight_refresh(axiam_client_t *c, unsigned long epoch,
-                                                axiam_error_t *err) {
+                                                const unsigned long *seen, axiam_error_t *err) {
     double started = axiam_telemetry_installed(&c->telemetry) ? axiam_now_ms() : 0.0;
 
     pthread_mutex_lock(&c->refresh_mtx);
@@ -730,7 +750,14 @@ static axiam_error_kind_t single_flight_refresh(axiam_client_t *c, unsigned long
             pthread_mutex_unlock(&c->refresh_mtx);
             return session_changed(err);
         }
-        if (!c->refresh_in_flight) break;
+        if (!c->refresh_in_flight) {
+            /* A late 401: the token it was sent with has been replaced meanwhile. */
+            if (seen && axiam_client_refresh_mark(c) != *seen) {
+                pthread_mutex_unlock(&c->refresh_mtx);
+                return AXIAM_OK;
+            }
+            break;
+        }
         unsigned long flight = c->refresh_epoch;
         c->refresh_waiters++;
         while (c->refresh_in_flight)
@@ -1547,7 +1574,7 @@ axiam_error_kind_t axiam_refresh(axiam_client_t *client, axiam_error_t *err) {
         return AXIAM_ERR_NETWORK;
     }
     if (client_is_closed(client)) return closed_error(err);
-    return single_flight_refresh(client, axiam_client_epoch(client), err);
+    return single_flight_refresh(client, axiam_client_epoch(client), NULL, err);
 }
 
 /* What a logout took out of the client before it sent anything (§9 rule 9). */
@@ -2077,7 +2104,7 @@ static void parse_check_result(const cJSON *obj, axiam_check_result_t *out) {
 static int transport_retrying(axiam_client_t *c, unsigned long epoch, unsigned long sent_under,
                               const char *op,
                               const char *path, const char *body, axiam_http_response_t *resp,
-                              int first_attempt, int max_attempts, int *last_attempt) {
+                              unsigned long *refresh_mark, int first_attempt, int max_attempts, int *last_attempt) {
     int rc = -1;
     int attempt = first_attempt;
 
@@ -2085,6 +2112,7 @@ static int transport_retrying(axiam_client_t *c, unsigned long epoch, unsigned l
         axiam_telemetry_request_start(&c->telemetry, op, "POST", path, attempt);
         double started = axiam_telemetry_installed(&c->telemetry) ? axiam_now_ms() : 0.0;
 
+        if (refresh_mark) *refresh_mark = axiam_client_refresh_mark(c);
         /* replayable: this loop is the §16 retry, and the request is an authorization check. */
         rc = transport_once_ex(c, epoch, "POST", path, body, 1, 1, 0, 0, NULL, resp);
 
@@ -2129,6 +2157,47 @@ static int transport_retrying(axiam_client_t *c, unsigned long epoch, unsigned l
     return rc;
 }
 
+int axiam_client_after_401(axiam_client_t *c, unsigned long epoch, unsigned long sent_under,
+                           unsigned long refresh_mark, axiam_error_t *err) {
+    /* §9 rule 8: no refresh and no replay once a login, logout or close happened. */
+    if (axiam_client_generation(c) != sent_under) {
+        session_changed(err);
+        return -1;
+    }
+    pthread_mutex_lock(&c->state_mtx);
+    int authed = c->authenticated, device = c->device_session;
+    pthread_mutex_unlock(&c->state_mtx);
+    /* §6.1 rule 6: a device credential has no refresh token. A 401 on it is AuthError, full
+     * stop -- the §9 guard would call POST /auth/refresh for a session that was never
+     * established that way. */
+    if (!authed || device) return 0;
+    if (single_flight_refresh(c, epoch, &refresh_mark, err) != AXIAM_OK) return -1;
+    if (axiam_client_generation(c) != sent_under) {
+        session_changed(err);
+        return -1;
+    }
+    return 1;
+}
+
+axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *method,
+                                             const char *path, const char *body, int *rc,
+                                             axiam_http_response_t *resp, axiam_error_t *err) {
+    unsigned long epoch = axiam_client_epoch(c);
+    unsigned long sent_under = axiam_client_generation(c);
+    unsigned long mark = axiam_client_refresh_mark(c);
+    *rc = transport_once_ex(c, epoch, method, path, body, 1, 0, 0, 0, NULL, resp);
+    /* §5.2 rule 4: a wrong password counts against the lockout, so it is never sent twice. */
+    if (*rc != 0 || resp->status != 401 || !needs_session(path) ||
+        (body && strstr(body, "\"current_password\"")))
+        return AXIAM_OK;
+    int again = axiam_client_after_401(c, epoch, sent_under, mark, err);
+    if (again == 0) return AXIAM_OK;
+    axiam_http_response_dispose(resp);
+    if (again < 0) return err ? err->kind : AXIAM_ERR_AUTH;
+    *rc = transport_once_ex(c, epoch, method, path, body, 1, 0, 0, 0, NULL, resp);
+    return AXIAM_OK;
+}
+
 /* Shared POST-with-single-flight-refresh path for authz checks. */
 static axiam_error_kind_t authz_post(axiam_client_t *client, unsigned long epoch,
                                      const char *path, const char *body, const char *op,
@@ -2137,8 +2206,9 @@ static axiam_error_kind_t authz_post(axiam_client_t *client, unsigned long epoch
     int budget = client->retry_enabled ? AXIAM_RETRY_MAX_ATTEMPTS : 1;
     int spent = 1;
     unsigned long sent_under = axiam_client_generation(client);
-    int rc = transport_retrying(client, epoch, sent_under, op, path, body, &resp, 1, budget,
-                                &spent);
+    unsigned long mark = 0;
+    int rc = transport_retrying(client, epoch, sent_under, op, path, body, &resp, &mark, 1,
+                                budget, &spent);
     if (rc != 0 || resp.status == 0) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
                         resp.transport_msg ? resp.transport_msg : "network failure");
@@ -2152,27 +2222,15 @@ static axiam_error_kind_t authz_post(axiam_client_t *client, unsigned long epoch
      * one §16 budget, per logical call — so the post-refresh attempt below is
      * exactly one attempt, numbered after the ones already spent. */
     if (resp.status == 401) {
-        /* §9 rule 8: no refresh and no replay once a login, logout or close happened. */
-        if (axiam_client_generation(client) != sent_under) {
+        int again = axiam_client_after_401(client, epoch, sent_under, mark, err);
+        if (again < 0) {
             axiam_http_response_dispose(&resp);
-            return session_changed(err);
+            return err ? err->kind : AXIAM_ERR_AUTH;
         }
-        int authed, device_session;
-        pthread_mutex_lock(&client->state_mtx);
-        authed = client->authenticated;
-        device_session = client->device_session;
-        pthread_mutex_unlock(&client->state_mtx);
-        /* §6.1 rule 6: a device credential has no refresh token. A 401 on it
-         * is AuthError, full stop -- entering the §9 guard would call
-         * POST /auth/refresh for a session that was never established that
-         * way, spending a wire call to be told the same thing again. */
-        if (authed && !device_session) {
+        if (again) {
             axiam_http_response_dispose(&resp);
-            axiam_error_kind_t rk = single_flight_refresh(client, epoch, err);
-            if (rk != AXIAM_OK) return rk; /* no retry loop */
-            if (axiam_client_generation(client) != sent_under) return session_changed(err);
-            rc = transport_retrying(client, epoch, sent_under, op, path, body, &resp, spent + 1, 1,
-                                    NULL);
+            rc = transport_retrying(client, epoch, sent_under, op, path, body, &resp, NULL,
+                                    spent + 1, 1, NULL);
             if (rc != 0 || resp.status == 0) {
                 axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
                                 resp.transport_msg ? resp.transport_msg : "network failure");
@@ -2206,6 +2264,11 @@ axiam_error_kind_t axiam_check_access(axiam_client_t *client, const char *action
     }
     if (client_is_closed(client)) return closed_error(err);
 
+    /* §9 rule 10: read before the acting tenant of the key, so that no change can come between
+     * the two unseen. */
+    unsigned long epoch = axiam_client_epoch(client);
+    unsigned long asked_under = axiam_client_generation(client);
+
     /* §17: consulted before the wire, written only after a decision the server
      * actually returned. */
     char *key = NULL;
@@ -2228,9 +2291,10 @@ axiam_error_kind_t axiam_check_access(axiam_client_t *client, const char *action
         return AXIAM_ERR_NETWORK;
     }
 
+#ifdef AXIAM_TESTING
+    if (axiam_i_after_memo_key) axiam_i_after_memo_key();
+#endif
     char *resp_body = NULL;
-    unsigned long epoch = axiam_client_epoch(client);
-    unsigned long asked_under = axiam_client_generation(client);
     axiam_error_kind_t kind =
         authz_post(client, epoch, PATH_AUTHZ_CHECK, body, "check_access", &resp_body, err);
     free(body);

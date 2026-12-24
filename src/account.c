@@ -69,9 +69,12 @@ static axiam_error_kind_t post_no_content(axiam_client_t *client, const char *pa
     }
 
     axiam_http_response_t resp;
-    int rc = axiam_client_send_raw(client, "POST", path, body, &resp);
+    int rc = 0;
+    axiam_error_kind_t guard =
+        axiam_client_send_session(client, "POST", path, body, &rc, &resp, err);
     if (body_is_secret) axiam_secure_zero(body, strlen(body)); /* §7 */
     free(body);
+    if (guard != AXIAM_OK) return guard;
 
     axiam_error_kind_t kind;
     if (rc != 0 || resp.status == 0) {
@@ -142,8 +145,10 @@ axiam_error_kind_t axiam_mfa_enroll(axiam_client_t *client, axiam_mfa_enrollment
      * discarding a warm memo on an unrelated profile action is a needless round
      * trip for every check that follows. */
     axiam_http_response_t resp;
-    int rc = axiam_client_send_raw(client, "POST", PATH_MFA_ENROLL, "{}", &resp);
-    axiam_error_kind_t kind;
+    int rc = 0;
+    axiam_error_kind_t kind =
+        axiam_client_send_session(client, "POST", PATH_MFA_ENROLL, "{}", &rc, &resp, err);
+    if (kind != AXIAM_OK) return kind;
     if (rc != 0 || resp.status == 0) {
         kind = transport_failed(&resp, err);
     } else {
@@ -180,9 +185,12 @@ axiam_error_kind_t axiam_mfa_confirm(axiam_client_t *client, const char *totp_co
     }
 
     axiam_http_response_t resp;
-    int rc = axiam_client_send_raw(client, "POST", PATH_MFA_CONFIRM, body, &resp);
+    int rc = 0;
+    axiam_error_kind_t guard =
+        axiam_client_send_session(client, "POST", PATH_MFA_CONFIRM, body, &rc, &resp, err);
     axiam_secure_zero(body, strlen(body)); /* §25.3: a code in a log is a code in a log. */
     free(body);
+    if (guard != AXIAM_OK) return guard;
 
     axiam_error_kind_t kind;
     if (rc != 0 || resp.status == 0) {

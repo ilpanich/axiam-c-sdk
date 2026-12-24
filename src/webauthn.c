@@ -339,7 +339,10 @@ static axiam_error_kind_t webauthn_start(axiam_client_t *client, const char *pat
                                          axiam_webauthn_challenge_t *out,
                                          axiam_error_t *err) {
     axiam_http_response_t resp;
-    int rc = axiam_client_send_raw(client, "POST", path, body, &resp);
+    int rc = 0;
+    axiam_error_kind_t guard =
+        axiam_client_send_session(client, "POST", path, body, &rc, &resp, err);
+    if (guard != AXIAM_OK) return guard;
     if (rc != 0 || resp.status == 0) {
         axiam_error_kind_t kind = transport_failed(&resp, err);
         axiam_http_response_dispose(&resp);
@@ -590,9 +593,12 @@ axiam_error_kind_t axiam_webauthn_register_finish(axiam_client_t *client,
     if (!body) return err && err->kind != AXIAM_OK ? err->kind : AXIAM_ERR_AUTH;
 
     axiam_http_response_t resp;
-    int rc = axiam_client_send_raw(client, "POST", PATH_REGISTER_FINISH, body, &resp);
+    int rc = 0;
+    axiam_error_kind_t guard =
+        axiam_client_send_session(client, "POST", PATH_REGISTER_FINISH, body, &rc, &resp, err);
     axiam_secure_zero(body, strlen(body)); /* the body may carry the step-up password */
     free(body);
+    if (guard != AXIAM_OK) return guard;
     if (rc != 0 || resp.status == 0) {
         axiam_error_kind_t kind = transport_failed(&resp, err);
         axiam_http_response_dispose(&resp);

@@ -329,6 +329,25 @@ void axiam_signin_end(axiam_signin_t *signin);
 int axiam_signin_current(const axiam_signin_t *signin);
 /* How many logouts and closes there have been. */
 unsigned long axiam_client_ended(axiam_client_t *c);
+/* Moves with every adopted sign-in, logout, close and tenant switch: what a poll belongs to. A
+ * sign-in that fails does not move it. */
+unsigned long axiam_client_session_mark(axiam_client_t *c);
+/* To be read before a request is sent, for axiam_client_after_401(). */
+unsigned long axiam_client_refresh_mark(axiam_client_t *c);
+/* §9, a 401 on a call made for the session: 1 send it once more, 0 the 401 stands, -1 *err is
+ * set and the call is over. */
+int axiam_client_after_401(axiam_client_t *c, unsigned long epoch, unsigned long sent_under,
+                           unsigned long refresh_mark, axiam_error_t *err);
+/* As axiam_client_send_raw(), with the §9 reaction for a call that acts for the session and
+ * carries no password. Returns AXIAM_OK with *rc and *resp to be read as usual, or the kind
+ * *err was set to. */
+axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *method,
+                                             const char *path, const char *body, int *rc,
+                                             axiam_http_response_t *resp, axiam_error_t *err);
+#ifdef AXIAM_TESTING
+/* A suite's place to change the session between the readings a check's memo entry comes from. */
+extern void (*axiam_i_after_memo_key)(void);
+#endif
 
 struct axiam_client {
     unsigned long ended;           /* logouts and closes; guarded by state_mtx */
@@ -353,6 +372,7 @@ struct axiam_client {
     unsigned long cred_epoch;
     unsigned long tenant_switches; /* also guarded by state_mtx */
     int signed_out;
+    unsigned long refreshed; /* refreshes that succeeded; guarded by state_mtx */
     unsigned long refresh_epoch; /* of the refresh in flight; guarded by refresh_mtx */
 
     /* CSRF (§3): last captured X-CSRF-Token */

@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: a `401` on a management or account call refreshes once and is replayed once
+
+- Management calls and the signed-in `mfa_enroll`, `mfa_confirm`, passkey registration and
+  `resend_own_verification` calls now react to a `401` as authorization checks do (§9, §27).
+- A request carrying `current_password` is not re-sent: a wrong password counts against the lockout.
+- A `401` for a token that was replaced meanwhile is replayed without a second refresh.
+- A decision asked while the acting tenant changes is no longer remembered under the other tenant.
+
 ### Fixed: auto-paging skipped rows with a limit above 200
 
 - **Every `axiam_*_list_all()`** continues after the rows received. They stepped by the
