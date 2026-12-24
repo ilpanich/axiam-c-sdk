@@ -534,6 +534,27 @@ static void test_iat_must_be_inside_the_two_sided_range(void) {
     axiam_client_free(c);
 }
 
+/* §32.7: an nbf more than the 300 s tolerance ahead refuses the SET. */
+static void test_a_future_nbf_is_refused(void) {
+    axiam_client_t *c = make_client();
+    axiam_ssf_receiver_t *r = make_receiver(c, 0);
+    static const long ahead[] = {3600, 301, 300};
+    for (size_t i = 0; i < 3; i++) {
+        char jti[33], extra[64], body[1024];
+        axiam_ssf_reason_t reason;
+        random_jti(jti);
+        snprintf(extra, sizeof extra, ",\"nbf\":%lld", (long long) g.now + ahead[i]);
+        snprintf(body, sizeof body,
+                 "{\"iss\":\"" ISSUER "\",\"aud\":\"" AUDIENCE "\",\"iat\":%lld,\"jti\":\"%s\","
+                 "\"sub_id\":" SUB_ID ",\"events\":{\"e\":{}}%s}", (long long) g.now, jti, extra);
+        char *set = sign_set(g_key, HEADER("k1"), body);
+        TEST_ASSERT_EQUAL_INT(ahead[i] > 300 ? AXIAM_ERR_AUTH : AXIAM_OK, verify(r, set, &reason));
+        free(set);
+    }
+    axiam_ssf_receiver_free(r);
+    axiam_client_free(c);
+}
+
 /* A captured SET is never accepted a second time, however late it comes back. */
 static void test_a_captured_set_cannot_be_replayed(void) {
     axiam_client_t *c = make_client();
@@ -1465,6 +1486,7 @@ int main(void) {
     RUN_TEST(test_another_issuer_and_another_audience);
     RUN_TEST(test_claims_a_set_must_and_must_not_carry);
     RUN_TEST(test_iat_must_be_inside_the_two_sided_range);
+    RUN_TEST(test_a_future_nbf_is_refused);
     RUN_TEST(test_a_captured_set_cannot_be_replayed);
     RUN_TEST(test_the_same_set_twice_is_replayed_and_the_window_has_a_floor);
     RUN_TEST(test_an_unknown_kid_forces_one_refetch_at_most_once_a_minute);

@@ -189,6 +189,11 @@ axiam_error_kind_t axiam_verify_logout_token(axiam_client_t *client, const char 
         return logout_fail(err, "logout token has expired or carries no usable exp");
     }
 
+    if (nbf && (long long)time(NULL) + skew < (long long)axiam_date_up(not_before)) {
+        cJSON_Delete(root);
+        return logout_fail(err, "logout token is not yet valid (nbf)");
+    }
+
     const cJSON *sid = cJSON_GetObjectItemCaseSensitive(root, "sid");
     const cJSON *sub = cJSON_GetObjectItemCaseSensitive(root, "sub");
     int have_sid = cJSON_IsString(sid) && sid->valuestring[0];

@@ -570,9 +570,10 @@ static axiam_error_kind_t verify_inner(axiam_ssf_receiver_t *r, const char *set,
         const cJSON *nbf = cJSON_GetObjectItemCaseSensitive(claims, "nbf");
         double now = (double)receiver_now(r), issued = 0, not_before = 0;
         if (!(axiam_numeric_date(iat, &issued) &&
-              (!nbf || axiam_numeric_date(nbf, &not_before)) &&
+              (!nbf || (axiam_numeric_date(nbf, &not_before) &&
+                        not_before <= now + SSF_MAX_IAT_AHEAD_S)) &&
               issued >= now - (double)r->window_s && issued <= now + SSF_MAX_IAT_AHEAD_S)) {
-            kind = refuse(AXIAM_SSF_REASON_INVALID_REQUEST, "iat is outside the accepted range",
+            kind = refuse(AXIAM_SSF_REASON_INVALID_REQUEST, "iat is outside the accepted range, or nbf is ahead",
                           out_reason, err);
             goto done;
         }

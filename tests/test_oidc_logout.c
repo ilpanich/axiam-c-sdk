@@ -410,6 +410,20 @@ static axiam_error_kind_t verdict(const char *members, axiam_verified_logout_tok
     return kind;
 }
 
+/* §12.7.3 rule 6: an nbf beyond the skew refuses the token; one within it does not. */
+void test_a_future_nbf_is_refused(void) {
+    char members[128];
+    axiam_verified_logout_token_t out;
+    snprintf(members, sizeof(members), ",\"sid\":\"s-1\",\"iat\":%lld,\"nbf\":%lld",
+             (long long)time(NULL), (long long)time(NULL) + 3600);
+    memset(&out, 0, sizeof(out));
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, verdict(members, &out));
+    snprintf(members, sizeof(members), ",\"sid\":\"s-1\",\"iat\":%lld,\"nbf\":%lld",
+             (long long)time(NULL), (long long)time(NULL) + 30);
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, verdict(members, &out));
+    axiam_verified_logout_token_dispose(&out);
+}
+
 /* §12.7.3 rule 5 (contract 1.75): `sid` and `sub`, where present, are non-empty strings. */
 void test_a_present_sid_or_sub_that_names_nothing_is_refused(void) {
     static const char *const refused[] = {
@@ -504,6 +518,7 @@ int main(void) {
     RUN_TEST(test_a_key_with_a_numeric_alg_verifies_no_logout_token);
     RUN_TEST(test_an_out_of_range_exp_is_rejected);
     RUN_TEST(test_a_present_sid_or_sub_that_names_nothing_is_refused);
+    RUN_TEST(test_a_future_nbf_is_refused);
     RUN_TEST(test_an_unusable_iat_or_nbf_is_refused_and_a_fraction_rounds_up);
     RUN_TEST(test_a_logout_token_payload_that_is_not_an_object_is_rejected);
     RUN_TEST(test_a_bad_signature_is_rejected);
