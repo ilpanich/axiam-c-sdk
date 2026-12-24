@@ -100,4 +100,18 @@ char *axiam_mgmt_union_declared(const cJSON *src, const char *tag, const char *c
 /* Scrub, then free, a body axiam_mgmt_render() returned. NULL-safe. */
 void axiam_mgmt_body_free(char *body_json);
 
+/*
+ * CONTRACT.md §9 rule 10: an operation of several requests (a listing, a plan, an apply) is
+ * pinned to the session and acting tenant it started under; no request is sent after either
+ * changed. The pin belongs to the calling thread. An inner pin keeps the outer one.
+ */
+typedef struct axiam_mgmt_pin {
+    axiam_client_t *client;
+    unsigned long generation;
+} axiam_mgmt_pin_t;
+
+/* Returns what to hand back to axiam_mgmt_pin_end(). */
+axiam_mgmt_pin_t axiam_mgmt_pin_begin(axiam_client_t *c);
+void axiam_mgmt_pin_end(axiam_mgmt_pin_t previous);
+
 #endif /* AXIAM_MANAGEMENT_INTERNAL_H */

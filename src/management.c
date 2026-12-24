@@ -361,6 +361,19 @@ static void mgmt_retry_wait(axiam_client_t *c, const char *operation, int attemp
     c->sleep_fn(c->sleep_ctx, delay);
 }
 
+static _Thread_local axiam_mgmt_pin_t mgmt_pin;
+
+axiam_mgmt_pin_t axiam_mgmt_pin_begin(axiam_client_t *c) {
+    axiam_mgmt_pin_t previous = mgmt_pin;
+    if (c && mgmt_pin.client != c) {
+        mgmt_pin.client = c;
+        mgmt_pin.generation = axiam_client_generation(c);
+    }
+    return previous;
+}
+
+void axiam_mgmt_pin_end(axiam_mgmt_pin_t previous) { mgmt_pin = previous; }
+
 axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
                                    const char *operation,
                                    const char *method,
@@ -415,9 +428,10 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
 
     unsigned long sent_under = axiam_client_generation(c);
     unsigned long made_under = axiam_client_epoch(c);
+    if (mgmt_pin.client == c) sent_under = mgmt_pin.generation;
     for (int attempt = 1; attempt <= attempts; attempt++) {
-        /* §9 rule 8: not sent again under another session. */
-        if (attempt > 1 && axiam_client_generation(c) != sent_under) {
+        /* §9 rules 8 and 10: not sent under another session. */
+        if ((attempt > 1 || mgmt_pin.client == c) && axiam_client_generation(c) != sent_under) {
             axiam_error_set(err, AXIAM_ERR_AUTH, 0,
                             "the session changed under this call (login, logout or close)");
             return AXIAM_ERR_AUTH;

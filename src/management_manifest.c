@@ -800,7 +800,7 @@ static int metadata_differs(const char *declared, const char *server) {
 static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manifest_t *m,
                                        axiam_mgmt_plan_t *plan, axiam_error_t *err);
 
-axiam_error_kind_t axiam_mgmt_plan(axiam_client_t *c, const axiam_mgmt_manifest_t *manifest,
+static axiam_error_kind_t plan_pinned(axiam_client_t *c, const axiam_mgmt_manifest_t *manifest,
                                    axiam_mgmt_plan_t **out, axiam_error_t *err) {
     if (out) *out = NULL;
 
@@ -947,6 +947,15 @@ axiam_error_kind_t axiam_mgmt_plan(axiam_client_t *c, const axiam_mgmt_manifest_
     if (out) *out = plan;
     else axiam_mgmt_plan_free(plan);
     return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_mgmt_plan(axiam_client_t *c, const axiam_mgmt_manifest_t *manifest,
+                                   axiam_mgmt_plan_t **out, axiam_error_t *err) {
+    /* §9 rule 10: one operation of many requests, all under one session. */
+    axiam_mgmt_pin_t previous = axiam_mgmt_pin_begin(c);
+    axiam_error_kind_t rc = plan_pinned(c, manifest, out, err);
+    axiam_mgmt_pin_end(previous);
+    return rc;
 }
 
 /* ---------------------------------------------------------------- */
@@ -1676,7 +1685,7 @@ static void report_network_failure(axiam_mgmt_apply_report_t *report, const axia
  * index of the next kind, and this function just walks the four phases in order,
  * stopping at the first failure exactly as §27.7 requires.
  */
-axiam_error_kind_t axiam_mgmt_apply(axiam_client_t *c, const axiam_mgmt_manifest_t *manifest,
+static axiam_error_kind_t apply_pinned(axiam_client_t *c, const axiam_mgmt_manifest_t *manifest,
                                     axiam_mgmt_apply_report_t *report, axiam_error_t *err) {
     if (report) {
         memset(report, 0, sizeof(*report));
@@ -1797,4 +1806,13 @@ axiam_error_kind_t axiam_mgmt_apply(axiam_client_t *c, const axiam_mgmt_manifest
     axiam_mgmt_plan_free(plan);
     axiam_error_reset(err);
     return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_mgmt_apply(axiam_client_t *c, const axiam_mgmt_manifest_t *manifest,
+                                    axiam_mgmt_apply_report_t *report, axiam_error_t *err) {
+    /* §9 rule 10: one operation of many requests, all under one session. */
+    axiam_mgmt_pin_t previous = axiam_mgmt_pin_begin(c);
+    axiam_error_kind_t rc = apply_pinned(c, manifest, report, err);
+    axiam_mgmt_pin_end(previous);
+    return rc;
 }
