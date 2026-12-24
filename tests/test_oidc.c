@@ -363,6 +363,22 @@ void test_introspect_refuses_a_public_client_with_no_wire_call(void) {
     axiam_client_free(c);
 }
 
+void test_revoke_sends_the_client_id_alone_for_a_public_client(void) {
+    /* §12.1 rule 4: revocation is open to a public client; introspection is not. */
+    g_oidc.revoke_answer = (oidc_answer_t){200, "", 0};
+    axiam_client_t *c = oidc_make_client_ex(OIDC_CLIENT_ID, NULL, AXIAM_TEST_TENANT_ID, NULL);
+    axiam_error_t err;
+    axiam_sensitive_t *token = axiam_sensitive_new("some-token");
+
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_revoke(c, token, NULL, NULL, &err));
+    TEST_ASSERT_EQUAL_INT(1, g_oidc.revoke_calls);
+    TEST_ASSERT_TRUE(oidc_body_has_field("/oauth2/revoke", "client_id"));
+    TEST_ASSERT_FALSE(oidc_body_has_field("/oauth2/revoke", "client_secret"));
+
+    axiam_sensitive_free(token);
+    axiam_client_free(c);
+}
+
 void test_introspect_surfaces_the_full_result(void) {
     g_oidc.introspect_answer = (oidc_answer_t){200,
         "{\"active\":true,\"sub\":\"user-1\",\"client_id\":\"rp-client\","
@@ -574,6 +590,7 @@ int main(void) {
     RUN_TEST(test_exchange_is_never_retried_because_the_code_is_single_use);
     RUN_TEST(test_client_credentials_omits_an_absent_scope_and_adopts_nothing);
     RUN_TEST(test_introspect_refuses_a_public_client_with_no_wire_call);
+    RUN_TEST(test_revoke_sends_the_client_id_alone_for_a_public_client);
     RUN_TEST(test_introspect_surfaces_the_full_result);
     RUN_TEST(test_introspect_reads_an_out_of_range_time_as_absent);
     RUN_TEST(test_an_inactive_token_is_a_successful_answer_not_an_error);

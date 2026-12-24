@@ -170,8 +170,9 @@ void axiam_client_config_set_oidc_client_id(axiam_client_config_t *cfg, const ch
  *
  * OPTIONAL. A public client omits it; `axiam_oidc_exchange` and
  * `axiam_oidc_refresh` then send no `client_secret` field at all rather than an
- * empty one. `axiam_introspect`, `axiam_revoke` and `axiam_token_exchange` are
- * confidential-only (§12.1 rule 4, §15.1) and refuse client-side without it.
+ * empty one, and so does `axiam_revoke`, which then sends `client_id` alone.
+ * `axiam_introspect` and `axiam_token_exchange` are confidential-only (§12.1
+ * rule 4, §15.1) and refuse client-side without it.
  */
 void axiam_client_config_set_oidc_client_secret(axiam_client_config_t *cfg, const char *client_secret);
 

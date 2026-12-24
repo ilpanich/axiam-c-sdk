@@ -1175,8 +1175,14 @@ static axiam_error_kind_t oidc_token_admin_call(
     }
     const char *client_id = oidc_require_client_id(client, operation, err);
     if (!client_id) return AXIAM_ERR_AUTH;
-    const char *secret = oidc_require_client_secret(client, operation, err);
-    if (!secret) return AXIAM_ERR_AUTH;
+    /* §12.1 rule 4: introspection needs a confidential client; a public one revokes with its
+     * client_id alone. */
+    const int is_introspect = (strcmp(operation, "introspect") == 0);
+    const char *secret = is_introspect
+                             ? oidc_require_client_secret(client, operation, err)
+                             : axiam_sensitive_reveal(client->cfg->oidc_client_secret);
+    if (is_introspect && !secret) return AXIAM_ERR_AUTH;
+    if (secret && !secret[0]) secret = NULL;
     const char *tenant = oidc_require_tenant_uuid(client, tenant_id, operation, err);
     if (!tenant) return AXIAM_ERR_AUTH;
 
@@ -1189,7 +1195,6 @@ static axiam_error_kind_t oidc_token_admin_call(
      * URL rather than onto the issuer — §12.7.2 rule 1 makes the same point
      * about `end_session_endpoint`, and the reasoning is identical here: the
      * issuer may legitimately be some other origin behind a proxy. */
-    const int is_introspect = (strcmp(operation, "introspect") == 0);
     const char *endpoint = NULL;
     axiam_error_kind_t alias_refusal = oidc_preferred_endpoint(
         client, &config,

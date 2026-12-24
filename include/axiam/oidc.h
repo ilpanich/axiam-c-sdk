@@ -804,7 +804,7 @@ axiam_error_kind_t axiam_introspect(axiam_client_t *client,
  * not turn a server error into a success), and a `401` is a client-authentication
  * failure that does not enter the §9 guard.
  *
- * Confidential clients only, as for axiam_introspect().
+ * A public client may revoke: with no client secret configured, `client_id` is sent alone.
  */
 axiam_error_kind_t axiam_revoke(axiam_client_t *client,
                                 const axiam_sensitive_t *token,

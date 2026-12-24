@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: a public client can revoke a token
+
+- `axiam_revoke` no longer refuses a client without a secret: it sends `client_id` alone, which
+  the server accepts. With a secret nothing changes. `axiam_introspect` still requires one.
+
 ### Security: a single-use proof is sent once
 
 - An MFA confirmation, a passkey registration and the federation callback are no longer refreshed
