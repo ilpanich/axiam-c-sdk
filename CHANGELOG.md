@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: logout tries the held access token when the running refresh fails
+
+- If the refresh a logout waits for fails with a `5xx` or no answer, the logout is still sent once.
+  It succeeds if the server accepts it; otherwise the refresh failure is reported as before.
+
 ### Fixed: a sign-in answered without its session cookie fails
 
 - With the bundled transport, a `200` that sets no `axiam_access` cookie is an authentication error

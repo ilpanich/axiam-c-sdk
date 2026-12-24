@@ -1770,6 +1770,7 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
 
     axiam_error_kind_t kind = AXIAM_OK;
     int send = 1, refreshed = 0;
+    axiam_error_kind_t refresh_failed = AXIAM_OK;
     if (flight) {
         /* The refresh token is single-use: take the answer of the refresh already sent. */
         pthread_mutex_lock(&client->state_mtx);
@@ -1780,14 +1781,14 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
             refreshed = 1;
             if (status >= 200 && status < 300) {
                 if (csrf) held.headers = with_header(held.headers, "X-CSRF-Token", csrf);
+            } else if (status == 401) {
+                send = 0; /* the session already ended */
             } else {
-                send = 0;
-                if (status != 401) {
-                    kind = status == 0 ? AXIAM_ERR_NETWORK
-                                       : axiam_error_kind_from_http_status(status);
-                    axiam_error_set(err, kind, status,
-                                    "logout failed: the session could not be refreshed");
-                }
+                /* A 5xx or no answer: the token held may still be good, so try it once. */
+                refresh_failed = status == 0 ? AXIAM_ERR_NETWORK
+                                             : axiam_error_kind_from_http_status(status);
+                axiam_error_set(err, refresh_failed, status,
+                                "logout failed: the session could not be refreshed");
             }
         }
         free(csrf);
@@ -1802,7 +1803,13 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
         refreshed = 1;
         send = refresh_detached(client, &held, &kind, err);
     }
-    if (send) {
+    if (send && refresh_failed != AXIAM_OK) {
+        axiam_http_response_t resp;
+        int rc = detached_post(client, &held, "/api/v1/auth/logout", NULL, &resp);
+        if (rc == 0 && resp.status >= 200 && resp.status < 300) axiam_error_reset(err);
+        else kind = refresh_failed;
+        axiam_http_response_dispose(&resp);
+    } else if (send) {
         axiam_http_response_t resp;
         int rc = detached_post(client, &held, "/api/v1/auth/logout", NULL, &resp);
         if (rc == 0 && resp.status == 401 && !refreshed && can_refresh) {

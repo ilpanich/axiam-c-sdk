@@ -1252,7 +1252,8 @@ static void test_row17_a_logout_answered_401_refreshes_once(void) {
 }
 
 /* A logout while a refresh is on the wire waits for it: the single-use token goes once. */
-static void row17_in_flight(const char *refresh_reply, axiam_error_kind_t want, int logouts) {
+static void row17_in_flight(const char *refresh_reply, axiam_error_kind_t want,
+                            const char *logout_csrf) {
     server_start();
     rule("/api/v1/auth/login", LOGIN_A);
     rule("/api/v1/auth/refresh", refresh_reply)->hold = 1;
@@ -1270,9 +1271,9 @@ static void row17_in_flight(const char *refresh_reply, axiam_error_kind_t want, 
     TEST_ASSERT_EQUAL_INT(want, out.out);
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, r.out);
     TEST_ASSERT_NULL(got("/api/v1/auth/refresh", 1));
-    if (logouts) {
+    if (logout_csrf) {
         TEST_ASSERT_NOT_NULL(got("/api/v1/auth/logout", 0));
-        TEST_ASSERT_NOT_NULL(strstr(got("/api/v1/auth/logout", 0), "X-CSRF-Token: csrf-r"));
+        TEST_ASSERT_NOT_NULL(strstr(got("/api/v1/auth/logout", 0), logout_csrf));
     } else {
         TEST_ASSERT_NULL(got("/api/v1/auth/logout", 0));
     }
@@ -1280,9 +1281,10 @@ static void row17_in_flight(const char *refresh_reply, axiam_error_kind_t want, 
 }
 
 static void test_row17_a_logout_waits_for_the_refresh_in_flight(void) {
-    row17_in_flight(ROTATED, AXIAM_OK, 1);
-    row17_in_flight(STATUS("401 No"), AXIAM_OK, 0);
-    row17_in_flight(STATUS("500 No"), AXIAM_ERR_NETWORK, 0);
+    row17_in_flight(ROTATED, AXIAM_OK, "X-CSRF-Token: csrf-r");
+    row17_in_flight(STATUS("401 No"), AXIAM_OK, NULL);
+    /* The refresh failed: the logout still goes out, with the token held. */
+    row17_in_flight(STATUS("500 No"), AXIAM_OK, "X-CSRF-Token: csrf-a");
 }
 
 /* Headers, then a body that never comes: each of the three ends at its deadline. */
@@ -1461,6 +1463,30 @@ static void test_row09_a_sign_in_without_the_session_cookie_fails_and_changes_no
     server_stop();
 }
 
+/* Run a logout while a refresh is held, and answer the refresh `refresh_status`. */
+static axiam_error_kind_t logout_over_a_failing_refresh(int refresh_status, int logout_status_) {
+    sign_in_a();
+    g.always_path = "/auth/logout";
+    g.always_status = logout_status_;
+    hold(0, "/auth/refresh", refresh_status);
+    call_t r, out;
+    held(&r, 0, refresh);
+    unsigned long epoch = axiam_client_epoch(client);
+    start(&out, do_logout);
+    while (axiam_client_epoch(client) == epoch) sched_yield();
+    (void)finish(&r, 0);
+    pthread_join(out.thread, NULL);
+    TEST_ASSERT_EQUAL_INT(1, sent("/auth/logout"));
+    TEST_ASSERT_EQUAL_INT(1, sent("/auth/refresh"));
+    return out.out;
+}
+
+static void test_row17_a_logout_tries_the_held_token_when_the_refresh_fails(void) {
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, logout_over_a_failing_refresh(500, 204));
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, logout_over_a_failing_refresh(0, 204));
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, logout_over_a_failing_refresh(500, 401));
+}
+
 void setUp(void) {
     fake_opaque_install();
     g_apply = 0;
@@ -1516,6 +1542,7 @@ int main(void) {
     RUN_TEST(test_a_late_401_after_a_refresh_is_replayed_without_another);
     RUN_TEST(test_row11_a_tenant_switch_while_the_key_is_built_is_not_remembered);
     RUN_TEST(test_row09_a_sign_in_without_the_session_cookie_fails_and_changes_nothing);
+    RUN_TEST(test_row17_a_logout_tries_the_held_token_when_the_refresh_fails);
     RUN_TEST(test_row18_a_waiting_retry_is_abandoned);
     RUN_TEST(test_row18_a_device_login_stops_polling_after_a_logout);
     RUN_TEST(test_row18_a_ciba_wait_stops_polling_after_a_logout);
