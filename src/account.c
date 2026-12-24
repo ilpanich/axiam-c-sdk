@@ -270,6 +270,8 @@ axiam_error_kind_t axiam_mfa_setup_confirm(axiam_client_t *client,
         return AXIAM_ERR_NETWORK;
     }
 
+    axiam_signin_t signin;
+    axiam_signin_begin(client, &signin);
     axiam_http_response_t resp;
     int rc = axiam_client_send_raw(client, "POST", PATH_MFA_SETUP_CONFIRM, body, &resp);
     axiam_secure_zero(body, strlen(body));
@@ -278,12 +280,14 @@ axiam_error_kind_t axiam_mfa_setup_confirm(axiam_client_t *client,
     if (rc != 0 || resp.status == 0) {
         axiam_error_kind_t kind = transport_failed(&resp, err);
         axiam_http_response_dispose(&resp);
+        axiam_signin_end(&signin);
         return kind;
     }
     /* Through the SAME parser login() uses, rather than a second one that could
      * drift on what "adopted" means. */
     axiam_error_kind_t kind = axiam_client_parse_login(client, &resp, out, err);
     axiam_http_response_dispose(&resp);
+    axiam_signin_end(&signin);
     return kind;
 }
 

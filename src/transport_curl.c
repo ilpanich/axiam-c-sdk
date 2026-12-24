@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 
 #include "internal.h"
 
@@ -19,6 +20,7 @@ typedef struct {
     unsigned char *key_pem;       /* copy for CURLOPT_SSLKEY_BLOB (§7 material) */
     size_t key_len;
     long timeout_ms;
+    long auth_deadline_ms;
     long connect_timeout_ms;
     /* CONTRACT.md §6.2: the group list this handle offers (one of PQ_GROUP_LISTS, set with
      * CURLOPT_SSL_EC_CURVES on every request), or NULL when the stack in use cannot offer
@@ -234,6 +236,7 @@ void *axiam_curl_ctx_new(const axiam_client_config_t *cfg) {
     ctx->curl = curl_easy_init();
     if (!ctx->curl) { free(ctx); return NULL; }
     pthread_mutex_init(&ctx->mtx, NULL);
+    ctx->auth_deadline_ms = AXIAM_AUTH_DEADLINE_MS;
     if (cfg) {
         ctx->ca_pem = axiam_strdup0(cfg->custom_ca_pem);
         ctx->cert_pem = axiam_strdup0(cfg->client_cert_pem);
@@ -274,6 +277,105 @@ void axiam_curl_ctx_free(void *vctx) {
     free(ctx);
 }
 
+void axiam_curl_ctx_set_auth_deadline(void *vctx, long ms) {
+    curl_ctx_t *ctx = vctx;
+    ctx->auth_deadline_ms = ms;
+}
+
+void axiam_curl_ctx_lock(void *vctx) { pthread_mutex_lock(&((curl_ctx_t *)vctx)->mtx); }
+
+void axiam_curl_ctx_unlock(void *vctx) { pthread_mutex_unlock(&((curl_ctx_t *)vctx)->mtx); }
+
+/* A Netscape-format line: domain, flag, path, secure, expiry, name, value. Returns the field. */
+static const char *cookie_field(const char *line, int index, size_t *len) {
+    for (int i = 0; i < index && line; i++) {
+        line = strchr(line, '\t');
+        if (line) line++;
+    }
+    *len = line ? strcspn(line, "\t") : 0;
+    return line ? line : "";
+}
+
+static int cookie_named(const char *line, const char *name) {
+    size_t n;
+    const char *got = cookie_field(line, 5, &n);
+    return n == strlen(name) && memcmp(got, name, n) == 0;
+}
+
+int axiam_cookie_live(const struct curl_slist *list, const char *name) {
+    for (; list; list = list->next) {
+        if (!cookie_named(list->data, name)) continue;
+        size_t n;
+        long long expiry = atoll(cookie_field(list->data, 4, &n));
+        if (expiry == 0 || expiry > (long long)time(NULL)) return 1;
+    }
+    return 0;
+}
+
+static struct curl_slist *jar_list(CURL *c) {
+    struct curl_slist *list = NULL;
+    curl_easy_getinfo(c, CURLINFO_COOKIELIST, &list);
+    return list;
+}
+
+static void jar_add(CURL *c, const struct curl_slist *list) {
+    for (; list; list = list->next) curl_easy_setopt(c, CURLOPT_COOKIELIST, list->data);
+}
+
+static void jar_load(CURL *c, const struct curl_slist *list) {
+    curl_easy_setopt(c, CURLOPT_COOKIELIST, "ALL");
+    jar_add(c, list);
+}
+
+static int answer_sets(const axiam_kv_t *headers, const char *line) {
+    size_t n;
+    const char *name = cookie_field(line, 5, &n);
+    for (; headers; headers = headers->next)
+        if (axiam_str_ieq(headers->key, "Set-Cookie") && strncmp(headers->value, name, n) == 0 &&
+            headers->value[n] == '=')
+            return 1;
+    return 0;
+}
+
+/* What one answer set: what `after` holds that `before` did not, and what the answer names. */
+static struct curl_slist *jar_new_entries(const struct curl_slist *after,
+                                          const struct curl_slist *before,
+                                          const axiam_kv_t *headers) {
+    struct curl_slist *out = NULL;
+    for (; after; after = after->next) {
+        const struct curl_slist *b = before;
+        while (b && strcmp(b->data, after->data) != 0) b = b->next;
+        if (b && !answer_sets(headers, after->data)) continue;
+        struct curl_slist *grown = curl_slist_append(out, after->data);
+        if (grown) out = grown;
+    }
+    return out;
+}
+
+struct curl_slist *axiam_curl_ctx_take_cookies(void *vctx) {
+    curl_ctx_t *ctx = vctx;
+    pthread_mutex_lock(&ctx->mtx);
+    struct curl_slist *list = jar_list(ctx->curl);
+    curl_easy_setopt(ctx->curl, CURLOPT_COOKIELIST, "ALL");
+    pthread_mutex_unlock(&ctx->mtx);
+    return list;
+}
+
+void axiam_curl_ctx_adopt_locked(void *vctx, const struct curl_slist *staged) {
+    static const char *const SESSION[] = {"axiam_access", "axiam_refresh", "axiam_csrf",
+                                          "axiam_fed_bind"};
+    curl_ctx_t *ctx = vctx;
+    struct curl_slist *held = jar_list(ctx->curl);
+    curl_easy_setopt(ctx->curl, CURLOPT_COOKIELIST, "ALL");
+    for (const struct curl_slist *p = held; p; p = p->next) {
+        size_t i = 0;
+        while (i < COUNT(SESSION) && !cookie_named(p->data, SESSION[i])) i++;
+        if (i == COUNT(SESSION)) curl_easy_setopt(ctx->curl, CURLOPT_COOKIELIST, p->data);
+    }
+    curl_slist_free_all(held);
+    jar_add(ctx->curl, staged);
+}
+
 void axiam_curl_ctx_clear_cookies(void *vctx) {
     curl_ctx_t *ctx = vctx;
     if (!ctx || !ctx->curl) return;
@@ -293,6 +395,7 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     axiam_send_t *send = axiam_sending;
     if (send && !axiam_client_may_send(send)) {
         pthread_mutex_unlock(&ctx->mtx);
+        send->refused = 1;
         resp->status = 401;
         return 0;
     }
@@ -330,8 +433,11 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     curl_easy_setopt(c, CURLOPT_PREREQDATA, ctx);
 #endif
 
+    /* §9 rule 10: a login, refresh or logout always ends, the body included. */
     if (ctx->timeout_ms > 0)
         curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, ctx->timeout_ms);
+    else if (send && send->bounded)
+        curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, ctx->auth_deadline_ms);
     if (ctx->connect_timeout_ms > 0)
         curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, ctx->connect_timeout_ms);
 
@@ -428,11 +534,14 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     }
     if (hdrs) curl_easy_setopt(c, CURLOPT_HTTPHEADER, hdrs);
 
+    /* A sign-in's answer is set aside until the session takes it; a detached request runs on
+     * the cookies it was given. Either way the jar ends up as it was. */
+    axiam_signin_t *signin = send ? send->signin : NULL;
+    struct curl_slist **detached = send ? send->detached : NULL;
     struct curl_slist *saved_cookies = NULL;
-    if (withhold_cookies) {
-        curl_easy_getinfo(c, CURLINFO_COOKIELIST, &saved_cookies);
-        curl_easy_setopt(c, CURLOPT_COOKIELIST, "ALL");
-    }
+    if (withhold_cookies || signin || detached) saved_cookies = jar_list(c);
+    if (detached) jar_load(c, *detached);
+    else if (withhold_cookies) curl_easy_setopt(c, CURLOPT_COOKIELIST, "ALL");
 
     /* §6.3 rule 3: a refused handshake names the protocol version where OpenSSL reports it
      * ("tlsv1 alert protocol version", "unsupported protocol"), which curl_easy_strerror()
@@ -443,11 +552,21 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     CURLcode rc = curl_easy_perform(c);
     curl_easy_setopt(c, CURLOPT_ERRORBUFFER, NULL);
 
-    if (withhold_cookies) {
-        for (struct curl_slist *p = saved_cookies; p; p = p->next)
-            curl_easy_setopt(c, CURLOPT_COOKIELIST, p->data);
-        curl_slist_free_all(saved_cookies);
+    if (detached) {
+        curl_slist_free_all(*detached);
+        *detached = jar_list(c);
+        jar_load(c, saved_cookies);
+    } else if (signin) {
+        struct curl_slist *after = jar_list(c);
+        curl_slist_free_all(signin->staged);
+        signin->staged = jar_new_entries(after, withhold_cookies ? NULL : saved_cookies,
+                                         resp->headers);
+        curl_slist_free_all(after);
+        jar_load(c, saved_cookies);
+    } else if (withhold_cookies) {
+        jar_add(c, saved_cookies);
     }
+    curl_slist_free_all(saved_cookies);
 
     int ret = 0;
     if (rc != CURLE_OK) {

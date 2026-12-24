@@ -233,14 +233,14 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
 
       - name: Build (TSan)
-        run: cmake --build build-tsan -j --target test_cjson_threads test_ciba test_transport_curl_extra
+        run: cmake --build build-tsan -j --target test_cjson_threads test_ciba test_transport_curl_extra test_session_change test_session_matrix
 
       - name: Test under TSan
         env:
           TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
         # Through ctest, not the bare binaries: test_transport_curl_extra needs the PKI fixture
         # (FIXTURES_REQUIRED AXIAM_PKI pulls in gen_pki and passes its directory).
-        run: ctest --test-dir build-tsan --output-on-failure -R '^(test_cjson_threads|test_ciba|test_transport_curl_extra)$'
+        run: ctest --test-dir build-tsan --output-on-failure -R '^(test_cjson_threads|test_ciba|test_transport_curl_extra|test_session_change|test_session_matrix)$'
 
       - name: Configure (plain, for valgrind)
         run: cmake -S . -B build-vg -DCMAKE_BUILD_TYPE=Debug -DAXIAM_BUILD_TESTS=ON

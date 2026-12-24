@@ -473,6 +473,7 @@ int oidc_post_ex(axiam_client_t *c, const char *url, const char *content_type,
      * path onto the base URL. Same primitives, same table — §16.1's values are
      * in retry.c and neither loop can raise them.
      */
+    unsigned long ended = axiam_client_ended(c);
     int rc = -1;
     for (int attempt = 1; attempt <= budget; attempt++) {
         rc = oidc_transport_once(c, "POST", url, content_type, body, budget > 1, resp);
@@ -492,6 +493,11 @@ int oidc_post_ex(axiam_client_t *c, const char *url, const char *content_type,
             break;
         axiam_http_response_dispose(resp);
         c->sleep_fn(c->sleep_ctx, delay);
+        /* §16: a poll's waiting retry is abandoned after a logout. */
+        if (retryable == OIDC_RETRY_LOOP_OWNS_429 && axiam_client_ended(c) != ended) {
+            memset(resp, 0, sizeof(*resp));
+            break;
+        }
     }
     return rc;
 }
@@ -1465,6 +1471,11 @@ static axiam_error_kind_t federation_start(axiam_client_t *client, const char *p
  * support loses it silently, which is why §4 is a requirement rather than a
  * suggestion.
  */
+static axiam_error_kind_t complete_signed_in(axiam_client_t *client, const char *path,
+                                             char *json, const federation_msgs_t *msgs,
+                                             axiam_sso_complete_result_t *out,
+                                             axiam_error_t *err);
+
 static axiam_error_kind_t federation_complete(axiam_client_t *client, const char *path,
                                               cJSON *root, const federation_msgs_t *msgs,
                                               axiam_sso_complete_result_t *out,
@@ -1482,6 +1493,17 @@ static axiam_error_kind_t federation_complete(axiam_client_t *client, const char
         return AXIAM_ERR_NETWORK;
     }
 
+    axiam_signin_t signin;
+    axiam_signin_begin(client, &signin);
+    axiam_error_kind_t kind = complete_signed_in(client, path, json, msgs, out, err);
+    axiam_signin_end(&signin);
+    return kind;
+}
+
+static axiam_error_kind_t complete_signed_in(axiam_client_t *client, const char *path,
+                                             char *json, const federation_msgs_t *msgs,
+                                             axiam_sso_complete_result_t *out,
+                                             axiam_error_t *err) {
     char *body = NULL;
     axiam_http_response_t raw_resp;
     axiam_error_kind_t kind =
@@ -1519,8 +1541,14 @@ static axiam_error_kind_t federation_complete(axiam_client_t *client, const char
      * Set-Cookie access token when present, and resets the acting-tenant gate to
      * "unknown" -- never a PREVIOUS session's organization_level/
      * reachable_tenant_ids leaking into this one. */
-    axiam_client_adopt_session(client, &raw_resp);
+    int adopted = axiam_client_adopt_session(client, &raw_resp);
     axiam_http_response_dispose(&raw_resp);
+    if (!adopted) {
+        axiam_sso_complete_result_dispose(out);
+        axiam_error_set(err, AXIAM_ERR_AUTH, 0,
+                        "the session changed under this call (login, logout or close)");
+        return AXIAM_ERR_AUTH;
+    }
     return AXIAM_OK;
 }
 

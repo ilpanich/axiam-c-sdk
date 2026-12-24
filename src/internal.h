@@ -311,7 +311,32 @@ struct axiam_jwk {
     struct axiam_jwk *next;
 };
 
+struct curl_slist;
+
+/* One sign-in in progress (§9 rule 10). Lives on the stack of the public call; what its
+ * answer set is held here until the session takes it in one step. */
+typedef struct axiam_signin {
+    axiam_client_t *client;
+    unsigned long number;      /* order of this sign-in's start */
+    unsigned long ended;       /* logouts and closes before it */
+    struct curl_slist *staged; /* cookies its last answer set (bundled transport) */
+    struct axiam_signin *outer;
+} axiam_signin_t;
+
+void axiam_signin_begin(axiam_client_t *c, axiam_signin_t *signin);
+void axiam_signin_end(axiam_signin_t *signin);
+/* 0 once a logout, close or later sign-in overtook it. */
+int axiam_signin_current(const axiam_signin_t *signin);
+/* How many logouts and closes there have been. */
+unsigned long axiam_client_ended(axiam_client_t *c);
+
 struct axiam_client {
+    unsigned long ended;           /* logouts and closes; guarded by state_mtx */
+    unsigned long commits;         /* sign-ins adopted plus sessions ended: answers from before */
+    unsigned long signins_started; /* and after a change are not written */
+    unsigned long adopted_signin;
+    int detaching;                 /* logouts taking their credentials out of the jar */
+    pthread_cond_t detach_cond;    /* with state_mtx */
     axiam_client_config_t *cfg; /* owned clone */
     axiam_transport_fn transport;
     void *transport_ctx;
@@ -411,6 +436,11 @@ struct axiam_client {
     pthread_mutex_t refresh_mtx;
     pthread_cond_t refresh_cond;
     int refresh_in_flight;
+    int refresh_waiters; /* callers waiting on the flight; guarded by refresh_mtx */
+    /* What the last refresh got, for a logout that waited on it (§9 rule 9). Guarded by
+     * state_mtx. -1: it was never sent; 0: no HTTP answer. */
+    long flight_status;
+    char *flight_csrf;
     axiam_error_kind_t refresh_result;
     unsigned long refresh_count;
 
@@ -511,6 +541,22 @@ struct axiam_client {
     int closed;
 };
 
+/* The bundled transport's jar (§9 rules 9 and 10). */
+void axiam_curl_ctx_lock(void *ctx);
+void axiam_curl_ctx_unlock(void *ctx);
+/* Empties the jar and returns what it held (free with curl_slist_free_all). */
+struct curl_slist *axiam_curl_ctx_take_cookies(void *ctx);
+/* Replaces the session's cookies with `staged`; other cookies stay. Caller holds the lock. */
+void axiam_curl_ctx_adopt_locked(void *ctx, const struct curl_slist *staged);
+/* 1 when `list` holds the named cookie, unexpired. */
+int axiam_cookie_live(const struct curl_slist *list, const char *name);
+
+/** §9 rule 10: the total deadline of a login, refresh or logout, the body included, when the
+ *  configuration sets no timeout of its own. */
+#define AXIAM_AUTH_DEADLINE_MS 30000L
+/** Test seam: replaces that default on one handle. */
+void axiam_curl_ctx_set_auth_deadline(void *ctx, long ms);
+
 /* ---- Default libcurl transport ---- */
 /* Build a libcurl transport context from a config (applies TLS, mTLS, cookie
  * jar). Returns NULL on failure. */
@@ -584,6 +630,11 @@ typedef struct {
     int changing;             /* it establishes or ends a session */
     int settled;              /* the transport moved the epoch for it */
     unsigned long after;      /* that epoch */
+    int bounded;                /* a login, refresh or logout: has a total deadline */
+    axiam_signin_t *signin;     /* keep what the answer sets aside, in here */
+    struct curl_slist **detached; /* send these cookies instead of the jar's, and keep the
+                                     answer's in them */
+    int refused;                /* the transport did not send it: the session had changed */
 } axiam_send_t;
 
 extern _Thread_local axiam_send_t *axiam_sending;
@@ -639,7 +690,8 @@ int axiam_client_has_session(axiam_client_t *c);
 axiam_error_kind_t axiam_client_parse_login(axiam_client_t *c, axiam_http_response_t *resp,
                                             axiam_login_result_t *out, axiam_error_t *err);
 /** Mark the client authenticated after a §24.3 ceremony adoption. */
-void axiam_client_adopt_session(axiam_client_t *c, axiam_http_response_t *resp);
+/* 0 when the sign-in was overtaken and nothing was adopted. */
+int axiam_client_adopt_session(axiam_client_t *c, axiam_http_response_t *resp);
 /** The client's own configuration, for resolving a workspace it was built with. */
 const axiam_client_config_t *axiam_client_config_of(const axiam_client_t *c);
 

@@ -288,7 +288,17 @@ axiam_error_kind_t axiam_verify_mfa_sensitive(axiam_client_t *client,
 /** POST /api/v1/auth/refresh (also used internally by the single-flight guard). */
 axiam_error_kind_t axiam_refresh(axiam_client_t *client, axiam_error_t *err);
 
-/** POST /api/v1/auth/logout. Clears local session state on success. */
+/**
+ * POST /api/v1/auth/logout. The client's credentials and session state are cleared BEFORE the
+ * request is sent, whatever the server then answers, and the answer writes nothing back.
+ *
+ * A refresh already in flight is waited for. With the bundled transport, a session whose
+ * access cookie has expired (or whose logout is answered 401) is refreshed once, privately, and
+ * logged out once; a refused refresh (401) means the session had already ended and is AXIAM_OK.
+ *
+ * Because it can wait for a refresh, do not call it from inside a transport of your own while
+ * that transport is carrying the refresh.
+ */
 axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err);
 
 /* ------------------------------------------------------------------ */

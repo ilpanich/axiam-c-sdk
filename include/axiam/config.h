@@ -191,7 +191,9 @@ void axiam_client_config_set_oidc_discovery_ttl(axiam_client_config_t *cfg, long
  */
 void axiam_client_config_set_oidc_clock_skew(axiam_client_config_t *cfg, long skew_seconds);
 
-/** Total request timeout in milliseconds (0 = library default). */
+/** Total request timeout in milliseconds, the response body included (0 = library default).
+ *  By default only login, refresh and logout have one: 30 s with the bundled transport. A
+ *  transport of your own sets its own deadlines. */
 void axiam_client_config_set_timeout_ms(axiam_client_config_t *cfg, long timeout_ms);
 /** Connection timeout in milliseconds (0 = library default). */
 void axiam_client_config_set_connect_timeout_ms(axiam_client_config_t *cfg, long connect_timeout_ms);

@@ -6,6 +6,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: sessions, second pass (CONTRACT.md §9, §16, §17, §18)
+
+- **A sign-in that a logout, or a later sign-in, overtakes now fails** with `AXIAM_ERR_AUTH` and
+  signs nothing in: password, OPAQUE, MFA verify and setup, passkey, federation and device
+  certificate. With the bundled transport its cookies never reach the jar; an adopted sign-in
+  replaces the session's cookies, CSRF token and ids in one step.
+- **A sign-in answered 2xx with a body that is not a JSON object is `AXIAM_ERR_NETWORK`** (it was
+  `AXIAM_OK`, not authenticated), and it, like an MFA challenge, leaves the session held as it was.
+- **`axiam_logout()` clears the client before it sends**, writes nothing when the answer arrives
+  (a late answer signed out the next user), waits for a refresh in flight, and with the bundled
+  transport refreshes an expired session once to be able to log it out. A logout that needs a
+  refresh and cannot get one reports the error; the client stays cleared.
+- **Login, refresh and logout have a total deadline** of 30 s in the bundled transport when no
+  timeout is configured.
+- **A listing (`*_list_all`), a manifest plan and an apply stop with `AXIAM_ERR_AUTH`** when a
+  login, logout or tenant switch happens between their requests.
+- **A decision asked during a login, or under an earlier session or tenant, is not memoized.**
+- **A device-grant or CIBA wait, and a retry, are abandoned** after a logout or close.
+
+#### Upgrade note
+
+- `axiam_logout()` can now block while a refresh is in flight, and can send a refresh before the
+  logout request. Code that treats a 2xx login with an unreadable body as success gets an error.
+
 ### Fixed: a request queued behind a login
 
 - **The bundled transport no longer sends a waiting request with the next session's cookies.** A

@@ -51,6 +51,8 @@ target_link_libraries(test_jwk_alg PRIVATE axiam_jwtfix)
 axiam_add_test(test_authz test_authz.c)
 axiam_add_test(test_singleflight test_singleflight.c)
 axiam_add_test(test_session_change test_session_change.c)
+# The session matrix: one row each, order forced by semaphores and seams.
+axiam_add_test(test_session_matrix test_session_matrix.c)
 axiam_add_test(test_refresh_org test_refresh_org.c)
 # CONTRACT.md §5.2 rule 1 (contract 1.51): the acting-tenant helper.
 axiam_add_test(test_acting_tenant test_acting_tenant.c)

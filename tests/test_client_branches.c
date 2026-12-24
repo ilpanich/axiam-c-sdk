@@ -120,8 +120,8 @@ static void test_login_2xx_unparseable_body(void) {
     axiam_login_result_t res;
     axiam_error_t err;
     axiam_error_kind_t k = axiam_login(c, "alice", "pw", &res, &err);
-    /* Still AXIAM_OK: status drives success, JSON is best-effort. */
-    TEST_ASSERT_EQUAL_INT(AXIAM_OK, k);
+    /* §9: a body that is not an answer signs nobody in, and says so. */
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, k);
     TEST_ASSERT_FALSE(res.authenticated); /* root==NULL -> out fields left zeroed */
     TEST_ASSERT_NULL(res.session_id);
     axiam_login_result_dispose(&res);
@@ -135,7 +135,7 @@ static void test_mfa_verify_2xx_unparseable_body(void) {
     axiam_login_result_t res;
     axiam_error_t err;
     axiam_error_kind_t k = axiam_verify_mfa(c, "chal", "123456", &res, &err);
-    TEST_ASSERT_EQUAL_INT(AXIAM_OK, k);
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, k);
     TEST_ASSERT_FALSE(res.authenticated);
     axiam_login_result_dispose(&res);
     axiam_client_free(c);
@@ -328,7 +328,7 @@ static void test_resolve_ids_missing_axiam_access_cookie(void) {
     axiam_client_free(c);
 }
 
-static void test_resolve_ids_decode_failure_preserves_prior_values(void) {
+static void test_resolve_ids_decode_failure_keeps_nothing_of_the_old_session(void) {
     /* First login resolves real UUIDs from a valid cookie. */
     g.login_status = 200;
     g.login_body = "{\"session_id\":\"s\",\"expires_in\":900,\"user\":{\"id\":\"u\","
@@ -343,15 +343,14 @@ static void test_resolve_ids_decode_failure_preserves_prior_values(void) {
 
     /* Second login's cookie has a payload segment with characters outside the
      * base64url alphabet ('#'), so axiam_b64url_decode fails, jwt_claim_dup
-     * returns NULL for both claims, and resolve_ids_from_login must leave the
-     * previously-resolved tenant/org ids untouched (src/client.c:314-315). */
+     * returns NULL for both claims. §9: the ids of the earlier session are not
+     * the new one's, so with slugs only there is then nothing to refresh with. */
     g.login_cookie = "axiam_access=eyJhbGciOiJFZERTQSJ9.###not-base64url###.sig";
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_login(c, "a", "b", &lr, &err));
     axiam_login_result_dispose(&lr);
 
-    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_refresh(c, &err));
-    TEST_ASSERT_NOT_NULL(strstr(g.refresh_body, "\"tenant_id\":\"tenant-bare\""));
-    TEST_ASSERT_NOT_NULL(strstr(g.refresh_body, "\"org_id\":\"org-bare\""));
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, axiam_refresh(c, &err));
+    TEST_ASSERT_NULL(strstr(g.refresh_body, "tenant-bare"));
     axiam_client_free(c);
 }
 
@@ -384,7 +383,7 @@ int main(void) {
     RUN_TEST(test_resolve_ids_bare_token_no_attributes);
     RUN_TEST(test_resolve_ids_cookie_with_attributes);
     RUN_TEST(test_resolve_ids_missing_axiam_access_cookie);
-    RUN_TEST(test_resolve_ids_decode_failure_preserves_prior_values);
+    RUN_TEST(test_resolve_ids_decode_failure_keeps_nothing_of_the_old_session);
     RUN_TEST(test_a_huge_login_lifetime_is_clamped);
     return UNITY_END();
 }

@@ -3,12 +3,14 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <pthread.h>
+#include <sched.h>
 #include <semaphore.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 #include "unity.h"
 #include "axiam/axiam.h"
+#include "internal.h"
 #include "test_util.h"
 
 #define RESOURCE "44444444-4444-4444-4444-444444444444"
@@ -140,8 +142,27 @@ static void test_a_rejected_late_refresh_does_not_end_the_new_session(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, check());
 }
 
+static void *logouter(void *arg) {
+    (void)arg;
+    logout();
+    return NULL;
+}
+
+/* A logout waits for the refresh it finds in flight, so it runs on a thread of its own. */
 static void test_a_refresh_overtaken_by_a_logout_restores_nothing(void) {
-    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, overtaken("/auth/refresh", refresher, logout, 200));
+    pthread_t r, l;
+    void *out = NULL;
+    g.hold = "/auth/refresh";
+    g.held_status = 200;
+    pthread_create(&r, NULL, refresher, NULL);
+    sem_wait(&g.entered);
+    unsigned long epoch = axiam_client_epoch(client);
+    pthread_create(&l, NULL, logouter, NULL);
+    while (axiam_client_epoch(client) == epoch) sched_yield();
+    sem_post(&g.release);
+    pthread_join(r, &out);
+    pthread_join(l, NULL);
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, (axiam_error_kind_t)(intptr_t)out);
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, check());
     TEST_ASSERT_EQUAL_INT(0, g.checks);
 }

@@ -267,6 +267,7 @@ axiam_error_kind_t axiam_device_login(axiam_client_t *client, const char *scope,
     memset(out, 0, sizeof(*out));
     if (oidc_client_unusable(client, err)) return AXIAM_ERR_NETWORK;
 
+    unsigned long ended = client ? axiam_client_ended(client) : 0;
     axiam_device_authorization_t authorization;
     axiam_error_kind_t kind =
         axiam_device_authorize(client, scope, tenant_id, &authorization, err);
@@ -313,6 +314,13 @@ axiam_error_kind_t axiam_device_login(axiam_client_t *client, const char *scope,
         }
         client->sleep_fn(client->sleep_ctx, wait_ms);
         wait_ms = interval * 1000L;
+        /* §16, §18.1: a logout or close abandons the poll. */
+        if (axiam_client_ended(client) != ended) {
+            axiam_error_set(err, AXIAM_ERR_AUTH, 0,
+                            "device_login: abandoned, the client logged out or was closed");
+            kind = AXIAM_ERR_AUTH;
+            break;
+        }
 
         axiam_error_t poll_err;
         axiam_error_reset(&poll_err);
