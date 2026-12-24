@@ -41,6 +41,9 @@ contract and does not claim conformance to 1.75.
 - The route guards and the claim-checking `axiam_jwt_verify*` functions refuse a token whose `sub`
   is missing or empty, so a guard's authorization check never falls back to the application's own
   principal.
+- `axiam_client_config_clone()`, and so `axiam_client_new()`, fail when copying a setting runs out
+  of memory. The copy was left out before: no issuer check without `expected_issuer`, the system
+  roots without `custom_ca_pem`.
 
 ### Added
 

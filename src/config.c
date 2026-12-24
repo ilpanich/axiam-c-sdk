@@ -395,5 +395,18 @@ axiam_client_config_t *axiam_client_config_clone(const axiam_client_config_t *sr
     c->jwks_cache_ttl_s = src->jwks_cache_ttl_s;
     c->telemetry_hook = src->telemetry_hook;
     c->telemetry_ctx = src->telemetry_ctx;
+    /* A setting whose copy ran out of memory must not be left out silently: without
+     * `expected_issuer` no issuer is checked, without `custom_ca_pem` the system roots are
+     * trusted, without `acting_tenant` calls address another tenant. */
+#define LOST(member) (src->member && !c->member)
+    if (LOST(base_url) || LOST(tenant_slug) || LOST(tenant_id) || LOST(org_slug) ||
+        LOST(org_id) || LOST(acting_tenant) || LOST(custom_ca_pem) || LOST(client_cert_pem) ||
+        LOST(client_key) || LOST(expected_issuer) || LOST(expected_audience) ||
+        LOST(resource_metadata_url) || LOST(oidc_client_id) || LOST(oidc_client_secret) ||
+        c->expected_audiences_count != src->expected_audiences_count) {
+        axiam_client_config_free(c);
+        return NULL;
+    }
+#undef LOST
     return c;
 }
