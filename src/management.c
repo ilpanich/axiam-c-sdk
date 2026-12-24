@@ -413,10 +413,10 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
         discard_body = 1;
     }
 
-    unsigned long epoch = axiam_client_epoch(c);
+    unsigned long sent_under = axiam_client_generation(c);
     for (int attempt = 1; attempt <= attempts; attempt++) {
         /* §9 rule 8: not sent again under another session. */
-        if (attempt > 1 && axiam_client_epoch(c) != epoch) {
+        if (attempt > 1 && axiam_client_generation(c) != sent_under) {
             axiam_error_set(err, AXIAM_ERR_AUTH, 0,
                             "the session changed under this call (login, logout or close)");
             return AXIAM_ERR_AUTH;

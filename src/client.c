@@ -363,6 +363,13 @@ unsigned long axiam_client_epoch(axiam_client_t *c) {
     return epoch;
 }
 
+unsigned long axiam_client_generation(axiam_client_t *c) {
+    pthread_mutex_lock(&c->state_mtx);
+    unsigned long generation = c->cred_epoch + c->tenant_switches; /* both only grow */
+    pthread_mutex_unlock(&c->state_mtx);
+    return generation;
+}
+
 static void credentials_changing(axiam_client_t *c) {
     pthread_mutex_lock(&c->state_mtx);
     c->cred_epoch++;
@@ -582,7 +589,7 @@ axiam_error_kind_t axiam_client_raw_get(axiam_client_t *c, const char *path,
 /* The actual refresh transport call (leader only). */
 static axiam_error_kind_t session_changed(axiam_error_t *err) {
     axiam_error_set(err, AXIAM_ERR_AUTH, 0,
-                    "the session changed under this call (login, logout or close)");
+                    "the session changed under this call (login, logout, close or tenant switch)");
     return AXIAM_ERR_AUTH;
 }
 
@@ -1528,6 +1535,8 @@ axiam_error_kind_t axiam_client_set_acting_tenant(axiam_client_t *client,
         return AXIAM_ERR_NETWORK;
     }
     pthread_mutex_lock(&client->state_mtx);
+    if (!client->acting_tenant || !axiam_str_ieq(client->acting_tenant, copy))
+        client->tenant_switches++;
     free(client->acting_tenant);
     client->acting_tenant = copy;
     pthread_mutex_unlock(&client->state_mtx);
@@ -1537,6 +1546,7 @@ axiam_error_kind_t axiam_client_set_acting_tenant(axiam_client_t *client,
 void axiam_client_clear_acting_tenant(axiam_client_t *client) {
     if (!client) return;
     pthread_mutex_lock(&client->state_mtx);
+    if (client->acting_tenant) client->tenant_switches++;
     free(client->acting_tenant);
     client->acting_tenant = NULL;
     pthread_mutex_unlock(&client->state_mtx);
@@ -1749,7 +1759,7 @@ static void parse_check_result(const cJSON *obj, axiam_check_result_t *out) {
  * event between consecutive pairs: a caller must be able to count real wire
  * calls from the events, which one pair per logical operation would hide.
  */
-static int transport_retrying(axiam_client_t *c, unsigned long epoch, const char *op,
+static int transport_retrying(axiam_client_t *c, unsigned long sent_under, const char *op,
                               const char *path, const char *body, axiam_http_response_t *resp,
                               int first_attempt, int max_attempts, int *last_attempt) {
     int rc = -1;
@@ -1792,7 +1802,7 @@ static int transport_retrying(axiam_client_t *c, unsigned long epoch, const char
         axiam_http_response_dispose(resp);
         c->sleep_fn(c->sleep_ctx, delay);
         /* §9 rule 8: not sent again under another session. */
-        if (axiam_client_epoch(c) != epoch) {
+        if (axiam_client_generation(c) != sent_under) {
             memset(resp, 0, sizeof(*resp));
             resp->status = 401;
             rc = 0;
@@ -1810,7 +1820,8 @@ static axiam_error_kind_t authz_post(axiam_client_t *client, unsigned long epoch
     axiam_http_response_t resp;
     int budget = client->retry_enabled ? AXIAM_RETRY_MAX_ATTEMPTS : 1;
     int spent = 1;
-    int rc = transport_retrying(client, epoch, op, path, body, &resp, 1, budget, &spent);
+    unsigned long sent_under = axiam_client_generation(client);
+    int rc = transport_retrying(client, sent_under, op, path, body, &resp, 1, budget, &spent);
     if (rc != 0 || resp.status == 0) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
                         resp.transport_msg ? resp.transport_msg : "network failure");
@@ -1825,7 +1836,7 @@ static axiam_error_kind_t authz_post(axiam_client_t *client, unsigned long epoch
      * exactly one attempt, numbered after the ones already spent. */
     if (resp.status == 401) {
         /* §9 rule 8: no refresh and no replay once a login, logout or close happened. */
-        if (axiam_client_epoch(client) != epoch) {
+        if (axiam_client_generation(client) != sent_under) {
             axiam_http_response_dispose(&resp);
             return session_changed(err);
         }
@@ -1842,8 +1853,8 @@ static axiam_error_kind_t authz_post(axiam_client_t *client, unsigned long epoch
             axiam_http_response_dispose(&resp);
             axiam_error_kind_t rk = single_flight_refresh(client, epoch, err);
             if (rk != AXIAM_OK) return rk; /* no retry loop */
-            if (axiam_client_epoch(client) != epoch) return session_changed(err);
-            rc = transport_retrying(client, epoch, op, path, body, &resp, spent + 1, 1, NULL);
+            if (axiam_client_generation(client) != sent_under) return session_changed(err);
+            rc = transport_retrying(client, sent_under, op, path, body, &resp, spent + 1, 1, NULL);
             if (rc != 0 || resp.status == 0) {
                 axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
                                 resp.transport_msg ? resp.transport_msg : "network failure");

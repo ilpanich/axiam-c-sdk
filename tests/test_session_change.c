@@ -38,7 +38,8 @@ static int fake_transport(void *ctx, const axiam_http_request_t *req,
         return 0;
     }
     if (strstr(req->url, "/auth/login")) {
-        resp_fill(resp, 200, "{\"session_id\":\"s\",\"user\":{\"id\":\"u\",\"tenant_id\":\"t\"}}",
+        resp_fill(resp, 200, "{\"session_id\":\"s\",\"user\":{\"id\":\"u\",\"tenant_id\":\"t\","
+                  "\"organization_level\":true}}",
                   f->logins++ == 0 ? "first" : "second");
         return 0;
     }
@@ -72,6 +73,12 @@ static void login(void) {
 static void logout(void) {
     axiam_error_t err;
     (void)axiam_logout(client, &err);
+}
+
+static void switch_tenant(void) {
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK,
+                          axiam_client_set_acting_tenant(client, RESOURCE, &err));
 }
 
 static void *refresher(void *arg) {
@@ -143,6 +150,12 @@ static void test_a_late_401_is_not_replayed_under_the_new_session(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, overtaken("/authz/check", checker, login, 401));
     TEST_ASSERT_EQUAL_INT(1, g.checks);
     TEST_ASSERT_EQUAL_INT(0, g.refreshes);
+}
+
+static void test_a_late_401_is_not_replayed_under_another_tenant(void) {
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH,
+                          overtaken("/authz/check", checker, switch_tenant, 401));
+    TEST_ASSERT_EQUAL_INT(1, g.checks);
 }
 
 static void logout_leaves_nothing(int status) {
@@ -225,6 +238,7 @@ int main(void) {
     RUN_TEST(test_a_rejected_late_refresh_does_not_end_the_new_session);
     RUN_TEST(test_a_refresh_overtaken_by_a_logout_restores_nothing);
     RUN_TEST(test_a_late_401_is_not_replayed_under_the_new_session);
+    RUN_TEST(test_a_late_401_is_not_replayed_under_another_tenant);
     RUN_TEST(test_logout_204_clears);
     RUN_TEST(test_logout_500_clears);
     RUN_TEST(test_logout_timeout_clears);

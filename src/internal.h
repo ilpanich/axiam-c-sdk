@@ -325,6 +325,7 @@ struct axiam_client {
      * login, adopted credential, logout and close: a request belongs to the value it was sent
      * under. `signed_out` holds from a logout until the next credential. */
     unsigned long cred_epoch;
+    unsigned long tenant_switches; /* also guarded by state_mtx */
     int signed_out;
     unsigned long refresh_epoch; /* of the refresh in flight; guarded by refresh_mtx */
 
@@ -566,6 +567,9 @@ axiam_error_kind_t axiam_client_raw_get(axiam_client_t *c, const char *path,
  * generation before and after. `capture` takes the response's CSRF token, unless the session
  * changed while the request was on the wire. */
 unsigned long axiam_client_epoch(axiam_client_t *c);
+/* As axiam_client_epoch(), but also moved by a switch of acting tenant: what a request has to
+ * match to be sent again. */
+unsigned long axiam_client_generation(axiam_client_t *c);
 int axiam_client_exchange(axiam_client_t *c, const axiam_http_request_t *req,
                           axiam_http_response_t *resp, int capture);
 
