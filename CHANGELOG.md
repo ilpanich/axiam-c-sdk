@@ -6,14 +6,59 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+Security hardening and manifest changes for contract 1.75. This release does not re-vendor the
+contract and does not claim conformance to 1.75.
+
+### Upgrade notes
+
+- **Set an audience.** Every route guard and claim-checking `axiam_jwt_verify*` call now refuses
+  until the client states one: `axiam_client_config_set_expected_audience()` (or
+  `..._set_expected_audiences()`), normally `axiam:user`. To keep accepting any audience of the
+  tenant, call `axiam_client_config_set_accept_any_tenant_audience(cfg, 1)`. Call
+  `axiam_guard_init()` at start-up and handle `AXIAM_GUARD_MISCONFIGURED` (500).
+- **UMA resource servers** must call `axiam_client_config_set_accept_permission_tokens(cfg, 1)`;
+  otherwise permission tokens (RPTs) are refused.
+- **A reactor** with an empty signing key no longer starts, and a webhook receiver with an empty
+  secret rejects every delivery. Set the key.
+- **SSF receivers** need a synchronized clock, and a pluggable replay store is asked to keep
+  entries for the window plus 600 seconds.
+- **Manifests:** `apply` now **removes** assignments that a manifest does not list for a role it
+  names. Run `plan` and read `bindings` before applying. Moving a role needs a server that
+  implements contract 1.75.
+
 ### Security
 
+- A guard requires a stated audience and refuses permission tokens by default. A permission token,
+  when accepted, is bounded by its own unexpired entries; a role check refuses it.
+- Time claims outside a usable range are refused or read as absent on every token path (a
+  conversion that was undefined behaviour).
+- Only an Ed25519 JWK whose `alg` is absent or `EdDSA` verifies a token or a Security Event Token.
+- A Security Event Token must have `iat` within the replay window in the past and 300 seconds in
+  the future.
+- The reactor refuses an empty signing key.
 - `axiam_webhook_verify*` refuse an empty secret (`AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT`). A MAC under
-  an empty key can be computed by anybody. **Upgrade note:** a receiver configured with no secret now
-  rejects every delivery.
+  an empty key can be computed by anybody.
 - The route guards and the claim-checking `axiam_jwt_verify*` functions refuse a token whose `sub`
   is missing or empty, so a guard's authorization check never falls back to the application's own
   principal.
+
+### Added
+
+- `axiam_client_config_set_expected_audiences()`,
+  `axiam_client_config_set_accept_any_tenant_audience()`,
+  `axiam_client_config_set_accept_permission_tokens()`, `axiam_guard_init()`,
+  `AXIAM_GUARD_MISCONFIGURED`.
+- `axiam_client_config_set_prefer_strongest_kex()`; `SecP256r1MLKEM768` and
+  `SecP384r1MLKEM1024` are offered where OpenSSL has them.
+- `AXIAM_MGMT_BINDING_REMOVE`, and one role on several resources in a manifest.
+
+### Changed
+
+- A blank expected audience now counts as unset.
+- A manifest move is a new assignment followed by a removal, not an `UPDATE`;
+  `AXIAM_MGMT_BINDING_UPDATE` is now an `inherit` change only.
+- Public structs are unchanged and the library's SOVERSION stays 4. A `switch` over
+  `axiam_guard_status_t` or `axiam_mgmt_binding_change_action_t` may now warn about the new value.
 
 ## [1.7.1] - 2026-12-22
 

@@ -459,12 +459,19 @@ SDK does: on the REST transport it ships, with or without a §6.1 client certifi
 | gRPC, AMQP | — | not shipped by this SDK | — |
 
 **How.** When the stack can, the bundled transport sets `CURLOPT_SSL_EC_CURVES` on **its own
-easy handle** to `*X25519MLKEM768:*X25519:secp256r1:secp384r1:secp521r1`: the hybrid group first,
-X25519 as the fallback (with its own key share, so a classical-only server answers without a
-`HelloRetryRequest`), then P-256, P-384 and P-521. OpenSSL 3.5 would put the hybrid group first
-by default too; the SDK sets it explicitly so the order does not depend on a distribution's
-`openssl.cnf`. Nothing process-global is touched (rule 3): no `OPENSSL_CONF`, no config file, no
-default library context, no `curl_global_*` setting.
+easy handle** to `*X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:*X25519:secp256r1:secp384r1:secp521r1:x448:ffdhe2048:ffdhe3072`:
+the hybrid groups first, then X25519 (with its own key share, so a classical-only server answers
+without a `HelloRetryRequest`), then the other classical groups. An OpenSSL that refuses that list
+is offered the shorter one with `X25519MLKEM768` alone, so no older version fails. The list
+replaces whatever a deployment's OpenSSL configuration would have offered. Nothing process-global
+is touched (rule 3): no `OPENSSL_CONF`, no config file, no default library context, no
+`curl_global_*` setting.
+
+**The strongest level first (opt-in).**
+`axiam_client_config_set_prefer_strongest_kex(cfg, 1)` puts `SecP384r1MLKEM1024` (NIST level 5)
+first, with key shares for it, `X25519MLKEM768` and `X25519`. The cost is a larger first flight,
+which is why it is off by default. It needs OpenSSL 3.5; on a stack without the group it changes
+nothing. It does not touch a caller-supplied transport.
 
 Whether the stack can is **probed, not assumed**: libcurl must run on OpenSSL (its
 `curl_version_info()` TLS backend), on the same OpenSSL this library links, and that OpenSSL must
@@ -626,8 +633,9 @@ never use them.
 | §15  | RFC 8693 token exchange: `axiam_token_exchange`, delegation vs impersonation | `oidc.h`, `oidc_exchange.c` |
 | §20  | UMA 2.0: Protection API (`rreg` CRUD + `perm`), the ticket grant, and both halves of the `WWW-Authenticate: UMA` challenge | `uma.h`, `uma.c` |
 
-JWKS: `GET {base}/oauth2/jwks`, EdDSA/Ed25519 only, verified with OpenSSL
-`EVP_DigestVerify`. The cache TTL is the value from
+JWKS: `GET {base}/oauth2/jwks`, verified with OpenSSL `EVP_DigestVerify`. Only an Ed25519 key
+(`kty` `OKP`, `crv` `Ed25519`, `alg` absent or `EdDSA`) verifies anything, on access, ID,
+logout and security event tokens alike. The cache TTL is the value from
 `axiam_client_config_set_jwks_cache_ttl()` or else the response's
 `Cache-Control: max-age`, default 300 s and never more than 300 s (a larger value is clamped and
 reported once as a `config_clamped` event). Refreshes are conditional (`If-None-Match`; a `304`
@@ -699,30 +707,48 @@ alone does not mean the token belongs to your tenant:
 - `exp` is **required** and enforced (±`AXIAM_JWT_CLOCK_SKEW_SECS`, 60s);
 - `nbf` is enforced when present;
 - `tenant_id` must equal the client's configured tenant;
-- `iss` and `aud` are checked **when, and only when, you configure an expected
-  value** — `axiam_client_config_set_expected_issuer()` /
-  `axiam_client_config_set_expected_audience()`. Both default to unset; the SDK
-  never assumes an issuer. Once configured the claim becomes required, so a
-  token that carries no `iss`/`aud` at all is refused rather than waved through.
-  `aud` accepts both the bare-string and array-of-strings forms; a resource
-  server guarding a user-facing API should expect `axiam:user`;
+- the token must be **addressed to this application** (contract 1.75): a guard, and every
+  `axiam_jwt_verify*` call that checks claims, refuses until the client states which `aud` it
+  accepts — `axiam_client_config_set_expected_audience()`, or
+  `axiam_client_config_set_expected_audiences()` for a list — or opts out with
+  `axiam_client_config_set_accept_any_tenant_audience()`, which accepts a token minted for any
+  application of the tenant. `aud` accepts both the bare-string and array-of-strings forms; a
+  resource server guarding a user-facing API should expect `axiam:user`;
+- `iss` is checked when you configure `axiam_client_config_set_expected_issuer()`; once
+  configured the claim is required;
+- a UMA permission token (RPT, a token with a `permissions` claim) is **refused** unless the
+  client opts in with `axiam_client_config_set_accept_permission_tokens()`. With the opt-in,
+  `axiam_require_access*` allows only what an unexpired entry of the token names (resource and
+  action) before it asks the server, and `axiam_require_role*` refuses it;
+- `exp`, `nbf` and `iat` must be numbers in a usable range;
 - the token must be an **access token** (§10.1 rules 10-12, contract 1.68; 1.4.0): a
   JOSE `typ`, when present, must be `at+jwt` (case-insensitive, optional `application/`
   prefix), so a pre-1.67 server's `typ: JWT` token is refused until its holder refreshes;
   any `purpose` claim (an MFA-challenge or WebAuthn-state token) is refused whatever its
   value; and `kid` is **required**, with no "only key in the set" fallback. AXIAM signs
   its purpose tokens with the access-token key and gives them no `aud`, so each rule alone
-  refuses them even on a guard with no expected audience.
+  refuses them even on a guard that accepts any audience.
 
 Anything missing, wrong-typed or mismatched fails **closed**
 (`AXIAM_ERR_AUTH` / HTTP 401). This is CONTRACT §10.1's local-verification set
 (rules 1-12).
+
+Call `axiam_guard_init(client, &err)` at start-up: it fails when no audience is stated, or when
+the single and list forms disagree. A guard reached without a successful check answers
+`AXIAM_GUARD_MISCONFIGURED` (500), so a forgotten setting fails closed.
+
+```c
+axiam_client_config_set_expected_audience(cfg, "axiam:user");
+/* ... axiam_client_new() ... */
+if (axiam_guard_init(client, &err) != AXIAM_OK) { fputs(err.message, stderr); exit(1); }
+```
+
 Because the token's `tenant_id` claim is a UUID, a client used for route
 guarding must be configured with `axiam_client_config_set_tenant_id()` (a slug
 alone cannot be compared against it, and a slug-only client that has not logged
 in refuses every token). `axiam_jwt_verify_ex()` exposes the policy flags —
 `AXIAM_JWT_VERIFY_SIGNATURE_ONLY` reduces the check to the signature and must
-never be used to admit a request. The access-token rules 10-12 apply under **any**
+never be used to admit a request. The audience and access-token rules 10-12 apply under **any**
 policy other than `AXIAM_JWT_VERIFY_SIGNATURE_ONLY`, so a binary built against a 1.3.x
 header that passes the old `AXIAM_JWT_VERIFY_STRICT` value gets them from the 1.4.0
 library without a rebuild; `AXIAM_JWT_VERIFY_ACCESS_TOKEN` names them and is kept for
@@ -870,6 +896,9 @@ Two properties are deliberate, and both are asserted by counting Protection API 
 
 The requested UMA scope is the AXIAM **action**, so the ticket asks for exactly the authority
 that was refused and the engine's deny rules keep applying to whatever RPT comes back.
+
+A resource server that expects RPTs back must also state its audience and opt in
+(`axiam_client_config_set_accept_permission_tokens()`).
 
 Both halves run in [`examples/uma_resource_server.c`](examples/uma_resource_server.c) and
 [`examples/uma_client.c`](examples/uma_client.c).
@@ -2001,6 +2030,8 @@ config.signing_key = subkey;   /* the §8.1 derived AMQP subkey, RAW BYTES */
 axiam_reactor_serve(&config, &your_transport, axiam_reactor_router_handler(), router, &err);
 ```
 
+The signing key must not be empty: `axiam_reactor_serve()` refuses it before consuming anything.
+
 **The transport seam has exactly two capabilities** (§22.11 rule 1): take the
 next delivery, and publish a reply to a named destination. It is not wider than
 that on purpose — a struct that also exposed declare, bind or queue-name
@@ -2203,12 +2234,16 @@ The one place the SDK reveals one is on the way to the wire.
 ### Declarative manifests (§27.6, §27.7)
 
 ```c
-axiam_mgmt_manifest_entity_t entities[] = { /* ... */ };
+static const axiam_mgmt_role_binding_t auditor_on[] = {
+    { .role_key = "auditor", .resource_key = "payroll" },   /* one role, */
+    { .role_key = "auditor", .resource_key = "invoices" },  /* two scopes */
+};
+axiam_mgmt_manifest_entity_t entities[] = { /* ..., .roles = auditor_on, .roles_count = 2 */ };
 axiam_mgmt_manifest_t manifest = { entities, 5 };
 
 axiam_mgmt_plan_t *plan = NULL;
 axiam_mgmt_plan(c, &manifest, &plan, &err);   /* writes NOTHING */
-if (plan->pending) {
+if (plan->pending || plan->binding_pending) {   /* review plan->bindings first */
     axiam_mgmt_apply_report_t report;
     axiam_mgmt_apply(c, &manifest, &report, &err);
 }
@@ -2222,11 +2257,18 @@ axiam_mgmt_plan_free(plan);
   writes exactly when the server is saying something is wrong.
 - **Ordering is derived**, by kind then dependency then key. The tie-break on key is what
   makes a plan stable across runs.
-- **Omission is never deletion.** There is no delete action in the enum at all, so an
-  incomplete manifest cannot become a destructive one.
+- **Omission is never deletion, with one exception.** For a role a subject's `roles[]` names,
+  that list is complete: `apply` **removes** an assignment of the role on a resource (or
+  tenant-wide) that the manifest does not list (`AXIAM_MGMT_BINDING_REMOVE`). Run `plan` first
+  and read it. No entity is ever deleted, and a role `roles[]` does not name is left alone.
+- **A move assigns first, then removes**, so it needs a server that implements contract 1.75.
+  An older one answers `409` to the assignment; `apply` stops and nothing is removed.
+- A new assignment of a role the subject already holds carries that role's `tenant_scope`; if
+  its assignments carry different ones, `plan` fails. A role the subject does not hold yet is
+  assigned without one, which in an organization-level tenant reaches every tenant.
 
 An incoherent manifest — a dangling reference, a cycle, a duplicate key, one role bound
-twice to one subject, or `inherit: false` with no resource or on a role the manifest
+twice to one subject on the same scope, or `inherit: false` with no resource or on a role the manifest
 itself declares `is_global: true` — is refused *before* the first request.
 
 #### What this manifest covers, and what it declines (§27.10, flat-entity tier)
@@ -2284,16 +2326,10 @@ manifest.network_policy = &cap;
 - **No pruning.** As for every namespace of this port, omission is never deletion; there is no
   delete action for a segment or a profile, and the policy has no delete.
 
-**A failed rebind (`AXIAM_MGMT_BINDING_UPDATE`) leaves the subject in one of two
-states, reported as data, not only a message.** The wire form of a changed
-binding is unassign-then-assign; when the assign half fails after the unassign
-already landed, `apply()` attempts to restore the previous binding and reports
-the outcome on `axiam_mgmt_apply_report_t`: `restore_attempted` is `1` once that
-restore was tried, and, of those, `restore_succeeded` is `1` again if it worked.
-Both are `0` when no rebind failed this way. Either the restore succeeded (the
-subject holds the previous binding) or both calls failed (the subject holds
-neither) — the report tells you which, rather than leaving you to re-`plan()`
-to find out.
+**A failed `inherit` change (`AXIAM_MGMT_BINDING_UPDATE`) leaves the subject in one of two
+states, reported as data.** One scope holds one assignment, so the change is
+unassign-then-assign; when the assign half fails, `apply()` attempts to restore the previous
+assignment and sets `restore_attempted` and `restore_succeeded` on the report.
 
 See `examples/management_basics.c`, `examples/management_manifest.c` and
 `examples/device_mtls_provisioning.c` — the last a full operator/device split that mints
@@ -2522,7 +2558,8 @@ char *path     = axiam_protected_resource_metadata_path(&opts, &err);
 char *url      = axiam_protected_resource_metadata_url(&opts, &err);
 axiam_client_config_set_expected_audience(cfg, opts.resource);
 axiam_client_config_set_resource_metadata_url(cfg, url);
-/* axiam_mcp_check_resource_metadata(cfg, &opts, &err) here, per above */
+/* axiam_mcp_check_resource_metadata(cfg, &opts, &err) here, per above, then
+ * axiam_client_new() and axiam_guard_init(client, &err) */
 
 mcp_metadata_ctx_t ctx = { document, strlen(document), path };
 mg_set_request_handler(mg_ctx, path, serve_metadata, &ctx);
@@ -2798,7 +2835,10 @@ a JWKS outage is one fetch a minute, not one per SET.
 `invalid_request`, since they are not RFC 8935 codes.
 
 **A verified SET is recorded** in the replay store (in-memory by default, pluggable,
-seven days minimum — a shorter window is refused at construction). The default store is
+seven days minimum — a shorter window is refused at construction).
+A SET's `iat` must be within the window in the past and five minutes in the future, so keep the
+receiver's clock synchronized. The store is asked to keep each `jti` ten minutes longer than the
+window; use a persistent, shared store when the receiver restarts or runs more than once. The default store is
 bounded in time, not in count: it holds every `jti` of the window and drops expired ones
 as it goes (§32.7 step 9, P4). A pluggable store that cannot answer returns a negative
 value, and the SET is not accepted — the store fails closed. Verifying it again is

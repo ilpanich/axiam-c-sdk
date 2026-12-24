@@ -64,6 +64,11 @@ int main(void) {
     axiam_client_config_set_org_slug(cfg, org_slug);       /* §5.1: required for login/refresh */
 
     axiam_error_t err;
+    /* §6.2: offer the NIST level 5 hybrid key exchange first, where the TLS
+     * library has it. Off by default: it costs a larger first flight. */
+    if (getenv("AXIAM_PREFER_STRONGEST_KEX"))
+        axiam_client_config_set_prefer_strongest_kex(cfg, 1);
+
     axiam_client_t *client = axiam_client_new(cfg, &err);
     axiam_client_config_free(cfg);
     if (!client) {

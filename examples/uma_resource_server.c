@@ -18,6 +18,11 @@
  *   3. Guard a request with axiam_require_access_uma(), so a denial hands back
  *      a `WWW-Authenticate: UMA` value carrying a fresh ticket.
  *
+ * A guard refuses to run until it is told which `aud` it accepts
+ * (axiam_guard_init()), and refuses permission tokens (RPTs) unless the
+ * application opts in -- which a UMA resource server does, because an RPT is
+ * what its callers come back with.
+ *
  * Its counterpart is examples/uma_client.c, which consumes that header.
  *
  * Illustrative and self-contained: it compiles without a live server, and reads
@@ -39,7 +44,13 @@ static const char *env_or(const char *key, const char *fallback) {
 int main(void) {
     axiam_client_config_t *cfg = axiam_client_config_new();
     axiam_client_config_set_base_url(cfg, env_or("AXIAM_BASE_URL", "https://localhost:8443"));
-    axiam_client_config_set_tenant_id(cfg, env_or("AXIAM_TENANT_ID", "acme"));
+    axiam_client_config_set_tenant_id(cfg,
+        env_or("AXIAM_TENANT_ID", "11111111-1111-4111-8111-111111111111"));
+    axiam_client_config_set_org_slug(cfg, env_or("AXIAM_ORG_SLUG", "acme"));
+    /* What the guard accepts: users' tokens, and the RPTs they redeem tickets for. */
+    axiam_client_config_set_expected_audience(cfg,
+        env_or("AXIAM_EXPECTED_AUDIENCE", "axiam:user"));
+    axiam_client_config_set_accept_permission_tokens(cfg, 1);
 
     axiam_error_t err;
     axiam_client_t *client = axiam_client_new(cfg, &err);
@@ -48,6 +59,24 @@ int main(void) {
         fprintf(stderr, "client construction failed\n");
         return 1;
     }
+    /* Fail at start-up, not on the first request, when the guard is misconfigured. */
+    if (axiam_guard_init(client, &err) != AXIAM_OK) {
+        fprintf(stderr, "guard: %s\n", err.message);
+        axiam_client_free(client);
+        return 1;
+    }
+
+    /* The service's own session: the guard asks the server about the caller with
+     * it (the account needs `authz:check_as`). */
+    axiam_login_result_t login;
+    memset(&login, 0, sizeof(login));
+    if (axiam_login(client, env_or("AXIAM_EMAIL", "service@example.com"),
+                    env_or("AXIAM_PASSWORD", "changeme"), &login, &err) != AXIAM_OK) {
+        fprintf(stderr, "login failed: %s\n", err.message);
+        axiam_client_free(client);
+        return 1;
+    }
+    axiam_login_result_dispose(&login);
 
     /* ---- 1. The PAT ----
      *

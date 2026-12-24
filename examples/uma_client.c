@@ -158,7 +158,9 @@ int main(void) {
         } else {
             printf("got an RPT, valid for %lds\n", rpt.expires_in);
             /* Step 4 in a real program: send rpt.access_token as the bearer on
-             * the retried request. It is not printed here, for the reason above. */
+             * the retried request. It is not printed here, for the reason above.
+             * The resource server has to opt in to accept it (see
+             * axiam_client_config_set_accept_permission_tokens()). */
         }
         axiam_uma_rpt_dispose(&rpt);
         axiam_sensitive_free(client_secret);
