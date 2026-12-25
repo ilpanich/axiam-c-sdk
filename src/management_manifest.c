@@ -1465,7 +1465,7 @@ static axiam_error_kind_t perform(axiam_client_t *c, const axiam_mgmt_plan_t *pl
  *
  * An UPDATE (inherit alone; one scope holds one assignment) unassigns, then assigns,
  * carrying `tenant_scope` across. If the ASSIGN half fails, attempt to reassign the
- * PREVIOUS binding and record whether that restore itself succeeded
+ * PREVIOUS binding, if this run removed it, and record whether that restore itself succeeded
  * (`restore_attempted`/`restore_succeeded` on the report).
  */
 /* Put `note` in front of the error's message, keeping its kind and cause. */
@@ -1474,6 +1474,32 @@ static void prefix_message(axiam_error_t *err, const char *note) {
     char msg[sizeof err->message];
     snprintf(msg, sizeof msg, "%.150s: %.100s", note, err->message);
     memcpy(err->message, msg, sizeof msg);
+}
+
+/*
+ * Unassign for the apply. A 404 says the subject no longer holds what the plan wanted
+ * gone (contract 1.75, S2-R6), so it counts as done; `*removed` says whether THIS call
+ * removed it. The body carries only "not_found" and a message for a human, so an unknown
+ * role or subject is not told apart from an assignment already removed; either way there
+ * is nothing left to remove. Every other error is returned as it is.
+ */
+static axiam_error_kind_t unassign_binding(axiam_client_t *c, int is_group,
+                                           const char *role_id, const char *subject_id,
+                                           const char *resource_id, int *removed,
+                                           axiam_error_t *err) {
+    axiam_error_t local;
+    axiam_error_reset(&local);
+    axiam_error_kind_t rc = is_group
+            ? axiam_roles_unassign_from_group(c, role_id, subject_id, resource_id, &local)
+            : axiam_roles_unassign_from_service_account(c, role_id, subject_id, resource_id,
+                                                        &local);
+    if (removed) *removed = rc == AXIAM_OK;
+    if (rc != AXIAM_OK && axiam_mgmt_error_class(&local) == AXIAM_MGMT_ERR_NOT_FOUND) {
+        if (err) axiam_error_reset(err);
+        return AXIAM_OK;
+    }
+    if (err) *err = local;
+    return rc;
 }
 
 static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_plan_t *plan,
@@ -1496,10 +1522,8 @@ static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_pl
     }
 
     if (pb->action == AXIAM_MGMT_BINDING_REMOVE) {
-        axiam_error_kind_t rrc = is_group
-                ? axiam_roles_unassign_from_group(c, role_id, subject_id, resource_id, err)
-                : axiam_roles_unassign_from_service_account(c, role_id, subject_id,
-                                                            resource_id, err);
+        axiam_error_kind_t rrc =
+                unassign_binding(c, is_group, role_id, subject_id, resource_id, NULL, err);
         if (rrc != AXIAM_OK) {
             char note[160];
             snprintf(note, sizeof note, "the assignment of role \"%s\" %s%s remains",
@@ -1510,11 +1534,10 @@ static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_pl
         return rrc;
     }
 
+    int removed = 0;
     if (pb->action == AXIAM_MGMT_BINDING_UPDATE) {
-        axiam_error_kind_t urc = is_group
-                ? axiam_roles_unassign_from_group(c, role_id, subject_id, pb->old_resource_id, err)
-                : axiam_roles_unassign_from_service_account(c, role_id, subject_id,
-                                                            pb->old_resource_id, err);
+        axiam_error_kind_t urc = unassign_binding(c, is_group, role_id, subject_id,
+                                                  pb->old_resource_id, &removed, err);
         if (urc != AXIAM_OK) return urc; /* the OLD binding is still intact; nothing to restore */
     }
 
@@ -1543,7 +1566,8 @@ static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_pl
         err->transport_cause == 409)
         prefix_message(err, "several scopes for one role need a contract 1.75 server");
 
-    if (rc != AXIAM_OK && pb->action == AXIAM_MGMT_BINDING_UPDATE) {
+    /* A run that removed nothing has nothing to restore. */
+    if (rc != AXIAM_OK && removed) {
         if (report) report->restore_attempted = 1;
         axiam_error_t restore_err;
         axiam_error_kind_t rrc;

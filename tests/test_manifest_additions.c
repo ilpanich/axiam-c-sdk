@@ -17,6 +17,7 @@
 #include "unity.h"
 #include "axiam/axiam.h"
 #include "axiam/management_manifest.h"
+#include "axiam/management_ops.h"
 #include "test_util.h"
 #include "management_test_util.h"
 
@@ -344,6 +345,79 @@ static void test_a_refused_unassign_stops_and_names_what_remains(void) {
     TEST_ASSERT_EQUAL_INT(1, (int) report.failed_binding);
     TEST_ASSERT_EQUAL_INT(1, (int) report.bindings_remaining);
     axiam_mgmt_apply_report_dispose(&report);
+    axiam_client_free(c);
+}
+
+/* S2-R6: a 1.75 server answers 404 for a role the subject does not hold on that scope.
+ * For apply that is "already removed": the step is done and the run goes on. */
+static void test_a_404_on_an_unassign_counts_as_removed(void) {
+    axiam_mgmt_manifest_entity_t entities[3];
+    axiam_mgmt_manifest_t m = move_manifest(entities, ON_RES1, 1);
+    mount_move("[" ON_OLD "}," TENANT_WIDE "}]");
+    mgmt_mount_next(204, NULL);                        /* assign */
+    mgmt_mount_next(404, "{\"error\":\"not_found\"}"); /* first Remove: already gone */
+    mgmt_mount_next(204, NULL);                        /* second Remove */
+
+    axiam_client_t *c = mgmt_signed_in_client();
+    int before = mgmt_request_count();
+    axiam_mgmt_apply_report_t report;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err), err.message);
+    TEST_ASSERT_EQUAL_INT(before + 7, mgmt_request_count());
+    TEST_ASSERT_EQUAL_INT(3, (int) report.bindings_applied);
+    axiam_mgmt_apply_report_dispose(&report);
+    axiam_client_free(c);
+}
+
+static void test_a_404_on_the_unassign_of_an_inherit_change_goes_on_to_assign(void) {
+    static const axiam_mgmt_role_binding_t here_only[] = { { "role1", "res1", 1 } };
+    axiam_mgmt_manifest_entity_t entities[3];
+    axiam_mgmt_manifest_t m = move_manifest(entities, here_only, 1);
+    mount_move("[{\"inherit\":true,\"resource_id\":\"" RES_ID "\"," EDITOR "}]");
+    mgmt_mount_next(404, "{}"); /* unassign */
+    mgmt_mount_next(204, NULL); /* assign */
+
+    axiam_client_t *c = mgmt_signed_in_client();
+    int before = mgmt_request_count();
+    axiam_mgmt_apply_report_t report;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err), err.message);
+    TEST_ASSERT_EQUAL_INT(before + 6, mgmt_request_count());
+    TEST_ASSERT_EQUAL_STRING("POST", mgmt_method_at(before + 5));
+    axiam_mgmt_apply_report_dispose(&report);
+    axiam_client_free(c);
+}
+
+/* The run removed nothing, so a failed assign has nothing to put back. */
+static void test_a_failed_assign_after_a_404_restores_nothing(void) {
+    static const axiam_mgmt_role_binding_t here_only[] = { { "role1", "res1", 1 } };
+    axiam_mgmt_manifest_entity_t entities[3];
+    axiam_mgmt_manifest_t m = move_manifest(entities, here_only, 1);
+    mount_move("[{\"inherit\":true,\"resource_id\":\"" RES_ID "\"," EDITOR "}]");
+    mgmt_mount_next(404, "{}"); /* unassign */
+    mgmt_mount_next(500, "{}"); /* assign: FAILS */
+    mgmt_mount_next(204, NULL); /* a restore, were one sent */
+
+    axiam_client_t *c = mgmt_signed_in_client();
+    int before = mgmt_request_count();
+    axiam_mgmt_apply_report_t report;
+    axiam_error_t err;
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err));
+    TEST_ASSERT_EQUAL_INT(500, (int) err.transport_cause);
+    TEST_ASSERT_EQUAL_INT(before + 6, mgmt_request_count());
+    TEST_ASSERT_EQUAL_INT(0, report.restore_attempted);
+    axiam_mgmt_apply_report_dispose(&report);
+    axiam_client_free(c);
+}
+
+/* A direct call by the application still reports the 404. */
+static void test_a_direct_unassign_still_reports_a_404(void) {
+    mgmt_mount(404, "{}");
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK,
+        axiam_roles_unassign_from_group(c, ROLE_ID, GROUP_ID, RES_ID, &err));
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_ERR_NOT_FOUND, axiam_mgmt_error_class(&err));
     axiam_client_free(c);
 }
 
@@ -978,6 +1052,10 @@ int main(void) {
     RUN_TEST(test_a_move_assigns_before_it_unassigns);
     RUN_TEST(test_a_refused_assign_sends_no_unassign);
     RUN_TEST(test_a_refused_unassign_stops_and_names_what_remains);
+    RUN_TEST(test_a_404_on_an_unassign_counts_as_removed);
+    RUN_TEST(test_a_404_on_the_unassign_of_an_inherit_change_goes_on_to_assign);
+    RUN_TEST(test_a_failed_assign_after_a_404_restores_nothing);
+    RUN_TEST(test_a_direct_unassign_still_reports_a_404);
     RUN_TEST(test_one_role_on_several_scopes);
     RUN_TEST(test_removes_are_ordered_and_stable);
     RUN_TEST(test_differing_tenant_scope_fails_the_plan);

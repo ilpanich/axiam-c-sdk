@@ -2371,6 +2371,12 @@ states, reported as data.** One scope holds one assignment, so the change is
 unassign-then-assign; when the assign half fails, `apply()` attempts to restore the previous
 assignment and sets `restore_attempted` and `restore_succeeded` on the report.
 
+A `404` on an unassign means the assignment is already gone (a 1.75 server answers it for a scope
+the subject does not hold the role on): `axiam_mgmt_apply()` counts the step as done and goes on, and
+restores nothing it did not remove. The response does not tell an unknown role or subject apart from
+that, and none of them leaves anything to remove. Every other error is reported as before, and a
+direct `axiam_roles_unassign_from_*` call still reports the `404`.
+
 If the process ends between the two calls, the subject holds neither assignment until the next
 `apply()`. While a role carrying a deny is missing, the subject's access is wider than before.
 

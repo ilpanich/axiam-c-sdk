@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: a manifest apply treats a `404` on an unassign as removed
+
+- A 1.75 server answers `404` when a role is unassigned on a scope the subject does not hold it on.
+  `axiam_mgmt_apply` counts that as removed, for a remove and for the first half of an `inherit`
+  change, and goes on; other errors are reported as before. A direct
+  `axiam_roles_unassign_from_*` call still reports the `404`.
+
 ### Security: webhook signature v2 (CONTRACT §13, contract 1.75)
 
 - The `v2` signature covers the delivery id and the event type. `axiam_webhook_verify_headers` and
