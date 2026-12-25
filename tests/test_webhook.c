@@ -361,8 +361,10 @@ static void test_verify_headers_extracts_event_and_delivery(void) {
     axiam_webhook_event_t ev;
     TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_OK,
         axiam_webhook_verify_headers(sec, h, PIN_BODY, strlen(PIN_BODY), 0, &ev));
+    /* A v1 result: the event type is the body's, and the unsigned delivery
+     * header is not returned (contract 1.75). */
     TEST_ASSERT_EQUAL_STRING("user.created", ev.event_type);
-    TEST_ASSERT_EQUAL_STRING("d3a1f0c2-0000-4000-8000-000000000001", ev.delivery_id);
+    TEST_ASSERT_NULL(ev.delivery_id);
     TEST_ASSERT_EQUAL_STRING(PIN_BODY, ev.body);
     TEST_ASSERT_EQUAL_UINT(strlen(PIN_BODY), ev.body_len);
     TEST_ASSERT_EQUAL_INT64(now, ev.timestamp);

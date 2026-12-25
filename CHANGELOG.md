@@ -6,6 +6,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security: webhook signature v2 (CONTRACT §13, contract 1.75)
+
+- The `v2` signature covers the delivery id and the event type. `axiam_webhook_verify_headers` and
+  the new `axiam_webhook_verify_opts` check it; with a `v2` present and both headers given, a wrong
+  `v2` is refused whatever `v1` says.
+- New: `axiam_webhook_verify_opts`, `axiam_webhook_options_t`, `AXIAM_WEBHOOK_OPTIONS_INIT`
+  (`require_v2`, off by default), `AXIAM_WEBHOOK_SIGNATURE_V1`/`_V2`. No struct layout or existing
+  signature changes. `axiam_webhook_verify` and `_verify_at` still check `v1` only.
+- **Behaviour changes:** `axiam_webhook_verify_headers` no longer returns unsigned header values:
+  after `v1` (every server older than 1.75) `delivery_id` is `NULL` and `event_type` is the body's
+  `event` member. A stale delivery is now reported as stale before its signature is checked.
+- Deduplicate on webhook plus `delivery_id` from a `v2` result only, keep it at least 24 hours, mark
+  it done after the work succeeded.
+- Upgrade order: the server, then the SDK, pass the two headers, then switch `require_v2` on.
+
 ### Fixed: the reactor's dispatch budget is measured in milliseconds
 
 - A reply made within `timeout_ms` could be dropped when a new wall-clock second started while the

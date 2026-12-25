@@ -64,6 +64,10 @@ axiam_add_test(test_oauth2_no_session test_oauth2_no_session.c)
 # CONTRACT.md §12.1 rule 12b (contract 1.66): a federated sign-in completes through the jar that started it.
 axiam_add_test(test_fed_bind_cookie test_fed_bind_cookie.c)
 axiam_add_test(test_webhook test_webhook.c)
+# CONTRACT.md §13 (contract 1.75): the shared v2 signature vectors.
+axiam_add_test(test_webhook_v2 test_webhook_v2.c)
+target_compile_definitions(test_webhook_v2 PRIVATE
+    AXIAM_WEBHOOK_VECTORS="${CMAKE_CURRENT_SOURCE_DIR}/testdata/webhook-signature-vectors.json")
 axiam_add_test(test_mcp test_mcp.c)
 axiam_add_test(test_uma test_uma.c)
 axiam_add_test(test_uma_branches test_uma_branches.c)

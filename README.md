@@ -636,7 +636,7 @@ never use them.
 | §10  | `axiam_middleware`/guard: `axiam_require_auth` extracts + verifies session | `guard.h` |
 | §11  | `axiam_require_access/require_role` + `AXIAM_REQUIRE_*` macros; `axiam_require_access_uma` adds the §20.3 challenge on a denial | `guard.h` |
 | §11 r9 | `reason_code` on every decision (`AXIAM_REASON_CODE_*`); guard behaviour unchanged | `client.h` |
-| §13  | `axiam_webhook_verify` — HMAC-SHA256 signed-timestamp verification | `webhook.h` |
+| §13  | `axiam_webhook_verify_opts` — `v2` (HMAC-SHA-512) and `v1` signed-timestamp verification | `webhook.h` |
 | §16  | Bounded read-only retry: 3 attempts, 200 ms base, 5 s cap, full jitter, `Retry-After` as a floor; `axiam_client_config_set_retry_enabled` | `retry.c`, `client.c` |
 | §17  | Opt-in decision memo, off by default, TTL clamped to 5 s; `axiam_client_config_set_decision_memo_ttl` | `memo.c` |
 | §18  | `axiam_client_close` — idempotent, issues no request, use-after-close errors | `client.c` |
@@ -919,10 +919,16 @@ Both halves run in [`examples/uma_resource_server.c`](examples/uma_resource_serv
 
 ## Webhook signature verification (§13)
 
-AXIAM signs every webhook delivery with a Stripe-style signed timestamp
-(`X-Axiam-Signature: t=<unix>,v1=<hex>`, HMAC-SHA256 over `<t>.<raw_body>`).
-`axiam_webhook_verify()` checks it with a constant-time comparison over the
-decoded MAC bytes and a two-sided 300s freshness window.
+AXIAM signs every delivery:
+`X-Axiam-Signature: t=<unix_seconds>,v1=<hex>,v2=<hex>`, where
+`v1 = HMAC-SHA256(secret, "<t>.<raw_body>")` and
+`v2 = HMAC-SHA-512(secret, "axiam-webhook-v2\n<t>\n<X-Axiam-Delivery>\n<X-Axiam-Event>\n<raw_body>")`.
+`v2` covers the delivery id and the event type; `v1` covers neither. After a secret change the server
+signs with the new and the previous secret until the grace window ends.
+
+Pass the `X-Axiam-Delivery` and `X-Axiam-Event` headers. When your AXIAM server is 1.75 or later,
+switch on `require_v2`: without it, somebody who captured a delivery can strip the new signature and
+replay the body for up to five minutes under another delivery id.
 
 **Pass the raw request body bytes**, exactly as received. Re-serializing parsed
 JSON changes key order and whitespace and will break the MAC.
@@ -933,24 +939,44 @@ JSON changes key order and whitespace and will break the MAC.
 /* `headers` is the request's header list; `body`/`body_len` the RAW bytes. */
 axiam_sensitive_t *secret = axiam_sensitive_new(getenv("AXIAM_WEBHOOK_SECRET"));
 
+axiam_webhook_options_t opts = AXIAM_WEBHOOK_OPTIONS_INIT;
+opts.delivery_id = axiam_kv_get(headers, "X-Axiam-Delivery");
+opts.event_type = axiam_kv_get(headers, "X-Axiam-Event");
+opts.require_v2 = 1; /* server 1.75 or later */
+
+const char *signature = axiam_kv_get(headers, "X-Axiam-Signature");
 axiam_webhook_event_t ev;
+int version = 0;
 axiam_webhook_status_t st =
-    axiam_webhook_verify_headers(secret, headers, body, body_len,
-                                 AXIAM_WEBHOOK_DEFAULT_TOLERANCE_SECS, &ev);
+    signature ? axiam_webhook_verify_opts(secret, signature, body, body_len, &opts, &ev, &version)
+              : AXIAM_WEBHOOK_ERR_MALFORMED_SIGNATURE;
 if (st != AXIAM_WEBHOOK_OK) {
     /* Reject with 400; the status string never contains the expected MAC. */
     fprintf(stderr, "webhook rejected: %s\n", axiam_webhook_status_str(st));
 } else {
-    /* Deliveries are at-least-once: de-duplicate on ev.delivery_id before
-     * acting on ev.event_type / ev.body. */
-    handle_event(ev.event_type, ev.body, ev.body_len);
+    /* Deduplicate on (this webhook, ev.delivery_id), from a v2 result only.
+     * seen_contains/seen_add stand for your own store. */
+    const char *key = version == AXIAM_WEBHOOK_SIGNATURE_V2 ? ev.delivery_id : NULL;
+    if (!key || !seen_contains("orders-webhook", key)) {
+        /* Mark it done only after the work succeeded, for at least 24 hours. */
+        if (handle_event(ev.event_type, ev.body, ev.body_len) == 0 && key)
+            seen_add("orders-webhook", key, 24 * 60 * 60);
+    }
     axiam_webhook_event_dispose(&ev);
 }
 axiam_sensitive_free(secret);
 ```
 
-`axiam_webhook_verify()` takes the `X-Axiam-Signature` value directly, and
-`axiam_webhook_verify_at()` injects `now` for deterministic tests.
+**Deduplication.** The SDK ships no store. The key is the webhook plus `ev.delivery_id`, only from a
+result verified with `v2`; keep it at least as long as the webhook retries and never less than
+24 hours; mark it done after the work succeeded. Never key on the signature, `t` or the body. With a
+`v1` result there is no safe key. Give each webhook its own secret.
+
+After `v1`, `ev.delivery_id` is `NULL` and `ev.event_type` is the body's `event` member.
+
+`axiam_webhook_verify_headers()` reads the four headers from the list itself and checks `v2` where it
+can; it cannot require it. `axiam_webhook_verify()` and `axiam_webhook_verify_at()` take no delivery
+headers and check `v1` only. `opts.now_unix` injects the clock for deterministic tests.
 
 ## OPAQUE — RFC 9807 (§23)
 
