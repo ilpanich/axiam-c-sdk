@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Generate the CONTRACT §27 management surface for the C SDK.
 
-Reads ``management-registry.json`` (the 206 operations across 29 namespaces,
+Reads ``management-registry.json`` (the 207 operations across 29 namespaces,
 maintained in ``ilpanich/axiam`` and vendored here) plus ``openapi.json``, and writes:
 
 - ``include/axiam/management_models.h`` — one struct or enum per request and response
   type, plus a ``_free`` for every owning struct;
-- ``include/axiam/management_ops.h`` — the 206 flat operation declarations (§27.3);
+- ``include/axiam/management_ops.h`` — the 207 flat operation declarations (§27.3);
 - ``src/management_models.c`` — parse and free for every model;
-- ``src/management_ops.c`` — the 206 operation bodies;
+- ``src/management_ops.c`` — the 207 operation bodies;
 - ``tests/test_management_generated.c`` — one conformance case per operation.
 
 Run with ``--check`` to verify the committed output is current; that is what CI runs.
@@ -248,6 +248,15 @@ CALL_SITE_NOTES: dict[str, str] = {
 # own doc, keyed (schema, wire name). Contract 1.59 R-29: §29.3 rule 2's ECDSA limit was
 # said on the operations only.
 FIELD_NOTES: dict[tuple[str, str], str] = {
+    ("MtlsTrustAnchorResponse", "restart_required"): (
+        "It can be `true` beside a `trusted_anchors` number (another listener could not be "
+        "reloaded), so do not derive one from the other; `message` explains (\u00a727.13 rule 3)."
+    ),
+    ("UserAttributeMap", "external_id"): (
+        "This attribute binds an account to its directory entry, so it must be one users cannot "
+        "write on their own entry (\u00a730.3 rule 11). Keep the default (`entryUUID`, or "
+        "`objectGUID` on Active Directory) unless you know that of the other one."
+    ),
     ("SamlServiceProviderInput", "sp_signing_cert_pem"): (
         "RSA (2048 bits or more) or ECDSA on P-256, P-384 or P-521; an **ECDSA certificate "
         "verifies HTTP-POST requests only** -- the HTTP-Redirect binding is RSA-only "
@@ -1947,7 +1956,10 @@ def op_doc(namespace: str, opname: str, op: dict[str, Any]) -> str:
     elif kind == "none":
         lead += "\n\nReturns nothing; the server answers with an empty body."
 
-    if op["method"] == "DELETE":
+    if f"{namespace}.{opname}" == "oauth2_clients.revoke_registration_token":
+        lead += ("\n\nRevoking a second time succeeds. An unknown token is a 404 and a used one "
+                 "a 409.")
+    elif op["method"] == "DELETE":
         lead += ("\n\nNOT idempotent (27.4 rule 6): deleting something already deleted "
                  "fails with AXIAM_MGMT_ERR_NOT_FOUND rather than succeeding quietly.")
     canonical = f"{namespace}.{opname}"

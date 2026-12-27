@@ -1223,6 +1223,17 @@ typedef struct axiam_token_exchange_params {
      * client-side refusal rather than a silently different request.
      */
     const char *subject_token_type;
+    /**
+     * Optional. The end user's IP address as the calling service observed it, sent as
+     * `axiam_client_ip` only when non-NULL and non-empty (§15.2 rule 11).
+     *
+     * It is the caller's statement, not evidence: the server records it as such. This SDK
+     * never fills it from a request header or anything else, and does not log it.
+     *
+     * Added at the END of the struct. A caller that zero-initialises the struct and is
+     * recompiled needs no change; a binary built against the older header must be rebuilt.
+     */
+    const char *client_ip;
 } axiam_token_exchange_params_t;
 
 /**

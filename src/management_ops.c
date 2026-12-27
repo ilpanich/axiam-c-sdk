@@ -4996,6 +4996,28 @@ axiam_error_kind_t axiam_oauth2_clients_list_registration_tokens(axiam_client_t 
     return AXIAM_OK;
 }
 
+axiam_error_kind_t axiam_oauth2_clients_revoke_registration_token(axiam_client_t *c, const char *token_id, axiam_error_t *err) {
+    const char *path_names[1];
+    const char *path_values[1];
+    path_names[0] = "token_id";
+    path_values[0] = token_id;
+    char *path = axiam_mgmt_path("/api/v1/oauth2-clients/registration-tokens/{token_id}", path_names, path_values, 1);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "oauth2_clients.revoke_registration_token: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "oauth2_clients.revoke_registration_token", "DELETE", "/api/v1/oauth2-clients/registration-tokens/{token_id}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    cJSON_Delete(json);
+    return AXIAM_OK;
+}
+
 axiam_error_kind_t axiam_federation_list_configs(axiam_client_t *c, const axiam_mgmt_page_req_t *page, axiam_mgmt_federation_config_response_page_t **out, axiam_error_t *err) {
     if (out) *out = NULL;
     char *path = axiam_mgmt_path("/api/v1/federation-configs", NULL, NULL, 0);

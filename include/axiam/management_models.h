@@ -2074,6 +2074,11 @@ struct axiam_mgmt_account_lock_report {
      */
     int previous_address_restored;
     /**
+     * The server's `previous_status` field. Optional.
+     */
+    axiam_mgmt_user_status_t previous_status;
+    int has_previous_status; /**< 1 when `previous_status` is set. */
+    /**
      * When the report was filed (the link was used).
      */
     char *reported_at;
@@ -2717,13 +2722,13 @@ void axiam_mgmt_certificate_policy_free(axiam_mgmt_certificate_policy_t *value);
  */
 struct axiam_mgmt_cimd_policy {
     /**
-     * Permit an `http://` `client_id` and an `http://` fetch. **Development only, and it
-     * does more than its name says.** AXIAM's shared SSRF guard couples the scheme rule to
-     * the address rule — the same seam that lets an integration test point a fetch at a
-     * loopback mock server — so a tenant that allows `http` also allows the first hop to
-     * resolve to a private address. Redirect hops are validated strictly whatever this
-     * says, and a public deployment that sets it has removed the control that makes
-     * `169.254.169.254` unreachable. Optional.
+     * Permit an `http://` `client_id` and an `http://` fetch. **Development only**, and
+     * without effect unless the server also sets `AXIAM__OAUTH2__CIMD_ALLOW_HTTP=true` (off
+     * by default). Where both are on it does more than its name says. AXIAM's shared SSRF
+     * guard couples the scheme rule to the address rule, so the first hop may also resolve
+     * to a private or loopback address. Cloud metadata endpoints (`169.254.169.254` among
+     * them) stay refused, and redirect hops are validated strictly whatever this says.
+     * Optional.
      */
     int allow_http;
     int has_allow_http; /**< 1 when `allow_http` is set. */
@@ -3078,6 +3083,15 @@ struct axiam_mgmt_create_federation_config_request {
      * (CQ-B40/REQ-14 AC-5). Required for SAML configs. Optional.
      */
     char *idp_signing_cert_pem;
+    /**
+     * The provider manages its accounts: a person whose account is linked to it adds and
+     * removes no provider link themselves (`403`, `reason_code` `managed_by_provider`), and
+     * gets no first password by reset mail. Default `false`. For an organization's own
+     * provider. Holds while the provider is disabled; a change is audited
+     * (`federation.manages_accounts_changed`). Optional.
+     */
+    int manages_accounts;
+    int has_manages_accounts; /**< 1 when `manages_accounts` is set. */
     /**
      * OIDC discovery URL or SAML metadata URL. Optional.
      */
@@ -3947,7 +3961,8 @@ struct axiam_mgmt_create_webhook_request {
      */
     axiam_mgmt_retry_policy_t *retry_policy;
     /**
-     * HMAC-SHA256 shared secret for signing payloads.
+     * Shared secret deliveries are signed with (HMAC-SHA256 for `v1`, HMAC-SHA-512 for
+     * `v2`).
      */
     axiam_sensitive_t *secret;
     /**
@@ -4399,6 +4414,11 @@ struct axiam_mgmt_federation_config_response {
      * the metadata is not signature-checked. Optional.
      */
     char *idp_metadata_signing_cert_pem;
+    /**
+     * Whether the provider manages its accounts: the people linked to it change none of
+     * their provider links themselves (default `false`).
+     */
+    int manages_accounts;
     /**
      * The server's `metadata_url` field. Optional.
      */
@@ -5031,7 +5051,8 @@ struct axiam_mgmt_import_ca_certificate_request {
      */
     axiam_sensitive_t *private_key_pem;
     /**
-     * PEM-encoded CA certificate.
+     * PEM-encoded CA certificate: exactly one. A second PEM block is refused, and AXIAM
+     * stores the certificate alone, without any text around it.
      */
     char *public_cert_pem;
 };
@@ -5287,14 +5308,19 @@ struct axiam_mgmt_mtls_trust_anchor_response {
     int mtls_trust_anchor;
     /**
      * Whether the change still needs a restart to take effect. `false` when the live
-     * listener accepted the new anchor set — the ordinary case on a TLS deployment. `true`
-     * only when there was no listener to reload into (plaintext, or `client_auth = off`),
-     * where the flag is stored and applies at the next start.
+     * listeners were reloaded — the ordinary case on a TLS deployment. `true` when there
+     * was no listener to reload into (plaintext), where the flag is stored and applies at
+     * the next start, or when the reload of a listener, HTTPS or gRPC, failed, which the
+     * server tries again by itself.
+     *
+     * It can be `true` beside a `trusted_anchors` number (another listener could not be
+     * reloaded), so do not derive one from the other; `message` explains (§27.13 rule 3).
      */
     int restart_required;
     /**
-     * How many CAs the listener now trusts for client authentication, when it was reloaded.
-     * `None` when nothing was reloaded. Optional.
+     * How many CAs the HTTPS listener (without one, the gRPC listener) now trusts for
+     * client authentication, when it was reloaded: those of the operator's own bundle where
+     * it reads one. `None` when it was not. Optional.
      */
     long trusted_anchors;
     int has_trusted_anchors; /**< 1 when `trusted_anchors` is set. */
@@ -5970,7 +5996,7 @@ struct axiam_mgmt_oidc_authorize_request {
      * Accepted for compatibility and **ignored** (U-bundle review L4): the server generates
      * the `state`, writes it into the authorization URL and returns it in the response. A
      * caller-chosen value would let whoever chose it plant a link attempt another session
-     * completes. Optional.
+     * completes. **Deprecated**: do not send it. Optional.
      */
     char *state;
 };
@@ -6790,6 +6816,12 @@ struct axiam_mgmt_registration_token_response {
      * The operator-facing label.
      */
     char *name;
+    /**
+     * When it was revoked before it was used; `null` if it was not. Its `expires_at` is the
+     * same moment then, so the next cleanup run removes it from the list, as it does an
+     * expired token. Optional.
+     */
+    char *revoked_at;
     /**
      * The tenant a registration on this token lands in.
      */
@@ -9223,6 +9255,14 @@ struct axiam_mgmt_token_exchange_trust_request {
     char **accepted_audiences;
     size_t accepted_audiences_count; /**< Entries in `accepted_audiences`. */
     /**
+     * The OAuth2 clients (`client_id`) that may exchange this provider's tokens. Empty
+     * means any client registered for the exchange grant. At most 64 entries, none blank,
+     * each a client of this tenant. **Omitted on an update, the stored list is kept**,
+     * unlike the other members; send `[]` to clear it. Optional.
+     */
+    char **allowed_client_ids;
+    size_t allowed_client_ids_count; /**< Entries in `allowed_client_ids`. */
+    /**
      * Off unless explicitly enabled. Configuring a provider for *login* is not agreement to
      * accept its tokens as API credentials. Optional.
      */
@@ -9243,6 +9283,12 @@ struct axiam_mgmt_token_exchange_trust_request {
      * entry contributes nothing. Optional.
      */
     char *scope_map;
+    /**
+     * Accept each token of this provider for one exchange only. `false` by default.
+     * **Omitted on an update, the stored value is kept.** Optional.
+     */
+    int single_use;
+    int has_single_use; /**< 1 when `single_use` is set. */
     /**
      * `linked_only` (default) or `jit_provision`. Optional.
      */
@@ -9268,6 +9314,11 @@ struct axiam_mgmt_token_exchange_trust_response {
     char **accepted_audiences;
     size_t accepted_audiences_count; /**< Entries in `accepted_audiences`. */
     /**
+     * Empty: any client registered for the exchange grant.
+     */
+    char **allowed_client_ids;
+    size_t allowed_client_ids_count; /**< Entries in `allowed_client_ids`. */
+    /**
      * The server's `enabled` field.
      */
     int enabled;
@@ -9284,6 +9335,10 @@ struct axiam_mgmt_token_exchange_trust_response {
      * The server's `scope_map` field.
      */
     char *scope_map;
+    /**
+     * The server's `single_use` field.
+     */
+    int single_use;
     /**
      * The server's `subject_mapping` field.
      */
@@ -9351,14 +9406,16 @@ void axiam_mgmt_unlock_request_free(axiam_mgmt_unlock_request_t *value);
  */
 struct axiam_mgmt_unlock_response {
     /**
-     * The account's status after the unlock (`Active` unless it was in a state other than
-     * `Locked`, which the unlock leaves alone).
+     * The account's status after the unlock: `Active`, unless the account was `Inactive` or
+     * `Locked` before the report, or has been given a status other than `Locked` since,
+     * which the unlock leaves alone. `Inactive` while an erasure of the account is pending.
      */
     axiam_mgmt_user_status_t account_status;
     /**
      * Whether a password-reset mail was enqueued to the address `outcome` chose. `false`
-     * for an account whose password is not AXIAM's (directory or federated) and when the
-     * daily reset limit refused it.
+     * for an account whose password is not AXIAM's (directory or federated), for one the
+     * unlock leaves disabled (`account_status` is `Inactive`), and when the daily reset
+     * limit refused it.
      */
     int password_reset_sent;
     /**
@@ -9599,6 +9656,12 @@ struct axiam_mgmt_update_federation_config_request {
      * says.
      */
     int has_idp_signing_cert_pem;
+    /**
+     * The provider manages its accounts; see the create request. Omitted leaves it.
+     * Optional.
+     */
+    int manages_accounts;
+    int has_manages_accounts; /**< 1 when `manages_accounts` is set. */
     /**
      * OIDC discovery or SAML metadata URL. Explicit `null` clears it; omitted leaves it.
      * Optional.
@@ -10240,10 +10303,21 @@ struct axiam_mgmt_update_webhook_request {
      */
     axiam_mgmt_retry_policy_t *retry_policy;
     /**
-     * New HMAC-SHA256 shared secret (D-02 secret rotation). Encrypted server-side with
-     * AES-256-GCM before storage; omit to leave the existing secret untouched. Optional.
+     * New shared secret (D-02 secret rotation). Encrypted server-side with AES-256-GCM
+     * before storage; omit to leave the existing secret untouched. The replaced secret
+     * keeps signing beside the new one for `secret_grace_secs`. Sending the current secret
+     * again changes nothing, except that with a `secret_grace_secs` of `0` it ends an open
+     * window. Optional.
      */
     axiam_sensitive_t *secret;
+    /**
+     * How long the replaced secret keeps signing, in seconds: 0 to 604800 (seven days),
+     * 86400 (a day) when left out. `0` ends it at once, for a receiver that is no longer
+     * trusted; with the current secret, `0` ends the window an earlier change opened, and
+     * changes no secret. Only together with `secret`. Optional.
+     */
+    long secret_grace_secs;
+    int has_secret_grace_secs; /**< 1 when `secret_grace_secs` is set. */
     /**
      * The server's `url` field. Optional.
      */
@@ -10272,6 +10346,10 @@ struct axiam_mgmt_user_attribute_map {
     char *email;
     /**
      * The attribute holding the immutable entry identifier (`entryUUID`, `objectGUID`).
+     *
+     * This attribute binds an account to its directory entry, so it must be one users
+     * cannot write on their own entry (§30.3 rule 11). Keep the default (`entryUUID`, or
+     * `objectGUID` on Active Directory) unless you know that of the other one.
      */
     char *external_id;
     /**
@@ -10503,6 +10581,11 @@ struct axiam_mgmt_webhook_response {
      * The server's `id` field.
      */
     char *id;
+    /**
+     * Until when the secret that was replaced last keeps signing deliveries beside the
+     * current one; `null` when none does. Optional.
+     */
+    char *previous_secret_expires_at;
     /**
      * The server's `retry_policy` field.
      */

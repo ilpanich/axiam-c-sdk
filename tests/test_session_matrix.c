@@ -633,6 +633,36 @@ static void test_row08_a_login_overtaken_by_a_later_one_fails(void) {
     assert_signed_in_b();
 }
 
+static axiam_error_kind_t si_password_a(void) { return login_as("a"); }
+
+/* §9 test 20: the later sign-in fails and the earlier one succeeds afterwards. It was not
+ * overtaken by any adopted sign-in, so it is adopted. */
+static void test_row08_an_earlier_login_is_adopted_when_the_later_one_failed(void) {
+    sign_in_a();
+    hold(0, "/auth/login", 200);
+    call_t c;
+    held(&c, 0, si_password_a);
+    g.once_path = "/auth/login";
+    g.once_status = 401;
+    g.once_body = "{}";
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, login_as("b"));
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, finish(&c, 0));
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, check("after"));
+    TEST_ASSERT_EQUAL_STRING("csrf-a", last_sent("/authz/check")->csrf);
+}
+
+/* §9 test 20: a challenge answered after a later sign-in was adopted is not stored. */
+static void test_row08_a_late_challenge_leaves_the_later_session(void) {
+    sign_in_a();
+    hold_t *h = hold(0, "/auth/login", 202);
+    h->held_body = "{\"challenge_token\":\"c\",\"mfa_required\":true}";
+    call_t c;
+    held(&c, 0, si_password_a);
+    login_b();
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, finish(&c, 0));
+    assert_signed_in_b();
+}
+
 /* A logout between the two requests of an OPAQUE sign-in: nothing more is sent. */
 static void test_row08_opaque_stops_after_a_logout(void) {
     sign_in_a();
@@ -1733,6 +1763,8 @@ int main(void) {
     RUN_TEST(test_row08_a_sign_in_overtaken_by_a_logout_fails);
     RUN_TEST(test_row08_a_login_overtaken_by_a_later_one_fails);
     RUN_TEST(test_row08_opaque_stops_after_a_logout);
+    RUN_TEST(test_row08_an_earlier_login_is_adopted_when_the_later_one_failed);
+    RUN_TEST(test_row08_a_late_challenge_leaves_the_later_session);
     RUN_TEST(test_row09_an_undecodable_or_challenged_sign_in_changes_nothing);
     RUN_TEST(test_row09_the_cookies_of_an_unadopted_sign_in_are_not_kept);
     RUN_TEST(test_row09_an_adopted_sign_in_carries_none_of_the_old_cookies);

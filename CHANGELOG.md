@@ -6,6 +6,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added: the rest of contract 1.75
+
+- **Upgrade note, rebuild required:** the SONAME is now `libaxiam.so.5`. Request structs the
+  caller allocates gained members (`manages_accounts` on the federation configuration requests,
+  `allowed_client_ids` and `single_use` on the token exchange trust, `secret_grace_secs` on a
+  webhook update), and so did `axiam_token_exchange_params_t`. Zero-initialise request structs
+  and recompile; no source change is needed for code that does.
+- `axiam_oauth2_clients_revoke_registration_token()` (H-063). A second revocation succeeds; an
+  unknown token is a `404` and a used one a `409`.
+- `axiam_token_exchange_params_t::client_ip`, sent as `axiam_client_ip` only when given
+  (§15.2 rule 11).
+- `previous_status` on a lock report, `revoked_at` on a registration token,
+  `previous_secret_expires_at` on a webhook, `manages_accounts` on a federation configuration.
+  A federation listing from a server up to 1.7.1 decodes, with the new members zero.
+
 ### Changed: only a confirmed logout is success (CONTRACT §9 rule 9, contract 1.75)
 
 - **Upgrade note:** `axiam_logout()` now returns an error when the refresh it needs is refused with

@@ -765,6 +765,37 @@ void test_the_issuer_not_configured_description_reaches_the_caller_intact(void) 
     axiam_client_free(c);
 }
 
+/* §15.2 rule 11: the end user's address is sent once, and only when given. */
+void test_client_ip_is_sent_once_and_only_when_given(void) {
+    const char *addresses[] = {NULL, "2001:db8::1"};
+    for (size_t i = 0; i < 2; i++) {
+        oidc_reset();
+        g_oidc.token_script[0] = (oidc_answer_t){200,
+            "{\"access_token\":\"narrow\",\"issued_token_type\":\"" AXIAM_TOKEN_TYPE_ACCESS_TOKEN "\","
+            "\"token_type\":\"Bearer\",\"expires_in\":300}", 0};
+        g_oidc.token_script_len = 1;
+        axiam_client_t *c = oidc_make_client();
+        axiam_sensitive_t *subject = axiam_sensitive_new(EXTERNAL_SUBJECT_TOKEN);
+        axiam_token_exchange_params_t p = {0};
+        p.subject_token = subject;
+        p.subject_token_type = AXIAM_TOKEN_TYPE_ACCESS_TOKEN;
+        p.client_ip = addresses[i];
+        axiam_exchanged_token_t t;
+        axiam_error_t err;
+        TEST_ASSERT_EQUAL(AXIAM_OK, axiam_token_exchange(c, &p, &t, &err));
+        if (addresses[i]) {
+            const char *first = strstr(last_token_body(), "axiam_client_ip=2001%3Adb8%3A%3A1");
+            TEST_ASSERT_NOT_NULL_MESSAGE(first, last_token_body());
+            TEST_ASSERT_NULL(strstr(first + 1, "axiam_client_ip="));
+        } else {
+            TEST_ASSERT_FALSE(oidc_body_has_field("/oauth2/token", "axiam_client_ip"));
+        }
+        axiam_exchanged_token_dispose(&t);
+        axiam_sensitive_free(subject);
+        axiam_client_free(c);
+    }
+}
+
 void test_no_helper_re_exchanges_an_externally_exchanged_token(void) {
     /* Tokens minted from an external subject token carry ext_exchange, and BOTH
      * exchange paths refuse a subject token bearing it: exchanges do not
@@ -1111,6 +1142,7 @@ int main(void) {
     RUN_TEST(test_an_omitted_interval_defaults_to_five_seconds);
     RUN_TEST(test_verification_uri_complete_is_never_synthesised);
     RUN_TEST(test_the_two_refusals_stay_distinct);
+    RUN_TEST(test_client_ip_is_sent_once_and_only_when_given);
     RUN_TEST(test_device_login_surfaces_the_codes_before_the_first_poll);
     RUN_TEST(test_slow_down_raises_the_interval_permanently);
     RUN_TEST(test_polling_stops_at_expires_in_even_without_an_expired_token_answer);

@@ -140,8 +140,9 @@ set(AXIAM_INSTALL_TARGETS "")
 # 1 = 1.0.x; 2 = 1.1.0 (contract 1.62 grew four structs); 3 = contract 1.65 (C165-02: nine
 # structs gained members inside, and axiam_error_t gained two at its end); 4 = contract 1.71
 # (§34.15: AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN moved from 2 to 4, so a binary built against the
-# old headers would read a new key algorithm as a known one).
-set(AXIAM_SOVERSION 4)
+# old headers would read a new key algorithm as a known one); 5 = contract 1.75 (request structs
+# the caller allocates gained members, and so did axiam_token_exchange_params_t).
+set(AXIAM_SOVERSION 5)
 
 # Shared library — the canonical `axiam` target.
 if(AXIAM_BUILD_SHARED)

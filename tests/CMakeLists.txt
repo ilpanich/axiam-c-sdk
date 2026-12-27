@@ -498,6 +498,8 @@ axiam_add_test(test_manifest_resource_identity test_manifest_resource_identity.c
 axiam_add_test(test_manifest_pagination test_manifest_pagination.c management_test_util.c)
 # Every auto-paging form against a server that caps each page.
 axiam_add_test(test_auto_paging test_auto_paging.c management_test_util.c)
+# Contract 1.75, the final spec's members and the registration-token revocation.
+axiam_add_test(test_contract_175_vendor test_contract_175_vendor.c management_test_util.c)
 axiam_add_test(test_management_models_generated test_management_models_generated.c)
 # CONTRACT.md §27.13 (contract 1.51): the two generator defects the re-vendor exposed
 # (SubjectAltName's externally-tagged oneOf, and `inherit` defaulting true when absent
@@ -608,7 +610,7 @@ axiam_add_test(test_manifest_network test_manifest_network.c management_test_uti
 if(AXIAM_BUILD_SHARED AND UNIX AND NOT APPLE)
     add_test(NAME abi_soname
         COMMAND ${CMAKE_COMMAND}
-            -DLIB=$<TARGET_FILE:axiam> -DEXPECTED=libaxiam.so.4
+            -DLIB=$<TARGET_FILE:axiam> -DEXPECTED=libaxiam.so.5
             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_soname.cmake)
 endif()
 

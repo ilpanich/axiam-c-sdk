@@ -13,7 +13,7 @@ framework-agnostic route guard and declarative authorization helpers.
 
 **Platform documentation:** <https://ilpanich.github.io/axiam/> — getting started, the authorization model, the OAuth2/OIDC surface, and the operations guides. This README covers the SDK; the site covers the server it talks to.
 
-> **This SDK conforms to CONTRACT.md 1.74 §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
+> **This SDK conforms to CONTRACT.md 1.75 (§34.19) over §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
 >
 > Sections are named individually rather than folded into ranges: widening a
 > range silently turns a statement that was true when written into a different
@@ -32,13 +32,20 @@ framework-agnostic route guard and declarative authorization helpers.
 > A struct that grows bumps the shared library's `SOVERSION` (its ABI version), which moves
 > independently of the package's Semantic Version: a 1.1.x release is `libaxiam.so.1.1.x` and
 > ships SONAME `libaxiam.so.2`; the next release, the contract-1.65 one (the 1.2 line, D-N32), ships
-> `libaxiam.so.3`, and the contract-1.71 one ships `libaxiam.so.4` (an enum constant renumbered).
+> `libaxiam.so.3`, the contract-1.71 one ships `libaxiam.so.4` (an enum constant renumbered) and
+> the contract-1.75 one ships `libaxiam.so.5` (structs grew).
 > A binary built against 1.0.x keeps loading `libaxiam.so.1` and one built against
 > 1.1.x keeps loading `libaxiam.so.2`, and the loader refuses to run either against a library with a
 > newer SONAME until it is rebuilt.
 >
 > **Manifest pruning: not offered in any namespace** (§27.10; §27.6 rule 4 makes it a MAY).
 > Omission from a manifest is never deletion.
+>
+> **Contract 1.75** (§34.19). This SDK conforms to the clauses of §34.19 that bind a C SDK; one
+> operation is new, `axiam_oauth2_clients_revoke_registration_token()`. It is not bound by §38's
+> link operations or the `managed` member, and ignores the `link_offer` of a refused sign-in.
+> **Rebuild:** request structs the caller allocates gained members, and so did
+> `axiam_token_exchange_params_t` (`client_ip`, last), so the SONAME is `libaxiam.so.5`.
 >
 > **Contract 1.70** (§6.2, post-quantum key exchange; no new operation). This SDK conforms to
 > contract 1.70 §6.2 on the one TLS transport it ships, REST: the bundled libcurl transport offers
@@ -156,7 +163,7 @@ framework-agnostic route guard and declarative authorization helpers.
 >
 > **Contract 1.62** (§34.6, released with 1.0.1's fields as **1.1.0**; the section list above
 > now also names §36, which is management REST and part of §27). In this SDK: the `network`
-> management namespace — twelve operations, `axiam_network_*`, 206 operations in 29
+> management namespace — twelve operations, `axiam_network_*`, 207 operations in 29
 > namespaces in all — with `reason_code` on a `409` and `action` / `resource_id` on a `403`
 > as members of `axiam_error_t` (§36.4); `network` in a declarative manifest (§27.6.2); the
 > change-taking read-modify-write form `axiam_mgmt_ssf_stream_apply_changes()` and the three
@@ -2132,7 +2139,7 @@ Worked example, including a transport skeleton:
 
 ## §27 Management API
 
-206 administrative operations across 29 namespaces (190 across 28 before contract 1.62; 202 before contract 1.74), as **flat symbols** —
+207 administrative operations across 29 namespaces (190 across 28 before contract 1.62; 202 before contract 1.74; 206 before contract 1.75), as **flat symbols** —
 `axiam_<namespace>_<operation>()`, the exact shape CONTRACT.md **§27.3's** per-language
 table gives C (its row reads `axiam_service_accounts_rotate_secret(client, id, &out)`).
 C is the only SDK that takes it; every other language in that table, C++ included, gets a
@@ -3043,6 +3050,16 @@ Out of scope for v1.0, tracked as follow-ups:
 - **Lock reports.** While a report is open, a `users.update` that sets `status` to `Active` or
   `PendingVerification` answers `409`, as `users.unlock` does. After an unlock do not assume that
   the account is `Active`: read `account_status` of the answer.
+
+- **The end user's address on a token exchange.** `axiam_token_exchange_params_t::client_ip` is
+  sent as `axiam_client_ip` when set. It is your statement and the server records it as such, not
+  as evidence. Set it only from an address your own service observed; the SDK never takes it from
+  a request header.
+- **Directory accounts.** The attribute mapped to `user_attribute_map.external_id` binds an account
+  to its directory entry, so it must be one users cannot write on their own entry. Keep the
+  default, `entryUUID` or `objectGUID`.
+- **Trust anchors.** `restart_required` can be `true` beside a `trusted_anchors` number (another
+  listener could not be reloaded), so do not derive one from the other; `message` explains.
 
 ## License
 

@@ -98,6 +98,55 @@ static void *single_request_server(void *arg) {
     return NULL;
 }
 
+/* §34.19 (as): no redirect is followed for a request that is not GET or HEAD. */
+static void *redirect_server(void *arg) {
+    int fd = *(int *)arg;
+    int cfd = accept(fd, NULL, NULL);
+    if (cfd < 0) return NULL;
+    char buf[4096];
+    (void)!recv(cfd, buf, sizeof(buf), 0);
+    const char *resp = "HTTP/1.1 307 Temporary Redirect\r\nLocation: /elsewhere\r\n"
+                       "Content-Length: 0\r\nConnection: close\r\n\r\n";
+    (void)!write(cfd, resp, strlen(resp));
+    close(cfd);
+    return NULL;
+}
+
+static void test_a_redirected_sign_in_is_not_followed(void) {
+    int port;
+    int fd = bind_ephemeral(&port);
+    TEST_ASSERT_TRUE(fd >= 0);
+    TEST_ASSERT_EQUAL_INT(0, listen(fd, 4));
+    pthread_t th;
+    pthread_create(&th, NULL, redirect_server, &fd);
+
+    char base[64];
+    snprintf(base, sizeof(base), "http://127.0.0.1:%d", port);
+    axiam_client_config_t *cfg = axiam_client_config_new();
+    axiam_client_config_set_base_url(cfg, base);
+    axiam_client_config_set_tenant_slug(cfg, "acme");
+    axiam_client_config_set_timeout_ms(cfg, 2000);
+    axiam_error_t err;
+    axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_client_config_free(cfg);
+    TEST_ASSERT_NOT_NULL(c);
+
+    axiam_login_result_t res;
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_login(c, "a@example.test", "pw", &res, &err));
+    TEST_ASSERT_EQUAL_INT(307, err.transport_cause);
+    axiam_login_result_dispose(&res);
+    pthread_join(th, NULL);
+
+    /* Nothing went to the Location: no second connection is waiting. */
+    fd_set set;
+    FD_ZERO(&set);
+    FD_SET(fd, &set);
+    struct timeval none = {0, 0};
+    TEST_ASSERT_EQUAL_INT(0, select(fd + 1, &set, NULL, NULL, &none));
+    close(fd);
+    axiam_client_free(c);
+}
+
 /* GET through the real transport (src/transport_curl.c:164-165). */
 static void test_get_request_via_real_transport(void) {
     int port;
@@ -657,5 +706,6 @@ int main(int argc, char **argv) {
     RUN_TEST(test_a_capped_post_is_reported_as_a_size_cap_not_a_write_failure);
     RUN_TEST(test_a_request_with_a_larger_bound_reads_a_body_past_16_mib);
     RUN_TEST(test_jwks_etag_and_max_age_reach_the_cache_over_curl);
+    RUN_TEST(test_a_redirected_sign_in_is_not_followed);
     return UNITY_END();
 }
