@@ -1,4 +1,5 @@
 #include "jwt_fixture.h"
+#include "test_util.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -81,11 +82,13 @@ static int jwt_make_full(const char *kid_header, const char *jwks_kid, const cha
      * exactly those two header members being absent or wrong. */
     char header[256];
     {
-        int n = snprintf(header, sizeof(header), "{\"alg\":\"%s\"", alg);
-        if (typ) n += snprintf(header + n, sizeof(header) - (size_t)n, ",\"typ\":\"%s\"", typ);
-        if (kid_header)
-            n += snprintf(header + n, sizeof(header) - (size_t)n, ",\"kid\":\"%s\"", kid_header);
-        snprintf(header + n, sizeof(header) - (size_t)n, "}");
+        size_t n = 0;
+        if (!test_appendf(header, sizeof(header), &n, "{\"alg\":\"%s\"", alg) ||
+            (typ && !test_appendf(header, sizeof(header), &n, ",\"typ\":\"%s\"", typ)) ||
+            (kid_header &&
+             !test_appendf(header, sizeof(header), &n, ",\"kid\":\"%s\"", kid_header)) ||
+            !test_appendf(header, sizeof(header), &n, "}"))
+            goto done;
     }
     hdr_b64 = jwt_b64url_encode((const unsigned char *)header, strlen(header));
     pl_b64 = jwt_b64url_encode((const unsigned char *)payload_json, strlen(payload_json));

@@ -50,6 +50,7 @@
 #include "unity.h"
 #include "axiam/axiam.h"
 #include "internal.h" /* axiam_client_raw_get */
+#include "test_util.h"
 
 static char g_pki_dir[1024];
 static char g_go_server[1024];
@@ -528,8 +529,8 @@ static void snapshot(global_tls_t *g) {
     g->ngroups = n > 0 ? SSL_get1_groups(ssl, g->groups) : 0;
     size_t off = 0;
     const char *c;
-    for (int i = 0; (c = SSL_get_cipher_list(ssl, i)) != NULL && off < sizeof(g->ciphers) - 1; i++)
-        off += (size_t)snprintf(g->ciphers + off, sizeof(g->ciphers) - off, "%s:", c);
+    for (int i = 0; (c = SSL_get_cipher_list(ssl, i)) != NULL; i++)
+        TEST_APPENDF(g->ciphers, sizeof(g->ciphers), &off, "%s:", c);
     SSL_free(ssl);
     SSL_CTX_free(ctx);
 }

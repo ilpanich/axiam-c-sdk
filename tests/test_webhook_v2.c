@@ -9,6 +9,7 @@
 
 #include "unity.h"
 #include "axiam/axiam.h"
+#include "test_util.h"
 #include "cJSON.h"
 
 #define SECRET "whsec_test_0123456789abcdef"
@@ -201,9 +202,10 @@ static void test_header_list_reads_the_delivery_headers(void) {
     TEST_ASSERT_NOT_NULL(HMAC(EVP_sha512(), SECRET, (int)strlen(SECRET),
                               (const unsigned char *)payload, (size_t)n, mac, &mac_len));
     char header[200];
-    int off = snprintf(header, sizeof header, "t=%lld,v2=", now);
+    size_t off = 0;
+    TEST_APPENDF(header, sizeof header, &off, "t=%lld,v2=", now);
     for (unsigned int i = 0; i < mac_len; i++)
-        off += snprintf(header + off, sizeof header - (size_t)off, "%02x", mac[i]);
+        TEST_APPENDF(header, sizeof header, &off, "%02x", mac[i]);
 
     axiam_kv_t *h = axiam_kv_append(NULL, "x-axiam-signature", header);
     h = axiam_kv_append(h, "x-axiam-delivery", DELIVERY);
@@ -229,9 +231,10 @@ static void test_header_list_can_require_v2(void) {
     TEST_ASSERT_NOT_NULL(HMAC(EVP_sha256(), SECRET, (int)strlen(SECRET),
                               (const unsigned char *)payload, (size_t)n, mac, &mac_len));
     char v1[128];
-    int off = snprintf(v1, sizeof v1, "t=%lld,v1=", now);
+    size_t off = 0;
+    TEST_APPENDF(v1, sizeof v1, &off, "t=%lld,v1=", now);
     for (unsigned int i = 0; i < mac_len; i++)
-        off += snprintf(v1 + off, sizeof v1 - (size_t)off, "%02x", mac[i]);
+        TEST_APPENDF(v1, sizeof v1, &off, "%02x", mac[i]);
 
     axiam_kv_t *h = axiam_kv_append(NULL, "x-axiam-signature", v1);
     h = axiam_kv_append(h, "x-axiam-delivery", DELIVERY);
@@ -288,9 +291,10 @@ static void test_a_timestamp_with_leading_zeros_is_read(void) {
     int n = snprintf(payload, sizeof payload, "%s.{}", t);
     TEST_ASSERT_NOT_NULL(HMAC(EVP_sha256(), SECRET, (int)strlen(SECRET),
                               (const unsigned char *)payload, (size_t)n, mac, &mac_len));
-    int off = snprintf(header, sizeof header, "t=%s,v1=", t);
+    size_t off = 0;
+    TEST_APPENDF(header, sizeof header, &off, "t=%s,v1=", t);
     for (unsigned int i = 0; i < mac_len; i++)
-        off += snprintf(header + off, sizeof header - (size_t)off, "%02x", mac[i]);
+        TEST_APPENDF(header, sizeof header, &off, "%02x", mac[i]);
     axiam_sensitive_t *secret = axiam_sensitive_new(SECRET);
     long long ts = 0;
     TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_OK,

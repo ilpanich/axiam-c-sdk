@@ -41,16 +41,17 @@ static void server(const char *url, long *status, char **body) {
     if (limit > CAP) limit = CAP;
     size_t cap = 64 + (size_t) CAP * 160, n = 0;
     char *b = (char *) malloc(cap);
-    n += (size_t) snprintf(b + n, cap - n, "{\"items\":[");
+    TEST_ASSERT_NOT_NULL(b);
+    TEST_APPENDF(b, cap, &n, "{\"items\":[");
     for (long i = 0, at = g_ignores ? 0 : offset; i < limit && at < total; i++, at++) {
         int ada = searching || at >= g_rows;
         long k = searching || !ada ? at : at - g_rows;
-        n += (size_t) snprintf(b + n, cap - n,
-                               "%s{\"id\":\"%s-%04ld\",\"name\":\"%s-%04ld\",\"slug\":\"s\","
-                               "\"metadata\":{},\"description\":\"d\",\"is_global\":false}",
-                               i ? "," : "", ada ? "ada" : "bob", k, ada ? "ada" : "bob", k);
+        TEST_APPENDF(b, cap, &n,
+                     "%s{\"id\":\"%s-%04ld\",\"name\":\"%s-%04ld\",\"slug\":\"s\","
+                     "\"metadata\":{},\"description\":\"d\",\"is_global\":false}",
+                     i ? "," : "", ada ? "ada" : "bob", k, ada ? "ada" : "bob", k);
     }
-    snprintf(b + n, cap - n, "],\"total\":%ld}", total);
+    TEST_APPENDF(b, cap, &n, "],\"total\":%ld}", total);
     *status = 200;
     *body = b;
 }

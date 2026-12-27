@@ -14,7 +14,7 @@ set(AXIAM_TEST_INCLUDES
 
 # A small JWT/JWKS fixture object shared by the crypto-dependent tests.
 add_library(axiam_jwtfix STATIC ${CMAKE_CURRENT_SOURCE_DIR}/jwt_fixture.c)
-target_include_directories(axiam_jwtfix PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(axiam_jwtfix PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${AXIAM_TEST_INCLUDES})
 target_link_libraries(axiam_jwtfix PUBLIC OpenSSL::Crypto)
 
 function(axiam_add_test name)
