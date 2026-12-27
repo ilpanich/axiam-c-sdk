@@ -33,6 +33,12 @@ static char *cookie_value(const char *cookie, const char *name) {
     return NULL;
 }
 
+/* A copy of a cookie or a token is wiped before its memory goes back (§7). */
+static void free_wiped(char *s) {
+    if (s) axiam_secure_zero(s, strlen(s));
+    free(s);
+}
+
 /* Extract the bearer/cookie session token from request headers, recording which
  * source supplied it. Returns a heap copy (caller frees) or NULL when absent. */
 static char *extract_credential(const axiam_headers_t *headers, cred_source_t *source) {
@@ -84,7 +90,7 @@ static int cookie_request_allowed(const axiam_headers_t *headers, const char *me
     if (!hdr || !hdr[0] || !cookie) return 0;
     char *csrf = cookie_value(cookie, "axiam_csrf");
     int ok = csrf && ct_str_equal(hdr, csrf);
-    free(csrf);
+    free_wiped(csrf);
     return ok;
 }
 
@@ -105,7 +111,7 @@ static char *verify_and_claims(axiam_client_t *client, const char *method,
     if (!token) { *status = AXIAM_GUARD_UNAUTHENTICATED; return NULL; }
     /* §3a rule 2: before any verification or §11 decision can admit the request. */
     if (source == CRED_COOKIE && !cookie_request_allowed(headers, method)) {
-        free(token);
+        free_wiped(token);
         *status = AXIAM_GUARD_DENIED;
         return NULL;
     }
@@ -113,7 +119,7 @@ static char *verify_and_claims(axiam_client_t *client, const char *method,
     axiam_error_t err;
     axiam_error_kind_t k = axiam_jwt_verify_ex(client, token, AXIAM_JWT_VERIFY_STRICT,
                                                &claims, &err);
-    free(token);
+    free_wiped(token);
     if (k == AXIAM_OK) { *status = AXIAM_GUARD_ALLOW; return claims; }
     /* §11.2: transport failure fetching JWKS fails CLOSED (503). */
     *status = (k == AXIAM_ERR_NETWORK) ? AXIAM_GUARD_UNAVAILABLE
@@ -393,7 +399,7 @@ static int credential_was_presented(const axiam_headers_t *headers) {
     cred_source_t source;
     char *token = extract_credential(headers, &source);
     int present = token != NULL;
-    free(token);
+    free_wiped(token);
     return present;
 }
 

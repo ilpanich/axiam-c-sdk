@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: what the last review found
+
+- With a transport of your own, a logout overtaken by a newer sign-in no longer sends the logout
+  request, which would have carried and ended the newer session; it reports an authentication error.
+- The guards wipe their copies of the access token and the CSRF cookie before freeing them.
+
 ### Fixed: a sign-in sends nothing of the previous session (CONTRACT §9 rule 10)
 
 - A sign-in request, the start of an OPAQUE login included, no longer carries the previous session's

@@ -911,6 +911,21 @@ static void test_row17_a_refused_logout_refreshes_once_on_a_custom_transport(voi
     assert_signed_out();
 }
 
+/* A transport of the caller's own has one jar: after a newer sign-in the cookies in it are
+ * that session's, so the logout sends nothing more. */
+static void test_row17_a_logout_overtaken_by_a_sign_in_sends_nothing_more(void) {
+    sign_in_a();
+    g.once_path = "/auth/logout";
+    g.once_status = 401;
+    g.once_body = "{}";
+    hold(0, "/auth/refresh", 200);
+    call_t out;
+    held(&out, 0, do_logout);
+    login_b();
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, finish(&out, 0));
+    TEST_ASSERT_EQUAL_INT(1, sent("/auth/logout"));
+}
+
 static void (*g_while_waiting)(void);
 
 static void waiting(void *ctx, long ms) {
@@ -1858,6 +1873,7 @@ int main(void) {
     RUN_TEST(test_row17_a_logout_answered_401_refreshes_once);
     RUN_TEST(test_row17_a_logout_waits_for_the_refresh_in_flight);
     RUN_TEST(test_row17_a_refused_logout_refreshes_once_on_a_custom_transport);
+    RUN_TEST(test_row17_a_logout_overtaken_by_a_sign_in_sends_nothing_more);
     RUN_TEST(test_row17_only_a_204_is_success);
     RUN_TEST(test_row17_no_logout_is_sent_without_an_access_token);
     RUN_TEST(test_a_sign_in_keeps_the_binding_cookie);

@@ -1743,17 +1743,21 @@ static axiam_error_kind_t logout_answer(int rc, const axiam_http_response_t *res
     return logout_status(rc, resp, context, err);
 }
 
+/* A transport of the caller's own has one jar: once another sign-in used it, the cookies in
+ * it are not this session's. The bundled transport sends the detached ones. */
+static int detached_overtaken(axiam_client_t *c, const detached_t *held) {
+    pthread_mutex_lock(&c->state_mtx);
+    int overtaken = !c->curl_ctx && c->adopted_signin != held->adopted;
+    pthread_mutex_unlock(&c->state_mtx);
+    return overtaken;
+}
+
 /* The one private refresh of a logout. Returns 1 to go on to the logout request; 0 when the
  * logout is over, with *out saying how. A refused refresh is a failure like any other: it does
  * not prove that the session is over. */
 static int refresh_detached(axiam_client_t *c, detached_t *held, axiam_error_kind_t *out,
                             axiam_error_t *err) {
-    /* A transport of the caller's own has one jar: once another sign-in used it, the cookies
-     * in it are not this session's. */
-    pthread_mutex_lock(&c->state_mtx);
-    int overtaken = !c->curl_ctx && c->adopted_signin != held->adopted;
-    pthread_mutex_unlock(&c->state_mtx);
-    if (overtaken) {
+    if (detached_overtaken(c, held)) {
         axiam_error_set(err, AXIAM_ERR_AUTH, 0, "logout failed: the session could not be refreshed");
         *out = AXIAM_ERR_AUTH;
         return 0;
@@ -1820,6 +1824,11 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
         refreshed = 1;
         send = refresh_detached(client, &held, &kind, err);
     }
+    if (send && detached_overtaken(client, &held)) {
+        send = 0;
+        kind = AXIAM_ERR_AUTH;
+        axiam_error_set(err, kind, 0, "logout failed: a newer sign-in holds the transport's cookies");
+    }
     /* After a failed refresh the logout goes out only with an access token still held
      * (§9 rule 9): an expired one is not presented. */
     if (send && refresh_failed != AXIAM_OK &&
@@ -1837,7 +1846,11 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
         int rc = detached_post(client, &held, "/api/v1/auth/logout", NULL, &resp);
         if (rc == 0 && resp.status == 401 && !refreshed && can_refresh) {
             axiam_http_response_dispose(&resp);
-            if (refresh_detached(client, &held, &kind, err)) {
+            if (refresh_detached(client, &held, &kind, err) && detached_overtaken(client, &held)) {
+                kind = AXIAM_ERR_AUTH; /* a sign-in was adopted while the refresh ran */
+                axiam_error_set(err, kind, 0,
+                                "logout failed: a newer sign-in holds the transport's cookies");
+            } else if (kind == AXIAM_OK) {
                 rc = detached_post(client, &held, "/api/v1/auth/logout", NULL, &resp);
                 kind = logout_answer(rc, &resp, "logout failed", err);
                 axiam_http_response_dispose(&resp);

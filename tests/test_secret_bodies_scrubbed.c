@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <curl/curl.h>
 #include <openssl/rand.h>
 
 /* Under valgrind a released block's unwritten tail is "uninitialised", and searching it
@@ -251,12 +252,69 @@ static void test_logout_scrubs_the_csrf_token_it_sends(void) {
     axiam_client_free(c);
 }
 
+/* ---- §3a: what the guard copies out of the request's cookies --------------------- */
+
+static int no_keys(void *ctx, const axiam_http_request_t *req, axiam_http_response_t *resp) {
+    (void)ctx;
+    (void)req;
+    resp->status = 500;
+    return 0;
+}
+
+static void test_the_guard_scrubs_its_copies_of_the_cookies(void) {
+    char csrf[64], token[64], cookie[200];
+    random_secret(csrf, sizeof csrf);
+    random_secret(token, sizeof token);
+    snprintf(cookie, sizeof cookie, "axiam_access=%s; axiam_csrf=%s", token, csrf);
+    axiam_client_config_t *cfg = axiam_client_config_new();
+    axiam_client_config_set_base_url(cfg, "https://iam.example.com");
+    axiam_client_config_set_tenant_id(cfg, "11111111-1111-1111-1111-111111111111");
+    axiam_client_config_set_transport(cfg, no_keys, NULL);
+    axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
+    axiam_error_t err;
+    axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_client_config_free(cfg);
+    TEST_ASSERT_NOT_NULL(c);
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_guard_init(c, &err));
+    axiam_headers_t *h = axiam_kv_append(NULL, "Cookie", cookie);
+    h = axiam_kv_append(h, "X-CSRF-Token", csrf);
+
+    /* A cookie POST: both cookies are copied out before the token is verified. */
+    watch(csrf);
+    (void)axiam_require_auth_ex(c, "POST", h);
+    TEST_ASSERT_EQUAL_INT(0, unwatch());
+    TEST_ASSERT_TRUE(g_released > 0);
+    watch(token);
+    (void)axiam_require_auth_ex(c, "POST", h);
+    TEST_ASSERT_EQUAL_INT(0, unwatch());
+
+    axiam_kv_free(h);
+    axiam_client_free(c);
+}
+
+/* The cookie list a logout takes out of the jar. libcurl frees it, so the release is
+ * only seen through libcurl's own allocator hooks, installed before its first use. */
+static void test_the_logout_s_cookie_list_is_scrubbed(void) {
+    char s[64];
+    random_secret(s, sizeof s);
+    struct curl_slist *list = curl_slist_append(NULL, s);
+    TEST_ASSERT_NOT_NULL(list);
+    watch(s);
+    axiam_curl_slist_wipe_free(list);
+    TEST_ASSERT_EQUAL_INT(0, unwatch());
+    TEST_ASSERT_TRUE(g_released > 0);
+}
+
 int main(void) {
+    curl_global_init_mem(CURL_GLOBAL_DEFAULT, malloc, __wrap_free, __wrap_realloc,
+                         strdup, calloc);
     UNITY_BEGIN();
     RUN_TEST(test_the_watch_counts_an_unscrubbed_release);
     RUN_TEST(test_directory_set_and_update_scrub_the_rendered_body);
     RUN_TEST(test_scim_targets_create_and_update_scrub_the_rendered_body);
     RUN_TEST(test_ssf_create_and_update_stream_scrub_the_rendered_body);
     RUN_TEST(test_logout_scrubs_the_csrf_token_it_sends);
+    RUN_TEST(test_the_guard_scrubs_its_copies_of_the_cookies);
+    RUN_TEST(test_the_logout_s_cookie_list_is_scrubbed);
     return UNITY_END();
 }
