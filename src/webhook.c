@@ -356,12 +356,22 @@ axiam_webhook_status_t axiam_webhook_verify_opts(const axiam_sensitive_t *secret
     return st;
 }
 
-axiam_webhook_status_t axiam_webhook_verify_headers(const axiam_sensitive_t *secret,
-                                                    const axiam_kv_t *headers,
-                                                    const void *body, size_t body_len,
-                                                    long tolerance_secs,
-                                                    axiam_webhook_event_t *out_event) {
+axiam_webhook_status_t axiam_webhook_verify_headers_opts(const axiam_sensitive_t *secret,
+                                                         const axiam_kv_t *headers,
+                                                         const void *body, size_t body_len,
+                                                         const axiam_webhook_options_t *opts,
+                                                         axiam_webhook_event_t *out_event,
+                                                         int *out_version) {
     if (out_event) memset(out_event, 0, sizeof(*out_event));
+    if (out_version) *out_version = 0;
+
+    axiam_webhook_options_t o = AXIAM_WEBHOOK_OPTIONS_INIT;
+    if (opts) {
+        if (opts->struct_size != sizeof(o) || opts->delivery_id || opts->event_type)
+            return AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT;
+        o = *opts;
+    }
+
     const char *sig = axiam_kv_get(headers, "X-Axiam-Signature");
     if (!sig) return AXIAM_WEBHOOK_ERR_MALFORMED_SIGNATURE;
 
@@ -369,9 +379,10 @@ axiam_webhook_status_t axiam_webhook_verify_headers(const axiam_sensitive_t *sec
     const char *event_type = axiam_kv_get(headers, "X-Axiam-Event");
     long long ts = 0;
     int version = 0;
+    long long now = o.now_unix ? o.now_unix : (long long)time(NULL);
     axiam_webhook_status_t st =
-        verify_core(secret, sig, body, body_len, delivery_id, event_type, 0, tolerance_secs,
-                    (long long)time(NULL), &ts, &version);
+        verify_core(secret, sig, body, body_len, delivery_id, event_type, o.require_v2,
+                    o.tolerance_secs, now, &ts, &version);
     if (st != AXIAM_WEBHOOK_OK) return st;
 
     /* X-Axiam-Timestamp is redundant with `t=` and is NOT what the MAC covers;
@@ -385,7 +396,19 @@ axiam_webhook_status_t axiam_webhook_verify_headers(const axiam_sensitive_t *sec
 
     if (out_event)
         st = fill_event(out_event, version, ts, delivery_id, event_type, body, body_len);
+    if (st == AXIAM_WEBHOOK_OK && out_version) *out_version = version;
     return st;
+}
+
+axiam_webhook_status_t axiam_webhook_verify_headers(const axiam_sensitive_t *secret,
+                                                    const axiam_kv_t *headers,
+                                                    const void *body, size_t body_len,
+                                                    long tolerance_secs,
+                                                    axiam_webhook_event_t *out_event) {
+    axiam_webhook_options_t o = AXIAM_WEBHOOK_OPTIONS_INIT;
+    o.tolerance_secs = tolerance_secs;
+    return axiam_webhook_verify_headers_opts(secret, headers, body, body_len, &o, out_event,
+                                             NULL);
 }
 
 void axiam_webhook_event_dispose(axiam_webhook_event_t *ev) {

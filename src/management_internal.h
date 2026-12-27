@@ -64,6 +64,11 @@ char *axiam_mgmt_query(char *path, const char *const *names,
 /* Render a page request as its two query values; both buffers must be >= 24 bytes. */
 void axiam_mgmt_page_query(const axiam_mgmt_page_req_t *page, char *offset_buf, char *limit_buf);
 
+/* Whether the last 404 classified on this thread, since the reset, had AXIAM's own body:
+ * a JSON object whose `error` is "not_found". */
+void axiam_mgmt_not_found_reset(void);
+int axiam_mgmt_not_found_was_axiam(void);
+
 /* Fill `err` for a management failure, applying the rule 7 parent mapping. */
 void axiam_mgmt_classify(axiam_error_t *err, long status, const char *operation,
                          const char *body);

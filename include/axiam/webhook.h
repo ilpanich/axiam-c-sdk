@@ -34,7 +34,8 @@
  * Deliveries are at-least-once, so receivers MUST de-duplicate. The SDK ships
  * no store. The key is the webhook plus axiam_webhook_event_t.delivery_id, only
  * from a result verified with v2; keep it at least as long as the webhook
- * retries and never less than 24 hours; mark it done after the work succeeded.
+ * retries and never less than 24 hours. Claim the key atomically with a short
+ * lease (set-if-absent), do the work, then extend it; release it on failure.
  * Never key on the signature, `t` or the body. With a v1 result there is no
  * safe key.
  */
@@ -74,8 +75,9 @@ typedef enum axiam_webhook_status {
 
 /** A verified delivery. Free the heap members with axiam_webhook_event_dispose. */
 typedef struct axiam_webhook_event {
-    char *event_type;   /**< After v2 the signed X-Axiam-Event; after v1 the body's
-                         *   string member "event", or NULL. */
+    char *event_type;   /**< After v2 the signed X-Axiam-Event. After v1 the body's
+                         *   string member "event", and it may be NULL: AXIAM's
+                         *   user events have no such member. */
     char *delivery_id;  /**< After v2 the signed X-Axiam-Delivery (dedup key);
                          *   NULL after v1. */
     char *body;         /**< Copy of the raw body, NUL-terminated for convenience. */
@@ -159,7 +161,7 @@ axiam_webhook_status_t axiam_webhook_verify_opts(const axiam_sensitive_t *secret
  * Verify a delivery from its full header list, and on success populate
  * out_event. `X-Axiam-Delivery` and `X-Axiam-Event` are read from the list
  * (names case-insensitive) and checked with v2 where the header has one. It
- * cannot require v2: use axiam_webhook_verify_opts() for that.
+ * cannot require v2: use axiam_webhook_verify_headers_opts() for that.
  *
  * Requires `X-Axiam-Signature`. When `X-Axiam-Timestamp` is also present it
  * MUST equal the `t=` field, else the delivery is refused as malformed.
@@ -170,6 +172,23 @@ axiam_webhook_status_t axiam_webhook_verify_headers(const axiam_sensitive_t *sec
                                                     const void *body, size_t body_len,
                                                     long tolerance_secs,
                                                     axiam_webhook_event_t *out_event);
+
+/**
+ * axiam_webhook_verify_headers() with options, so that `require_v2` can be
+ * demanded. `X-Axiam-Delivery` and `X-Axiam-Event` come from the header list:
+ * `opts->delivery_id` and `opts->event_type` must be NULL, else the call is
+ * AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT.
+ *
+ * @param opts         may be NULL for the defaults.
+ * @param out_event    optional; zeroed on failure.
+ * @param out_version  optional; AXIAM_WEBHOOK_SIGNATURE_V1 or _V2, 0 on failure.
+ */
+axiam_webhook_status_t axiam_webhook_verify_headers_opts(const axiam_sensitive_t *secret,
+                                                         const axiam_kv_t *headers,
+                                                         const void *body, size_t body_len,
+                                                         const axiam_webhook_options_t *opts,
+                                                         axiam_webhook_event_t *out_event,
+                                                         int *out_version);
 
 /** Stable, secret-free description of a status (diagnostics). */
 const char *axiam_webhook_status_str(axiam_webhook_status_t status);

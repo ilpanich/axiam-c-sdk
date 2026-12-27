@@ -26,10 +26,28 @@ axiam_mgmt_error_class_t axiam_mgmt_error_class(const axiam_error_t *err) {
     }
 }
 
+/* Whether the last `404` this thread classified carried AXIAM's own body. Kept beside the
+ * error, not in it: axiam_error_t is caller-allocated, so a new member would break the ABI. */
+static _Thread_local int not_found_from_axiam;
+
+void axiam_mgmt_not_found_reset(void) { not_found_from_axiam = 0; }
+
+int axiam_mgmt_not_found_was_axiam(void) { return not_found_from_axiam; }
+
+static int is_axiam_not_found(const char *body) {
+    cJSON *root = body ? cJSON_Parse(body) : NULL;
+    const cJSON *code = cJSON_GetObjectItemCaseSensitive(root, "error");
+    int is = cJSON_IsObject(root) && cJSON_IsString(code) &&
+             strcmp(code->valuestring, "not_found") == 0;
+    cJSON_Delete(root);
+    return is;
+}
+
 void axiam_mgmt_classify(axiam_error_t *err, long status, const char *operation,
                          const char *body) {
     axiam_error_kind_t kind;
     const char *what;
+    if (status == 404) not_found_from_axiam = is_axiam_not_found(body);
 
     /* Rule 7's parent column. This deliberately diverges from
      * axiam_error_kind_from_http_status() on 404 and 422 — see management.h. */

@@ -933,6 +933,10 @@ replay the body for up to five minutes under another delivery id.
 **Pass the raw request body bytes**, exactly as received. Re-serializing parsed
 JSON changes key order and whitespace and will break the MAC.
 
+> **Deduplicate atomically.** Claim the key with a short lease (set-if-absent), do the work, then
+> extend the claim to at least 24 hours; release it if the work failed. A separate "seen?" check
+> lets two concurrent deliveries both run.
+
 ```c
 #include <axiam/axiam.h>
 
@@ -955,12 +959,15 @@ if (st != AXIAM_WEBHOOK_OK) {
     fprintf(stderr, "webhook rejected: %s\n", axiam_webhook_status_str(st));
 } else {
     /* Deduplicate on (this webhook, ev.delivery_id), from a v2 result only.
-     * seen_contains/seen_add stand for your own store. */
+     * store_claim/store_extend/store_release stand for your own store;
+     * store_claim is a set-if-absent with an expiry. */
     const char *key = version == AXIAM_WEBHOOK_SIGNATURE_V2 ? ev.delivery_id : NULL;
-    if (!key || !seen_contains("orders-webhook", key)) {
-        /* Mark it done only after the work succeeded, for at least 24 hours. */
-        if (handle_event(ev.event_type, ev.body, ev.body_len) == 0 && key)
-            seen_add("orders-webhook", key, 24 * 60 * 60);
+    if (!key || store_claim("orders-webhook", key, 60)) { /* short lease */
+        if (handle_event(ev.event_type, ev.body, ev.body_len) == 0) {
+            if (key) store_extend("orders-webhook", key, 24 * 60 * 60);
+        } else if (key) {
+            store_release("orders-webhook", key); /* let the retry run */
+        }
     }
     axiam_webhook_event_dispose(&ev);
 }
@@ -969,13 +976,16 @@ axiam_sensitive_free(secret);
 
 **Deduplication.** The SDK ships no store. The key is the webhook plus `ev.delivery_id`, only from a
 result verified with `v2`; keep it at least as long as the webhook retries and never less than
-24 hours; mark it done after the work succeeded. Never key on the signature, `t` or the body. With a
+24 hours. Never key on the signature, `t` or the body. With a
 `v1` result there is no safe key. Give each webhook its own secret.
 
-After `v1`, `ev.delivery_id` is `NULL` and `ev.event_type` is the body's `event` member.
+After `v1`, `ev.delivery_id` is `NULL` and `ev.event_type` is the body's `event` member. **It may be
+`NULL`**: AXIAM's user events have no `event` member. Do not read `X-Axiam-Event` instead, which `v1`
+does not cover; upgrade the server first, then require `v2`.
 
 `axiam_webhook_verify_headers()` reads the four headers from the list itself and checks `v2` where it
-can; it cannot require it. `axiam_webhook_verify()` and `axiam_webhook_verify_at()` take no delivery
+can; `axiam_webhook_verify_headers_opts()` does the same with `axiam_webhook_options_t`, so it can
+require `v2` (leave `delivery_id` and `event_type` in the options `NULL`). `axiam_webhook_verify()` and `axiam_webhook_verify_at()` take no delivery
 headers and check `v1` only. `opts.now_unix` injects the clock for deterministic tests.
 
 ## OPAQUE — RFC 9807 (§23)

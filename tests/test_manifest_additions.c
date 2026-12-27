@@ -374,7 +374,7 @@ static void test_a_404_on_the_unassign_of_an_inherit_change_goes_on_to_assign(vo
     axiam_mgmt_manifest_entity_t entities[3];
     axiam_mgmt_manifest_t m = move_manifest(entities, here_only, 1);
     mount_move("[{\"inherit\":true,\"resource_id\":\"" RES_ID "\"," EDITOR "}]");
-    mgmt_mount_next(404, "{}"); /* unassign */
+    mgmt_mount_next(404, "{\"error\":\"not_found\"}"); /* unassign */
     mgmt_mount_next(204, NULL); /* assign */
 
     axiam_client_t *c = mgmt_signed_in_client();
@@ -394,7 +394,7 @@ static void test_a_failed_assign_after_a_404_restores_nothing(void) {
     axiam_mgmt_manifest_entity_t entities[3];
     axiam_mgmt_manifest_t m = move_manifest(entities, here_only, 1);
     mount_move("[{\"inherit\":true,\"resource_id\":\"" RES_ID "\"," EDITOR "}]");
-    mgmt_mount_next(404, "{}"); /* unassign */
+    mgmt_mount_next(404, "{\"error\":\"not_found\"}"); /* unassign */
     mgmt_mount_next(500, "{}"); /* assign: FAILS */
     mgmt_mount_next(204, NULL); /* a restore, were one sent */
 
@@ -406,6 +406,73 @@ static void test_a_failed_assign_after_a_404_restores_nothing(void) {
     TEST_ASSERT_EQUAL_INT(500, (int) err.transport_cause);
     TEST_ASSERT_EQUAL_INT(before + 6, mgmt_request_count());
     TEST_ASSERT_EQUAL_INT(0, report.restore_attempted);
+    axiam_mgmt_apply_report_dispose(&report);
+    axiam_client_free(c);
+}
+
+/* Only AXIAM's own 404 says "already removed": a proxy's, a gateway's or an empty one
+ * fails the step. */
+static void test_a_foreign_404_does_not_count_as_removed(void) {
+    static const axiam_mgmt_role_binding_t here_only[] = { { "role1", "res1", 1 } };
+    static const char *const BODIES[] = { "{}", "<html>not found</html>", NULL,
+                                          "{\"error\":\"no_route\"}", "\"not_found\"" };
+    for (size_t i = 0; i < sizeof BODIES / sizeof BODIES[0]; i++) {
+        mgmt_reset(); /* drops the unsent answer of the previous case */
+        axiam_mgmt_manifest_entity_t entities[3];
+        axiam_mgmt_manifest_t m = move_manifest(entities, here_only, 1);
+        mount_move("[{\"inherit\":true,\"resource_id\":\"" RES_ID "\"," EDITOR "}]");
+        mgmt_mount_next(404, BODIES[i]); /* unassign */
+        mgmt_mount_next(204, NULL);      /* an assign, were one sent */
+
+        axiam_client_t *c = mgmt_signed_in_client();
+        int before = mgmt_request_count();
+        axiam_mgmt_apply_report_t report;
+        axiam_error_t err;
+        TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err));
+        TEST_ASSERT_EQUAL_INT_MESSAGE(404, (int) err.transport_cause, BODIES[i] ? BODIES[i] : "null");
+        TEST_ASSERT_EQUAL_INT(before + 5, mgmt_request_count());
+        axiam_mgmt_apply_report_dispose(&report);
+        axiam_client_free(c);
+    }
+}
+
+/* A 401 whose session refresh is answered 404 says nothing about the assignment. */
+static void test_a_404_from_the_refresh_does_not_count_as_removed(void) {
+    static const axiam_mgmt_role_binding_t here_only[] = { { "role1", "res1", 1 } };
+    axiam_mgmt_manifest_entity_t entities[3];
+    axiam_mgmt_manifest_t m = move_manifest(entities, here_only, 1);
+    mount_move("[{\"inherit\":true,\"resource_id\":\"" RES_ID "\"," EDITOR "}]");
+    mgmt_mount_next(401, "{}");                        /* unassign */
+    mgmt_mount_next(404, "{\"error\":\"not_found\"}"); /* the refresh */
+    mgmt_mount_next(204, NULL);                        /* an assign, were one sent */
+
+    axiam_client_t *c = mgmt_signed_in_client();
+    int before = mgmt_request_count();
+    axiam_mgmt_apply_report_t report;
+    axiam_error_t err;
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err));
+    TEST_ASSERT_EQUAL_INT(before + 6, mgmt_request_count());
+    /* The failure is the unassign's own, not that of a later write. */
+    TEST_ASSERT_EQUAL_INT_MESSAGE(404, (int) err.transport_cause, err.message);
+    axiam_mgmt_apply_report_dispose(&report);
+    axiam_client_free(c);
+}
+
+static void test_a_failed_assign_after_a_404_says_neither_binding_is_held(void) {
+    static const axiam_mgmt_role_binding_t here_only[] = { { "role1", "res1", 1 } };
+    axiam_mgmt_manifest_entity_t entities[3];
+    axiam_mgmt_manifest_t m = move_manifest(entities, here_only, 1);
+    mount_move("[{\"inherit\":true,\"resource_id\":\"" RES_ID "\"," EDITOR "}]");
+    mgmt_mount_next(404, "{\"error\":\"not_found\"}"); /* unassign */
+    mgmt_mount_next(500, "{}");                        /* assign: FAILS */
+
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_mgmt_apply_report_t report;
+    axiam_error_t err;
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err));
+    TEST_ASSERT_NOT_NULL_MESSAGE(
+        strstr(err.message, "the previous assignment was already gone; "
+                            "the subject holds no such binding"), err.message);
     axiam_mgmt_apply_report_dispose(&report);
     axiam_client_free(c);
 }
@@ -1056,6 +1123,9 @@ int main(void) {
     RUN_TEST(test_a_404_on_the_unassign_of_an_inherit_change_goes_on_to_assign);
     RUN_TEST(test_a_failed_assign_after_a_404_restores_nothing);
     RUN_TEST(test_a_direct_unassign_still_reports_a_404);
+    RUN_TEST(test_a_foreign_404_does_not_count_as_removed);
+    RUN_TEST(test_a_404_from_the_refresh_does_not_count_as_removed);
+    RUN_TEST(test_a_failed_assign_after_a_404_says_neither_binding_is_held);
     RUN_TEST(test_one_role_on_several_scopes);
     RUN_TEST(test_removes_are_ordered_and_stable);
     RUN_TEST(test_differing_tenant_scope_fails_the_plan);

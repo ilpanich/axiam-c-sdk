@@ -10,7 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A 1.75 server answers `404` when a role is unassigned on a scope the subject does not hold it on.
   `axiam_mgmt_apply` counts that as removed, for a remove and for the first half of an `inherit`
-  change, and goes on; other errors are reported as before. A direct
+  change, and goes on; other errors are reported as before. Only AXIAM's own `404` (a JSON object
+  whose `error` is `not_found`) counts: a proxy's page, an empty body or a `404` from a session
+  refresh fails the step. If the assign then fails, the message says that the previous assignment was
+  already gone and the subject holds no such binding. A direct
   `axiam_roles_unassign_from_*` call still reports the `404`.
 
 ### Security: webhook signature v2 (CONTRACT §13, contract 1.75)
@@ -18,14 +21,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The `v2` signature covers the delivery id and the event type. `axiam_webhook_verify_headers` and
   the new `axiam_webhook_verify_opts` check it; with a `v2` present and both headers given, a wrong
   `v2` is refused whatever `v1` says.
+- New: `axiam_webhook_verify_headers_opts`, the header-list form with options, so that `require_v2`
+  can be demanded there too.
 - New: `axiam_webhook_verify_opts`, `axiam_webhook_options_t`, `AXIAM_WEBHOOK_OPTIONS_INIT`
   (`require_v2`, off by default), `AXIAM_WEBHOOK_SIGNATURE_V1`/`_V2`. No struct layout or existing
   signature changes. `axiam_webhook_verify` and `_verify_at` still check `v1` only.
 - **Behaviour changes:** `axiam_webhook_verify_headers` no longer returns unsigned header values:
   after `v1` (every server older than 1.75) `delivery_id` is `NULL` and `event_type` is the body's
-  `event` member. A stale delivery is now reported as stale before its signature is checked.
-- Deduplicate on webhook plus `delivery_id` from a `v2` result only, keep it at least 24 hours, mark
-  it done after the work succeeded.
+  `event` member, which **may be `NULL`** (AXIAM's user events have no such member; do not read
+  `X-Axiam-Event` instead, upgrade the server first). A stale delivery is now reported as stale before its signature is checked.
+- Deduplicate on webhook plus `delivery_id` from a `v2` result only: claim it atomically with a
+  short lease, extend to at least 24 hours after the work succeeded, release it on failure.
 - Upgrade order: the server, then the SDK, pass the two headers, then switch `require_v2` on.
 
 ### Fixed: the reactor's dispatch budget is measured in milliseconds

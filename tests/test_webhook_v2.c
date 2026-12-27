@@ -219,6 +219,65 @@ static void test_header_list_reads_the_delivery_headers(void) {
     axiam_sensitive_free(secret);
 }
 
+/* F3: the header-list form can demand v2, so that a stripped signature is refused. */
+static void test_header_list_can_require_v2(void) {
+    long long now = (long long)time(NULL);
+    char payload[256];
+    unsigned char mac[EVP_MAX_MD_SIZE];
+    unsigned int mac_len = 0;
+    int n = snprintf(payload, sizeof payload, "%lld.{}", now);
+    TEST_ASSERT_NOT_NULL(HMAC(EVP_sha256(), SECRET, (int)strlen(SECRET),
+                              (const unsigned char *)payload, (size_t)n, mac, &mac_len));
+    char v1[128];
+    int off = snprintf(v1, sizeof v1, "t=%lld,v1=", now);
+    for (unsigned int i = 0; i < mac_len; i++)
+        off += snprintf(v1 + off, sizeof v1 - (size_t)off, "%02x", mac[i]);
+
+    axiam_kv_t *h = axiam_kv_append(NULL, "x-axiam-signature", v1);
+    h = axiam_kv_append(h, "x-axiam-delivery", DELIVERY);
+    h = axiam_kv_append(h, "x-axiam-event", "user.created");
+    axiam_sensitive_t *secret = axiam_sensitive_new(SECRET);
+    axiam_webhook_options_t opts = AXIAM_WEBHOOK_OPTIONS_INIT;
+    axiam_webhook_event_t ev;
+    int version = -1;
+
+    TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_OK,
+        axiam_webhook_verify_headers_opts(secret, h, "{}", 2, NULL, &ev, &version));
+    TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_SIGNATURE_V1, version);
+    TEST_ASSERT_NULL(ev.delivery_id);
+    axiam_webhook_event_dispose(&ev);
+
+    opts.require_v2 = 1;
+    TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_ERR_SIGNATURE_MISMATCH,
+        axiam_webhook_verify_headers_opts(secret, h, "{}", 2, &opts, &ev, &version));
+    TEST_ASSERT_EQUAL_INT(0, version);
+    TEST_ASSERT_NULL(ev.body);
+
+    /* The delivery values come from the list, and from nowhere else. */
+    opts.require_v2 = 0;
+    opts.delivery_id = DELIVERY;
+    TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT,
+        axiam_webhook_verify_headers_opts(secret, h, "{}", 2, &opts, &ev, &version));
+    opts.delivery_id = NULL;
+    opts.struct_size = 1;
+    TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT,
+        axiam_webhook_verify_headers_opts(secret, h, "{}", 2, &opts, NULL, NULL));
+
+    /* The clock can be injected, and the timestamp header still has to agree. */
+    opts.struct_size = sizeof opts;
+    opts.now_unix = now + 10000;
+    TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_ERR_STALE_TIMESTAMP,
+        axiam_webhook_verify_headers_opts(secret, h, "{}", 2, &opts, NULL, NULL));
+    h = axiam_kv_append(h, "x-axiam-timestamp", "1");
+    TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_ERR_MALFORMED_SIGNATURE,
+        axiam_webhook_verify_headers_opts(secret, h, "{}", 2, NULL, &ev, NULL));
+    axiam_kv_free(h);
+
+    TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_ERR_MALFORMED_SIGNATURE,
+        axiam_webhook_verify_headers_opts(secret, NULL, "{}", 2, NULL, &ev, &version));
+    axiam_sensitive_free(secret);
+}
+
 int main(void) {
     load_vectors();
     UNITY_BEGIN();
@@ -230,6 +289,7 @@ int main(void) {
     RUN_TEST(test_second_v2_candidate_and_undecodable_ones);
     RUN_TEST(test_options_are_checked);
     RUN_TEST(test_header_list_reads_the_delivery_headers);
+    RUN_TEST(test_header_list_can_require_v2);
     int rc = UNITY_END();
     cJSON_Delete(vectors);
     return rc;

@@ -1477,11 +1477,12 @@ static void prefix_message(axiam_error_t *err, const char *note) {
 }
 
 /*
- * Unassign for the apply. A 404 says the subject no longer holds what the plan wanted
- * gone (contract 1.75, S2-R6), so it counts as done; `*removed` says whether THIS call
- * removed it. The body carries only "not_found" and a message for a human, so an unknown
- * role or subject is not told apart from an assignment already removed; either way there
- * is nothing left to remove. Every other error is returned as it is.
+ * Unassign for the apply. AXIAM's own 404 (a JSON object whose `error` is "not_found")
+ * says the subject no longer holds what the plan wanted gone (contract 1.75, S2-R6), so
+ * it counts as done; `*removed` says whether THIS call removed it. An unknown role or
+ * subject is not told apart from an assignment already removed; either way there is
+ * nothing left to remove. A 404 of anything else (a proxy's page, an empty body, a
+ * session refresh's) and every other error are returned as they are.
  */
 static axiam_error_kind_t unassign_binding(axiam_client_t *c, int is_group,
                                            const char *role_id, const char *subject_id,
@@ -1489,12 +1490,14 @@ static axiam_error_kind_t unassign_binding(axiam_client_t *c, int is_group,
                                            axiam_error_t *err) {
     axiam_error_t local;
     axiam_error_reset(&local);
+    axiam_mgmt_not_found_reset();
     axiam_error_kind_t rc = is_group
             ? axiam_roles_unassign_from_group(c, role_id, subject_id, resource_id, &local)
             : axiam_roles_unassign_from_service_account(c, role_id, subject_id, resource_id,
                                                         &local);
     if (removed) *removed = rc == AXIAM_OK;
-    if (rc != AXIAM_OK && axiam_mgmt_error_class(&local) == AXIAM_MGMT_ERR_NOT_FOUND) {
+    if (rc == AXIAM_ERR_AUTHZ && axiam_mgmt_error_class(&local) == AXIAM_MGMT_ERR_NOT_FOUND &&
+        axiam_mgmt_not_found_was_axiam()) {
         if (err) axiam_error_reset(err);
         return AXIAM_OK;
     }
@@ -1565,6 +1568,10 @@ static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_pl
     if (rc != AXIAM_OK && pb->action == AXIAM_MGMT_BINDING_CREATE && err &&
         err->transport_cause == 409)
         prefix_message(err, "several scopes for one role need a contract 1.75 server");
+
+    if (rc != AXIAM_OK && pb->action == AXIAM_MGMT_BINDING_UPDATE && !removed)
+        prefix_message(err, "the previous assignment was already gone; "
+                            "the subject holds no such binding");
 
     /* A run that removed nothing has nothing to restore. */
     if (rc != AXIAM_OK && removed) {
