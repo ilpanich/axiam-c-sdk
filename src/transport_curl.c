@@ -27,7 +27,8 @@ typedef struct {
      * X25519MLKEM768 and libcurl's default groups are left alone. */
     const char *pq_groups;
     /* §6.2 rule 5: the group the most recent TLS handshake on this handle negotiated, as its
-     * NamedGroup name ("X25519MLKEM768", "x25519"); empty until one completes. Guarded by mtx. */
+     * NamedGroup name ("X25519MLKEM768", "x25519") or "unknown"; empty until one completes.
+     * Guarded by mtx. */
     char kex_group[64];
 } curl_ctx_t;
 
@@ -182,6 +183,9 @@ const char *axiam_curl_pq_group_list(int strongest) {
     return chosen;
 }
 
+/* §6.2 rule 5: what the group reads after a connection whose TLS stack does not name it. */
+#define KEX_GROUP_UNKNOWN "unknown"
+
 /* §6.2 rule 5: read the negotiated group off the connection this transfer is about to use.
  * Called from CURLOPT_PREREQFUNCTION, i.e. after the handshake (or on the reused connection)
  * and while the connection is certainly alive, which CURLINFO_TLS_SSL_PTR requires. */
@@ -199,7 +203,7 @@ static void record_kex_group(curl_ctx_t *ctx) {
     int nid = SSL_get_negotiated_group(ssl);
     if (nid != 0) name = SSL_group_to_name(ssl, nid);
 #endif
-    if (name) snprintf(ctx->kex_group, sizeof(ctx->kex_group), "%s", name);
+    snprintf(ctx->kex_group, sizeof(ctx->kex_group), "%s", name ? name : KEX_GROUP_UNKNOWN);
 }
 
 #if LIBCURL_VERSION_NUM >= 0x075000 /* 7.80.0: CURLOPT_PREREQFUNCTION */
@@ -570,6 +574,9 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     curl_easy_setopt(c, CURLOPT_ERRORBUFFER, errbuf);
     CURLcode rc = curl_easy_perform(c);
     curl_easy_setopt(c, CURLOPT_ERRORBUFFER, NULL);
+    /* A libcurl before 7.80.0, or one on another TLS library, gave prereq_cb nothing to read. */
+    if (rc == CURLE_OK && !ctx->kex_group[0] && strncasecmp(req->url, "https://", 8) == 0)
+        snprintf(ctx->kex_group, sizeof(ctx->kex_group), "%s", KEX_GROUP_UNKNOWN);
 
     if (detached) {
         axiam_curl_slist_wipe_free(*detached);

@@ -522,8 +522,9 @@ if (axiam_client_negotiated_key_exchange_group(client, group, sizeof group))
   The same holds for §22 reactors, whose I/O is yours.
 - **The negotiated group** is read off the connection each request uses (through
   `CURLINFO_TLS_SSL_PTR` from a `CURLOPT_PREREQFUNCTION` callback, libcurl ≥ 7.80.0), so it is
-  also right for a request on a pooled connection. It reports 0 before any handshake, after one
-  that failed, on a closed client, and with a libcurl older than 7.80.0.
+  also right for a request on a pooled connection. It reads `"unknown"` when the TLS library cannot
+  name the group, and with a libcurl older than 7.80.0. It reports 0 before any handshake, after
+  one that failed, and on a closed client.
 
 Tested by `test_pq_kex` against real loopback TLS 1.3 servers: a hybrid-only server (asserted by
 the query: `rest` = 1 must succeed and read `X25519MLKEM768`, `rest` = 0 must fail the handshake),

@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: a key-exchange group the TLS library cannot name reads `"unknown"` (CONTRACT §6.2 rule 5)
+
+- **Upgrade note:** after a request over TLS, `axiam_client_negotiated_key_exchange_group()` now
+  returns 1 with `"unknown"` where it returned 0: when the TLS library cannot name the group, and
+  with a libcurl older than 7.80.0. It still returns 0 when there was no connection.
+
 ### Fixed: what the last review found
 
 - A role manifest resource with a `description` no longer reports an update on every plan. The

@@ -30,6 +30,7 @@
 #define _GNU_SOURCE
 #endif
 #include <arpa/inet.h>
+#include <dlfcn.h>
 #include <netinet/in.h>
 #include <pthread.h>
 #include <signal.h>
@@ -51,6 +52,23 @@
 #include "axiam/axiam.h"
 #include "internal.h" /* axiam_client_raw_get */
 #include "test_util.h"
+
+/* The SDK is linked statically, so its call for the group's name lands here first. */
+static int g_group_unnamed;
+
+#if OPENSSL_VERSION_NUMBER >= 0x30200000L
+const char *SSL_get0_group_name(SSL *s) {
+    const char *(*real)(SSL *) = NULL;
+    *(void **)&real = dlsym(RTLD_NEXT, "SSL_get0_group_name");
+    return g_group_unnamed || !real ? NULL : real(s);
+}
+#else
+const char *SSL_group_to_name(SSL *s, int id) {
+    const char *(*real)(SSL *, int) = NULL;
+    *(void **)&real = dlsym(RTLD_NEXT, "SSL_group_to_name");
+    return g_group_unnamed || !real ? NULL : real(s, id);
+}
+#endif
 
 static char g_pki_dir[1024];
 static char g_go_server[1024];
@@ -438,6 +456,33 @@ static void test_x25519_only_server(void) {
     }
 }
 
+/* Rule 5: a group the TLS library cannot name reads "unknown", also after a named one. */
+static void test_a_group_without_a_name_is_unknown_and_replaces_a_name(void) {
+    int port = -1;
+    int fd = bind_listen(&port);
+    TEST_ASSERT_TRUE_MESSAGE(fd >= 0, "failed to bind loopback listener");
+    axiam_client_t *c = new_client(port, 0);
+    for (int unnamed = 0; unnamed < 2; unnamed++) {
+        outcome_t o;
+        memset(&o, 0, sizeof(o));
+        srv_t s;
+        memset(&s, 0, sizeof(s));
+        s.listen_fd = fd;
+        s.groups = "X25519";
+        pthread_t th;
+        pthread_create(&th, NULL, server_thread, &s);
+        g_group_unnamed = unnamed;
+        do_get(c, &o);
+        g_group_unnamed = 0;
+        pthread_join(th, NULL);
+        TEST_ASSERT_EQUAL_INT(AXIAM_OK, o.kind);
+        TEST_ASSERT_TRUE(o.have_group);
+        TEST_ASSERT_EQUAL_STRING(unnamed ? "unknown" : "x25519", o.group);
+    }
+    axiam_client_free(c);
+    close(fd);
+}
+
 /* ---- §6.2 required tests 4 and 5 (contract 1.75) ---- */
 
 #define X25519MLKEM768 0x11ECu
@@ -584,6 +629,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_query_shape);
     RUN_TEST(test_hybrid_only_server);
     RUN_TEST(test_x25519_only_server);
+    RUN_TEST(test_a_group_without_a_name_is_unknown_and_replaces_a_name);
     RUN_TEST(test_default_group_order);
     RUN_TEST(test_prefer_strongest_kex);
     RUN_TEST(test_no_global_tls_state_changed);

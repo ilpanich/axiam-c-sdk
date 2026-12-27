@@ -424,13 +424,12 @@ axiam_post_quantum_kex_t axiam_post_quantum_kex_available(const axiam_client_t *
  * CONTRACT.md §6.2 rule 5 (diagnostics): copy the key-exchange group the most recent
  * TLS handshake of this client's bundled transport negotiated, as its TLS NamedGroup
  * name -- `"X25519MLKEM768"`, `"x25519"`, `"secp256r1"`, ... -- into `buf`
- * (NUL-terminated). Not a secret.
+ * (NUL-terminated); `"unknown"` when the TLS stack does not name it. Not a secret.
  *
- * Returns 1 when a name was copied; 0 when none is known (no request has completed a
+ * Returns 1 when a name was copied; 0 when there is none (no request has completed a
  * handshake yet, the last one failed before its handshake finished, the client uses a
- * caller-supplied transport or is closed, the stack cannot report it) or `buf_len` is
- * too small (64 bytes always suffices). Updated on every request, including one that
- * reuses a pooled connection.
+ * caller-supplied transport or is closed) or `buf_len` is too small (64 bytes always
+ * suffices). Updated on every request, including one that reuses a pooled connection.
  */
 int axiam_client_negotiated_key_exchange_group(const axiam_client_t *client, char *buf,
                                                size_t buf_len);
