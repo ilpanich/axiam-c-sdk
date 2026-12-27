@@ -664,12 +664,22 @@ static int scope_contains(const axiam_mgmt_role_assignment_t *a, const char *ten
  * `[]` is not an absent one (as in the Java and Kotlin SDKs). */
 static int same_tenant_scope(const axiam_mgmt_role_assignment_t *a,
                              const axiam_mgmt_role_assignment_t *b) {
-    if ((a->tenant_scope == NULL) != (b->tenant_scope == NULL)) return 0;
+    if (!a->tenant_scope || !b->tenant_scope) return a->tenant_scope == b->tenant_scope;
     for (size_t i = 0; i < a->tenant_scope_count; i++)
         if (!scope_contains(b, a->tenant_scope[i])) return 0;
     for (size_t i = 0; i < b->tenant_scope_count; i++)
         if (!scope_contains(a, b->tenant_scope[i])) return 0;
     return 1;
+}
+
+/* Whether a new assignment can carry this one's `tenant_scope`. An empty one cannot be sent
+ * (§5.2.3 rule 1), and an item that is no string is NULL here; left out, either would give the
+ * role every tenant it reaches. */
+static int scope_is_carriable(const axiam_mgmt_role_assignment_t *a) {
+    if (!a->tenant_scope) return 1;
+    for (size_t i = 0; i < a->tenant_scope_count; i++)
+        if (!a->tenant_scope[i]) return 0;
+    return a->tenant_scope_count > 0;
 }
 
 /* Record what the server holds in a plan entry. Returns 0 on success; a scope that cannot be
@@ -680,8 +690,10 @@ static int keep_tenant_scope(axiam_mgmt_planned_binding_t *pb,
     pb->old_tenant_scope = (char **)calloc(a->tenant_scope_count, sizeof(char *));
     if (!pb->old_tenant_scope) return -1;
     pb->old_tenant_scope_count = a->tenant_scope_count;
-    for (size_t t = 0; t < a->tenant_scope_count; t++)
-        if (!(pb->old_tenant_scope[t] = axiam_strdup0(a->tenant_scope[t]))) return -1;
+    for (size_t t = 0; t < a->tenant_scope_count; t++) {
+        pb->old_tenant_scope[t] = axiam_strdup0(a->tenant_scope[t]);
+        if (a->tenant_scope[t] && !pb->old_tenant_scope[t]) return -1;
+    }
     return 0;
 }
 
@@ -789,17 +801,28 @@ static axiam_error_kind_t plan_role(axiam_mgmt_plan_t *plan,
                     : assignment_inherit(a) != !rb->inherit_false ? AXIAM_MGMT_BINDING_UPDATE
                     : AXIAM_MGMT_BINDING_NOCHANGE;
             if (action != ORDER[pass]) continue;
+            /* The assignment whose tenant_scope a write carries. */
+            const axiam_mgmt_role_assignment_t *from =
+                    action == AXIAM_MGMT_BINDING_CREATE ? held[0]
+                    : action == AXIAM_MGMT_BINDING_UPDATE ? a : NULL;
+            if (from && !scope_is_carriable(from)) {
+                char msg[256];
+                snprintf(msg, sizeof msg,
+                         "\"%s\" holds role \"%s\" with a tenant_scope that cannot be carried to a "
+                         "new assignment; remove or replace that assignment first",
+                         subj->key, role_key);
+                refuse(err, msg);
+                goto done;
+            }
             axiam_mgmt_planned_binding_t *pb = next_binding(plan, subj, rb, action);
             if (!pb) goto oom;
-            if (action == AXIAM_MGMT_BINDING_CREATE && n_held &&
-                keep_tenant_scope(pb, held[0]) != 0)
-                goto oom;
+            if (from && keep_tenant_scope(pb, from) != 0) goto oom;
             if (action == AXIAM_MGMT_BINDING_UPDATE) {
                 pb->old_inherit = assignment_inherit(a);
-                if (assignment_resource(a) &&
-                    !(pb->old_resource_id = axiam_strdup0(a->resource_id)))
-                    goto oom;
-                if (keep_tenant_scope(pb, a) != 0) goto oom;
+                if (assignment_resource(a)) {
+                    pb->old_resource_id = axiam_strdup0(a->resource_id);
+                    if (!pb->old_resource_id) goto oom;
+                }
             }
         }
     }
@@ -818,7 +841,10 @@ static axiam_error_kind_t plan_role(axiam_mgmt_plan_t *plan,
         rb->resource_key = scope ? resource_key_for_id(plan, scope) : NULL;
         rb->inherit_false = !assignment_inherit(held[i]);
         pb->old_inherit = assignment_inherit(held[i]);
-        if (scope && !(pb->old_resource_id = axiam_strdup0(scope))) goto oom;
+        if (scope) {
+            pb->old_resource_id = axiam_strdup0(scope);
+            if (!pb->old_resource_id) goto oom;
+        }
         if (keep_tenant_scope(pb, held[i]) != 0) goto oom;
     }
     rc = AXIAM_OK;
@@ -1476,7 +1502,7 @@ static void prefix_message(axiam_error_t *err, const char *note) {
     if (!err) return;
     char msg[sizeof err->message];
     snprintf(msg, sizeof msg, "%.150s: %.100s", note, err->message);
-    memcpy(err->message, msg, sizeof msg);
+    memcpy(err->message, msg, strlen(msg) + 1);
 }
 
 /*

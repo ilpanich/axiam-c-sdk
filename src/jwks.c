@@ -469,7 +469,7 @@ static axiam_error_kind_t check_claims(axiam_client_t *client, const char *claim
          * checked. A configured one makes it required — absent, wrong-typed or
          * mismatched all fail closed. It is config-only and never mutated after
          * client construction, so no lock is needed here. */
-        const char *want_iss = client && client->cfg ? client->cfg->expected_issuer : NULL;
+        const char *want_iss = client->cfg->expected_issuer;
         if (want_iss && want_iss[0]) {
             const cJSON *iss = cJSON_GetObjectItemCaseSensitive(root, "iss");
             if (!cJSON_IsString(iss) || !iss->valuestring ||

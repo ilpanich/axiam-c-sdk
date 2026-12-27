@@ -1107,6 +1107,30 @@ static void test_an_empty_tenant_scope_differs_from_an_absent_one(void) {
     axiam_client_free(c);
 }
 
+/* A held tenant_scope that is empty, or has an item that is no string, cannot be carried to a new
+ * assignment: left out, the role would reach every tenant. `plan` refuses, for a Create (another
+ * scope) and an Update (another inherit) alike. */
+static void test_a_tenant_scope_that_cannot_be_carried_fails_the_plan(void) {
+    static const char *const SCOPES[] = { "[]", "[7]", "[\"" OLD_RES_ID "\",null]" };
+    static const axiam_mgmt_role_binding_t no_inherit[] = { { "role1", "res1", 1 } };
+    for (size_t i = 0; i < 2 * (sizeof SCOPES / sizeof *SCOPES); i++) {
+        axiam_mgmt_manifest_entity_t entities[3];
+        axiam_mgmt_manifest_t m = move_manifest(entities, i % 2 ? no_inherit : ON_RES1, 1);
+        char held[512];
+        snprintf(held, sizeof held, "[{\"inherit\":true,\"resource_id\":\"%s\",%s,\"tenant_scope\":%s}]",
+                 i % 2 ? RES_ID : OLD_RES_ID, EDITOR, SCOPES[i / 2]);
+        mgmt_reset();
+        mount_move(held);
+        axiam_client_t *c = mgmt_signed_in_client();
+        axiam_mgmt_plan_t *plan = NULL;
+        axiam_error_t err;
+        TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_ERR_NETWORK, axiam_mgmt_plan(c, &m, &plan, &err), held);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_MGMT_ERR_VALIDATION, axiam_mgmt_error_class(&err), held);
+        TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err.message, "tenant_scope"), err.message);
+        TEST_ASSERT_NULL(plan);
+        axiam_client_free(c);
+    }
+}
 
 int main(void) {
     UNITY_BEGIN();
@@ -1149,5 +1173,6 @@ int main(void) {
     RUN_TEST(test_binding_failure_reports_the_remaining_pending_count);
     RUN_TEST(test_existing_binding_not_named_by_the_manifest_is_untouched);
     RUN_TEST(test_an_empty_tenant_scope_differs_from_an_absent_one);
+    RUN_TEST(test_a_tenant_scope_that_cannot_be_carried_fails_the_plan);
     return UNITY_END();
 }

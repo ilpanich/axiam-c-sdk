@@ -34,11 +34,11 @@ axiam_error_kind_t axiam_device_authorize(axiam_client_t *client, const char *sc
                                           axiam_device_authorization_t *out,
                                           axiam_error_t *err) {
     axiam_error_reset(err);
-    if (!out) {
+    if (out) memset(out, 0, sizeof(*out));
+    if (!client || !out) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
         return AXIAM_ERR_NETWORK;
     }
-    memset(out, 0, sizeof(*out));
     if (oidc_client_unusable(client, err)) return AXIAM_ERR_NETWORK;
 
     const char *client_id = oidc_require_client_id(client, "device_authorize", err);

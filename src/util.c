@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,7 +11,7 @@ long axiam_long_clamped(double d, long lo, long hi) {
      * undefined behaviour. (double)LONG_MAX rounds up to 2^63, hence >= and not >. */
     if (d >= (double)hi) return hi;
     if (d <= (double)lo) return lo;
-    return d == d ? (long)d : 0; /* NaN, which JSON cannot spell */
+    return isnan(d) ? 0 : (long)d; /* JSON cannot spell NaN */
 }
 
 char *axiam_strdup0(const char *s) {

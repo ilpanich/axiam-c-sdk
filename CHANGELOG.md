@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: a manifest plan never drops a tenant scope it cannot carry (CONTRACT §27.6.1)
+
+- When a role's existing assignment has an empty `tenant_scope`, or one with an item that is no
+  string, `axiam_mgmt_plan()` now refuses a plan that would carry it to a new assignment. Before,
+  an empty one was left out, which gives the role every tenant it reaches. An AXIAM server does not
+  store an empty scope, so no change is expected in practice.
+
 ### Fixed: a key-exchange group the TLS library cannot name reads `"unknown"` (CONTRACT §6.2 rule 5)
 
 - **Upgrade note:** after a request over TLS, `axiam_client_negotiated_key_exchange_group()` now
