@@ -8,7 +8,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed: a manifest apply treats a `404` on an unassign as removed
 
-- A 1.75 server answers `404` when a role is unassigned on a scope the subject does not hold it on.
+- AXIAM 1.8.0 or later answers `404` when a role is unassigned on a scope the subject does not hold it on.
   `axiam_mgmt_apply` counts that as removed, for a remove and for the first half of an `inherit`
   change, and goes on; other errors are reported as before. Only AXIAM's own `404` (a JSON object
   whose `error` is `not_found`) counts: a proxy's page, an empty body or a `404` from a session
@@ -27,7 +27,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`require_v2`, off by default), `AXIAM_WEBHOOK_SIGNATURE_V1`/`_V2`. No struct layout or existing
   signature changes. `axiam_webhook_verify` and `_verify_at` still check `v1` only.
 - **Behaviour changes:** `axiam_webhook_verify_headers` no longer returns unsigned header values:
-  after `v1` (every server older than 1.75) `delivery_id` is `NULL` and `event_type` is the body's
+  after `v1` (every server older than AXIAM 1.8.0) `delivery_id` is `NULL` and `event_type` is the body's
   `event` member, which **may be `NULL`** (AXIAM's user events have no such member; do not read
   `X-Axiam-Event` instead, upgrade the server first). A stale delivery is now reported as stale before its signature is checked.
 - Deduplicate on webhook plus `delivery_id` from a `v2` result only: claim it atomically with a
@@ -183,8 +183,8 @@ contract and does not claim conformance to 1.75.
 - **SSF receivers** need a synchronized clock, and a pluggable replay store is asked to keep
   entries for the window plus 600 seconds.
 - **Manifests:** `apply` now **removes** assignments that a manifest does not list for a role it
-  names. Run `plan` and read `bindings` before applying. Moving a role needs a server that
-  implements contract 1.75.
+  names. Run `plan` and read `bindings` before applying. Moving a role needs AXIAM
+  1.8.0 or later.
 - An ID token whose `sub` is missing or not a non-empty string is refused (`invalid_signature`),
   and so is a logout token carrying an empty or non-string `sid` or `sub`.
 - A manifest with two roles, groups or service accounts of one name under different keys is refused

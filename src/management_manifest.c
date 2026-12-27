@@ -1567,7 +1567,7 @@ static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_pl
 
     if (rc != AXIAM_OK && pb->action == AXIAM_MGMT_BINDING_CREATE && err &&
         err->transport_cause == 409)
-        prefix_message(err, "several scopes for one role need a contract 1.75 server");
+        prefix_message(err, "several scopes for one role need AXIAM 1.8.0 or later");
 
     if (rc != AXIAM_OK && pb->action == AXIAM_MGMT_BINDING_UPDATE && !removed)
         prefix_message(err, "the previous assignment was already gone; "

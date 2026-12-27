@@ -20,7 +20,7 @@ end-to-end requires a reachable AXIAM server at the configured base URL.
 | [`account_lifecycle.c`](account_lifecycle.c) | The calls a user makes about their own account (§25): voluntary and forced TOTP enrolment, email verification, and a password reset that discloses nothing about whether the address exists. |
 | [`par_login.c`](par_login.c) | Pushed authorization requests (§26, RFC 9126): the push answers **201**, and the redirect carries exactly `client_id` and `request_uri`. |
 | [`management_basics.c`](management_basics.c) | The §27 management operations, one call at a time. |
-| [`management_manifest.c`](management_manifest.c) | The §27.6 manifest: plan, then apply; one role on several resources. An assignment of a listed role on an unlisted scope is **removed**; moving a role needs a contract 1.75 server. |
+| [`management_manifest.c`](management_manifest.c) | The §27.6 manifest: plan, then apply; one role on several resources. An assignment of a listed role on an unlisted scope is **removed**; moving a role needs AXIAM 1.8.0 or later. |
 | [`device_mtls_provisioning.c`](device_mtls_provisioning.c) | Issue a device certificate and sign in with it (§6.1). |
 | [`version_compatibility.c`](version_compatibility.c) | The C standard floor the headers enforce. |
 | [`reactor.c`](reactor.c) | A §22 reactor on the SDK's protocol core (§22.11): the §8b broker-URL guard, the §22.14 binding table, and the runtime driven over a transport skeleton you replace with your own AMQP client |

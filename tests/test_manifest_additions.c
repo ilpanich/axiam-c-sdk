@@ -311,7 +311,7 @@ static void test_a_refused_assign_sends_no_unassign(void) {
     axiam_mgmt_manifest_entity_t entities[3];
     axiam_mgmt_manifest_t m = move_manifest(entities, ON_RES1, 1);
     mount_move("[" ON_OLD "}]");
-    mgmt_mount_next(409, "{}"); /* a server older than 1.75 */
+    mgmt_mount_next(409, "{}"); /* a server older than AXIAM 1.8.0 */
 
     axiam_client_t *c = mgmt_signed_in_client();
     int before = mgmt_request_count();
@@ -319,7 +319,7 @@ static void test_a_refused_assign_sends_no_unassign(void) {
     axiam_error_t err;
     TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err));
     TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_ERR_CONFLICT, axiam_mgmt_error_class(&err));
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err.message, "1.75"), err.message);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err.message, "AXIAM 1.8.0 or later"), err.message);
     TEST_ASSERT_EQUAL_INT(before + 5, mgmt_request_count());
     TEST_ASSERT_EQUAL_INT(0, (int) report.restore_attempted);
     TEST_ASSERT_EQUAL_INT(1, (int) report.bindings_remaining);
@@ -348,7 +348,7 @@ static void test_a_refused_unassign_stops_and_names_what_remains(void) {
     axiam_client_free(c);
 }
 
-/* S2-R6: a 1.75 server answers 404 for a role the subject does not hold on that scope.
+/* S2-R6: AXIAM 1.8.0 or later answers 404 for a role the subject does not hold on that scope.
  * For apply that is "already removed": the step is done and the run goes on. */
 static void test_a_404_on_an_unassign_counts_as_removed(void) {
     axiam_mgmt_manifest_entity_t entities[3];

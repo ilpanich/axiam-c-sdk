@@ -54,7 +54,7 @@ int main(void) {
      * One role on several scopes: the auditors hold `auditor` on two folders. The list is
      * complete for each role it names, so an assignment of `auditor` to the group on any
      * other resource, or tenant-wide, is planned as a REMOVE. Read the plan first. Moving
-     * a role this way needs a server that implements contract 1.75.
+     * a role this way needs AXIAM 1.8.0 or later.
      */
     static const axiam_mgmt_role_binding_t auditor_bindings[] = {
         { .role_key = "auditor", .resource_key = "payroll" },

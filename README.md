@@ -926,7 +926,7 @@ AXIAM signs every delivery:
 `v2` covers the delivery id and the event type; `v1` covers neither. After a secret change the server
 signs with the new and the previous secret until the grace window ends.
 
-Pass the `X-Axiam-Delivery` and `X-Axiam-Event` headers. When your AXIAM server is 1.75 or later,
+Pass the `X-Axiam-Delivery` and `X-Axiam-Event` headers. When your server is AXIAM 1.8.0 or later,
 switch on `require_v2`: without it, somebody who captured a delivery can strip the new signature and
 replay the body for up to five minutes under another delivery id.
 
@@ -946,7 +946,7 @@ axiam_sensitive_t *secret = axiam_sensitive_new(getenv("AXIAM_WEBHOOK_SECRET"));
 axiam_webhook_options_t opts = AXIAM_WEBHOOK_OPTIONS_INIT;
 opts.delivery_id = axiam_kv_get(headers, "X-Axiam-Delivery");
 opts.event_type = axiam_kv_get(headers, "X-Axiam-Event");
-opts.require_v2 = 1; /* server 1.75 or later */
+opts.require_v2 = 1; /* AXIAM 1.8.0 or later */
 
 const char *signature = axiam_kv_get(headers, "X-Axiam-Signature");
 axiam_webhook_event_t ev;
@@ -2311,7 +2311,7 @@ axiam_mgmt_plan_free(plan);
   that list is complete: `apply` **removes** an assignment of the role on a resource (or
   tenant-wide) that the manifest does not list (`AXIAM_MGMT_BINDING_REMOVE`). Run `plan` first
   and read it. No entity is ever deleted, and a role `roles[]` does not name is left alone.
-- **A move assigns first, then removes**, so it needs a server that implements contract 1.75.
+- **A move assigns first, then removes**, so it needs AXIAM 1.8.0 or later.
   An older one answers `409` to the assignment; `apply` stops and nothing is removed.
 - A new assignment of a role the subject already holds carries that role's `tenant_scope`; if
   its assignments carry different ones, `plan` fails. A role the subject does not hold yet is
@@ -2381,7 +2381,7 @@ states, reported as data.** One scope holds one assignment, so the change is
 unassign-then-assign; when the assign half fails, `apply()` attempts to restore the previous
 assignment and sets `restore_attempted` and `restore_succeeded` on the report.
 
-A `404` on an unassign means the assignment is already gone (a 1.75 server answers it for a scope
+A `404` on an unassign means the assignment is already gone (AXIAM 1.8.0 or later answers it for a scope
 the subject does not hold the role on): `axiam_mgmt_apply()` counts the step as done and goes on, and
 restores nothing it did not remove. The response does not tell an unknown role or subject apart from
 that, and none of them leaves anything to remove. Every other error is reported as before, and a
