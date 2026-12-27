@@ -16,6 +16,7 @@
 
 #include "axiam/axiam.h"
 #include "axiam/management_manifest.h"
+#include "example_print.h"
 
 static const char *env_or(const char *key, const char *fallback) {
     const char *v = getenv(key);
@@ -84,7 +85,7 @@ int main(void) {
      */
     axiam_error_t err;
     if (axiam_mgmt_manifest_validate(&manifest, &err) != AXIAM_OK) {
-        fprintf(stderr, "manifest is not applicable: %s\n", err.message);
+        fprintf(stderr, "manifest is not applicable: %s\n", ex_printable(err.message));
         return 2;
     }
 
@@ -95,12 +96,12 @@ int main(void) {
 
     axiam_client_t *c = axiam_client_new(cfg, &err);
     axiam_client_config_free(cfg);
-    if (!c) { fprintf(stderr, "client: %s\n", err.message); return 1; }
+    if (!c) { fprintf(stderr, "client: %s\n", ex_printable(err.message)); return 1; }
 
     axiam_login_result_t login;
     if (axiam_login(c, env_or("AXIAM_ADMIN", "admin@example.com"),
                     env_or("AXIAM_PASSWORD", "secret"), &login, &err) != AXIAM_OK) {
-        fprintf(stderr, "login: %s\n", err.message);
+        fprintf(stderr, "login: %s\n", ex_printable(err.message));
         axiam_client_free(c);
         return 1;
     }
@@ -114,7 +115,7 @@ int main(void) {
      */
     axiam_mgmt_plan_t *plan = NULL;
     if (axiam_mgmt_plan(c, &manifest, &plan, &err) != AXIAM_OK) {
-        fprintf(stderr, "plan: %s\n", err.message);
+        fprintf(stderr, "plan: %s\n", ex_printable(err.message));
         axiam_client_free(c);
         return 2;
     }
@@ -168,7 +169,7 @@ int main(void) {
     if (rc != AXIAM_OK) {
         /* -1 in one of the two indexes: the failure was in the other phase. */
         printf("FAILED at change %ld, binding %ld: %s\n", report.failed, report.failed_binding,
-               err.message);
+               ex_printable(err.message));
         printf("%zu change(s) and %zu binding change(s) never attempted\n", report.remaining,
                report.bindings_remaining);
         axiam_mgmt_apply_report_dispose(&report);
