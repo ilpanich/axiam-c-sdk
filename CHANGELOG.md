@@ -8,6 +8,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed: what the last review found
 
+- A role manifest resource with a `description` no longer reports an update on every plan. The
+  server stores no description for a resource, so it is not compared.
+
 - With a transport of your own, a logout overtaken by a newer sign-in no longer sends the logout
   request, which would have carried and ended the newer session; it reports an authentication error.
 - The guards wipe their copies of the access token and the CSRF cookie before freeing them.

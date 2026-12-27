@@ -103,7 +103,8 @@ typedef struct axiam_mgmt_manifest_entity {
     axiam_mgmt_manifest_kind_t kind; /**< What sort of object this is. */
     const char *key;                 /**< Manifest-local identity, unique within its kind. */
     const char *name;                /**< The name the server knows it by; also the match key. */
-    const char *description;         /**< Human-readable description; may be NULL. */
+    const char *description;         /**< Human-readable description; may be NULL. Ignored
+                                          for a resource: the server stores none. */
     const char *resource_type;       /**< For a resource: its `resource_type`. */
     const char *action;              /**< For a permission: the action it names. */
     int is_global;                   /**< For a role: whether it applies tenant-wide. */

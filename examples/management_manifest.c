@@ -60,6 +60,7 @@ int main(void) {
         { .role_key = "auditor", .resource_key = "payroll" },
         { .role_key = "auditor", .resource_key = "invoices" },
     };
+    /* A resource takes no description: the server stores none. */
     axiam_mgmt_manifest_entity_t entities[] = {
         { .kind = AXIAM_MGMT_MANIFEST_GROUP, .key = "auditors", .name = "auditors",
           .description = "Internal audit", .roles = auditor_bindings, .roles_count = 2 },
@@ -68,11 +69,11 @@ int main(void) {
         { .kind = AXIAM_MGMT_MANIFEST_PERMISSION, .key = "docs.read", .name = "documents:read",
           .description = "Read documents", .action = "documents:read" },
         { .kind = AXIAM_MGMT_MANIFEST_RESOURCE, .key = "payroll", .name = "payroll",
-          .description = "Payroll folder", .resource_type = "folder", .depends_on = "root" },
+          .resource_type = "folder", .depends_on = "root" },
         { .kind = AXIAM_MGMT_MANIFEST_RESOURCE, .key = "invoices", .name = "invoices",
-          .description = "Invoices folder", .resource_type = "folder", .depends_on = "root" },
+          .resource_type = "folder", .depends_on = "root" },
         { .kind = AXIAM_MGMT_MANIFEST_RESOURCE, .key = "root", .name = "acme",
-          .description = "Org root", .resource_type = "organization" },
+          .resource_type = "organization" },
     };
     axiam_mgmt_manifest_t manifest = { entities, sizeof entities / sizeof entities[0] };
 

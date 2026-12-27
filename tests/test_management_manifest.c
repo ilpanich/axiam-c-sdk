@@ -439,6 +439,8 @@ static void drive_kind(axiam_mgmt_manifest_kind_t kind, const char *list_page,
     e.action = "thing";
     e.resource_type = "folder";
     e.description = "wanted";
+    /* The server stores no description for a resource, so only metadata can drift there. */
+    if (kind == AXIAM_MGMT_MANIFEST_RESOURCE) e.metadata_json = "{\"owner\":\"a\"}";
     axiam_mgmt_manifest_t m = { &e, 1 };
     axiam_mgmt_apply_report_t report;
 
@@ -453,6 +455,30 @@ static void drive_kind(axiam_mgmt_manifest_kind_t kind, const char *list_page,
 #define OBJ(extra_fields) \
     "{\"created_at\":\"x\",\"updated_at\":\"x\",\"id\":\"" UUID "\"," \
     "\"tenant_id\":\"" UUID "\"" extra_fields "}"
+
+/* A Resource has no description on the server: stating one in the manifest must not make
+ * every plan report an update (§27.6 rule 6: apply, then plan, is all unchanged). */
+static void test_a_described_resource_converges(void) {
+    mgmt_mount(200, "{\"items\":[" OBJ(",\"name\":\"thing\",\"resource_type\":\"folder\",\"metadata\":{}")
+                    "],\"total\":1}");
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_manifest_entity_t e;
+    memset(&e, 0, sizeof e);
+    e.kind = AXIAM_MGMT_MANIFEST_RESOURCE;
+    e.key = "k";
+    e.name = "thing";
+    e.resource_type = "folder";
+    e.description = "wanted";
+    axiam_mgmt_manifest_t m = { &e, 1 };
+    axiam_mgmt_plan_t *plan = NULL;
+
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_mgmt_plan(c, &m, &plan, &err));
+    TEST_ASSERT_EQUAL_INT(0, (int) plan->pending);
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_CHANGE_UNCHANGED, plan->changes[0].action);
+    axiam_mgmt_plan_free(plan);
+    axiam_client_free(c);
+}
 
 static void test_a_resource_is_created(void) {
     drive_kind(AXIAM_MGMT_MANIFEST_RESOURCE, EMPTY_PAGE,
@@ -610,6 +636,7 @@ int main(void) {
     RUN_TEST(test_omission_is_never_deletion);
     RUN_TEST(test_plan_free_tolerates_null);
     RUN_TEST(test_validate_rejects_null);
+    RUN_TEST(test_a_described_resource_converges);
     RUN_TEST(test_a_resource_is_created);
     RUN_TEST(test_a_drifted_resource_is_updated);
     RUN_TEST(test_a_role_is_created);

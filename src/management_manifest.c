@@ -947,8 +947,11 @@ static axiam_error_kind_t plan_pinned(axiam_client_t *c, const axiam_mgmt_manife
              * plan report a change and every apply overwrite work nobody claimed.
              * §27.6.1 item 1: a resource's metadata drifts on JSON VALUE equality of
              * the whole object, never a key-by-key merge. */
-            int drifted = (e->description && (!found->description
-                                              || strcmp(e->description, found->description) != 0))
+            /* The server stores no description for a resource, so none is compared:
+             * it would never converge (§27.6 rule 6). */
+            int drifted = (e->kind != AXIAM_MGMT_MANIFEST_RESOURCE && e->description
+                           && (!found->description
+                               || strcmp(e->description, found->description) != 0))
                         || (e->kind == AXIAM_MGMT_MANIFEST_RESOURCE
                             && metadata_differs(e->metadata_json, found->metadata));
             plan->changes[i].action = drifted ? AXIAM_MGMT_CHANGE_UPDATE
