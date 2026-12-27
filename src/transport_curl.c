@@ -362,8 +362,9 @@ struct curl_slist *axiam_curl_ctx_take_cookies(void *vctx) {
 }
 
 void axiam_curl_ctx_adopt_locked(void *vctx, const struct curl_slist *staged) {
-    static const char *const SESSION[] = {"axiam_access", "axiam_refresh", "axiam_csrf",
-                                          "axiam_fed_bind"};
+    /* Not the federation binding cookie, under either name: it belongs to a federated sign-in
+     * still to be completed (§12.1 rule 12b). A logout clears it with everything else. */
+    static const char *const SESSION[] = {"axiam_access", "axiam_refresh", "axiam_csrf"};
     curl_ctx_t *ctx = vctx;
     struct curl_slist *held = jar_list(ctx->curl);
     curl_easy_setopt(ctx->curl, CURLOPT_COOKIELIST, "ALL");

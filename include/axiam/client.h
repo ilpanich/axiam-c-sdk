@@ -294,7 +294,10 @@ axiam_error_kind_t axiam_refresh(axiam_client_t *client, axiam_error_t *err);
  *
  * A refresh already in flight is waited for. With the bundled transport, a session whose
  * access cookie has expired (or whose logout is answered 401) is refreshed once, privately, and
- * logged out once; a refused refresh (401) means the session had already ended and is AXIAM_OK.
+ * logged out once. A refresh already in flight that fails, with 401 too, still lets the logout
+ * be sent once with the token held. Only a 204 of the logout is AXIAM_OK: a refused refresh of
+ * its own is an error, because it does not prove that the session is over. After an error, do
+ * not tell the person that they are signed out.
  *
  * A logout ends only a session this client's own sign-in created. After
  * axiam_authenticate_device() the token names no session at the server: it is dropped, nothing

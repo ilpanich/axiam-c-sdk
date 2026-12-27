@@ -395,6 +395,10 @@ int main(void) {
   `axiam_authenticate_device()` there is no session at the server: the token is dropped, nothing is
   sent and the call succeeds. An application that holds a refresh token from CIBA or the device
   grant ends that grant with `axiam_revoke()`.
+- **Only a `204` of the logout is success.** A refused refresh is an error too: it does not prove
+  that the session is over. A refresh already in flight that fails still lets the logout be sent
+  once with the token held. **After a failed `axiam_logout()` do not tell the person that they are
+  signed out**: say that the sign-out could not be confirmed. The client holds nothing either way.
 
 ## TLS & mTLS
 
@@ -959,25 +963,33 @@ if (st != AXIAM_WEBHOOK_OK) {
     fprintf(stderr, "webhook rejected: %s\n", axiam_webhook_status_str(st));
 } else {
     /* Deduplicate on (this webhook, ev.delivery_id), from a v2 result only.
-     * store_claim/store_extend/store_release stand for your own store;
+     * store_claim/store_is_done/store_done/store_release stand for your own store;
      * store_claim is a set-if-absent with an expiry. */
     const char *key = version == AXIAM_WEBHOOK_SIGNATURE_V2 ? ev.delivery_id : NULL;
-    if (!key || store_claim("orders-webhook", key, 60)) { /* short lease */
-        if (handle_event(ev.event_type, ev.body, ev.body_len) == 0) {
-            if (key) store_extend("orders-webhook", key, 24 * 60 * 60);
-        } else if (key) {
-            store_release("orders-webhook", key); /* let the retry run */
-        }
+    int http_status = 200;
+    if (key && !store_claim("orders-webhook", key, 30)) { /* short lease */
+        /* Done: 200, without doing the work again. Still in progress: 503. */
+        http_status = store_is_done("orders-webhook", key) ? 200 : 503;
+    } else if (handle_event(ev.event_type, ev.body, ev.body_len) == 0) {
+        if (key) store_done("orders-webhook", key, 24 * 60 * 60);
+    } else {
+        if (key) store_release("orders-webhook", key); /* let the retry run */
+        http_status = 500;
     }
+    respond(http_status); /* your web framework */
     axiam_webhook_event_dispose(&ev);
 }
 axiam_sensitive_free(secret);
 ```
 
 **Deduplication.** The SDK ships no store. The key is the webhook plus `ev.delivery_id`, only from a
-result verified with `v2`; keep it at least as long as the webhook retries and never less than
-24 hours. Never key on the signature, `t` or the body. With a
-`v1` result there is no safe key. Give each webhook its own secret.
+result verified with `v2`. A key that is **done** is answered `2xx` without doing the work again. One
+that is **in progress** is answered `503`, so that the sender tries again. A **new** one is claimed
+atomically with a short lease, then the work is done, then the key is marked done and kept at least
+as long as the webhook retries and never less than 24 hours; release it on failure. The server
+retries at most `retry_policy.max_retries` times (5 by default, possibly 0), so the lease must be
+shorter than the retry time that remains. Never key on the signature, `t` or the body. With a `v1`
+result there is no safe key. Give each webhook its own secret.
 
 After `v1`, `ev.delivery_id` is `NULL` and `ev.event_type` is the body's `event` member. **It may be
 `NULL`**: AXIAM's user events have no `event` member. Do not read `X-Axiam-Event` instead, which `v1`

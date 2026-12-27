@@ -6,6 +6,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed: only a confirmed logout is success (CONTRACT §9 rule 9, contract 1.75)
+
+- **Upgrade note:** `axiam_logout()` now returns an error when the refresh it needs is refused with
+  `401` (before: `AXIAM_OK`), and for any answer of the logout other than `204`. The client is
+  cleared either way. After an error, do not tell the person that they are signed out.
+- A refresh already in flight that is answered `401` no longer ends the call: the logout is sent
+  once with the access token held.
+
+### Fixed: a sign-in keeps the federation binding cookie under both its names
+
+- With the bundled transport, a sign-in dropped `axiam_fed_bind` but kept `__Host-axiam_fed_bind`.
+  It now keeps both; a logout still clears every cookie.
+
+### Changed: webhook test vectors and the deduplication example (contract 1.75)
+
+- The 40 shared signature vectors are vendored. The README example answers `503` for a delivery
+  still in progress.
+
 ### Fixed: a manifest apply treats a `404` on an unassign as removed
 
 - AXIAM 1.8.0 or later answers `404` when a role is unassigned on a scope the subject does not hold it on.

@@ -1725,8 +1725,19 @@ static axiam_error_kind_t logout_status(int rc, const axiam_http_response_t *res
     return kind;
 }
 
+/* Only a 204 of the logout is success (§9 rule 9). */
+static axiam_error_kind_t logout_answer(int rc, const axiam_http_response_t *resp,
+                                        const char *context, axiam_error_t *err) {
+    if (rc == 0 && resp->status >= 200 && resp->status < 300 && resp->status != 204) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, resp->status, context);
+        return AXIAM_ERR_NETWORK;
+    }
+    return logout_status(rc, resp, context, err);
+}
+
 /* The one private refresh of a logout. Returns 1 to go on to the logout request; 0 when the
- * logout is over, with *out saying how. A refused refresh means the session already ended. */
+ * logout is over, with *out saying how. A refused refresh is a failure like any other: it does
+ * not prove that the session is over. */
 static int refresh_detached(axiam_client_t *c, detached_t *held, axiam_error_kind_t *out,
                             axiam_error_t *err) {
     /* A transport of the caller's own has one jar: once another sign-in used it, the cookies
@@ -1742,15 +1753,11 @@ static int refresh_detached(axiam_client_t *c, detached_t *held, axiam_error_kin
     axiam_http_response_t resp;
     int rc = detached_post(c, held, "/api/v1/auth/refresh", held->refresh_body, &resp);
     int go_on = 0;
-    if (rc == 0 && resp.status == 401) {
-        *out = AXIAM_OK;
-    } else {
-        *out = logout_status(rc, &resp, "logout failed: the session could not be refreshed", err);
-        if (*out == AXIAM_OK) {
-            const char *csrf = axiam_kv_get(resp.headers, "X-CSRF-Token");
-            if (csrf) held->headers = with_header(held->headers, "X-CSRF-Token", csrf);
-            go_on = 1;
-        }
+    *out = logout_status(rc, &resp, "logout failed: the session could not be refreshed", err);
+    if (*out == AXIAM_OK) {
+        const char *csrf = axiam_kv_get(resp.headers, "X-CSRF-Token");
+        if (csrf) held->headers = with_header(held->headers, "X-CSRF-Token", csrf);
+        go_on = 1;
     }
     axiam_http_response_dispose(&resp);
     return go_on;
@@ -1785,10 +1792,8 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
             refreshed = 1;
             if (status >= 200 && status < 300) {
                 if (csrf) held.headers = with_header(held.headers, "X-CSRF-Token", csrf);
-            } else if (status == 401) {
-                send = 0; /* the session already ended */
             } else {
-                /* A 5xx or no answer: the token held may still be good, so try it once. */
+                /* A 401, a 5xx or no answer: the token held may still be good, so try it once. */
                 refresh_failed = status == 0 ? AXIAM_ERR_NETWORK
                                              : axiam_error_kind_from_http_status(status);
                 axiam_error_set(err, refresh_failed, status,
@@ -1810,7 +1815,7 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
     if (send && refresh_failed != AXIAM_OK) {
         axiam_http_response_t resp;
         int rc = detached_post(client, &held, "/api/v1/auth/logout", NULL, &resp);
-        if (rc == 0 && resp.status >= 200 && resp.status < 300) axiam_error_reset(err);
+        if (rc == 0 && resp.status == 204) axiam_error_reset(err);
         else kind = refresh_failed;
         axiam_http_response_dispose(&resp);
     } else if (send) {
@@ -1820,11 +1825,11 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
             axiam_http_response_dispose(&resp);
             if (refresh_detached(client, &held, &kind, err)) {
                 rc = detached_post(client, &held, "/api/v1/auth/logout", NULL, &resp);
-                kind = logout_status(rc, &resp, "logout failed", err);
+                kind = logout_answer(rc, &resp, "logout failed", err);
                 axiam_http_response_dispose(&resp);
             }
         } else {
-            kind = logout_status(rc, &resp, "logout failed", err);
+            kind = logout_answer(rc, &resp, "logout failed", err);
             axiam_http_response_dispose(&resp);
         }
     }

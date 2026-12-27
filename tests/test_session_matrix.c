@@ -1247,7 +1247,7 @@ static void row17_refused(const char *logout_reply, const char *refresh_reply,
 
 static void test_row17_a_logout_answered_401_refreshes_once(void) {
     row17_refused(STATUS("401 No"), ROTATED, AXIAM_OK, 2);
-    row17_refused(STATUS("401 No"), STATUS("401 No"), AXIAM_OK, 1);
+    row17_refused(STATUS("401 No"), STATUS("401 No"), AXIAM_ERR_AUTH, 1);
     row17_refused(STATUS("401 No"), STATUS("500 No"), AXIAM_ERR_NETWORK, 1);
 }
 
@@ -1282,9 +1282,49 @@ static void row17_in_flight(const char *refresh_reply, axiam_error_kind_t want,
 
 static void test_row17_a_logout_waits_for_the_refresh_in_flight(void) {
     row17_in_flight(ROTATED, AXIAM_OK, "X-CSRF-Token: csrf-r");
-    row17_in_flight(STATUS("401 No"), AXIAM_OK, NULL);
+    /* A refused refresh in flight is a failed one like any other: the logout goes out. */
+    row17_in_flight(STATUS("401 No"), AXIAM_OK, "X-CSRF-Token: csrf-a");
     /* The refresh failed: the logout still goes out, with the token held. */
     row17_in_flight(STATUS("500 No"), AXIAM_OK, "X-CSRF-Token: csrf-a");
+}
+
+/* Only a 204 of the logout is success (contract 1.75). */
+static void test_row17_only_a_204_is_success(void) {
+    const char *replies[] = {STATUS("200 OK"), STATUS("202 Accepted")};
+    for (int i = 0; i < 2; i++) {
+        server_start();
+        rule("/api/v1/auth/login", LOGIN_A);
+        rule("/api/v1/auth/logout", replies[i]);
+        TEST_ASSERT_EQUAL_INT(AXIAM_OK, login_as("a"));
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, do_logout());
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, check("after"));
+        server_stop();
+    }
+}
+
+/* A password sign-in between a federated start and its completion keeps the binding cookie,
+ * under either of its two names (§12.1 rule 12b). */
+static void test_a_sign_in_keeps_the_binding_cookie(void) {
+    server_start();
+    rule("/api/v1/auth/federation/oidc/start",
+         "HTTP/1.1 200 OK\r\nConnection: close\r\n"
+         "Set-Cookie: axiam_fed_bind=bound; Path=/; HttpOnly\r\n"
+         "Content-Length: 68\r\n\r\n{\"authorize_url\":\"https://idp/a\",\"state\":\"st\",\"expires_in_secs\":600}");
+    rule("/api/v1/auth/login", LOGIN_A);
+    rule("/api/v1/auth/federation/oidc/callback", STATUS("401 No"));
+    axiam_error_t err;
+    axiam_sso_start_result_t started;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK,
+                          axiam_sso_start(client, "fed-1", "https://app.test/cb", &started, &err));
+    axiam_sso_start_result_dispose(&started);
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, login_as("a"));
+    axiam_sso_complete_result_t done;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH,
+                          axiam_sso_complete(client, "the-code", "st", &done, &err));
+    const char *sent_completion = got("/api/v1/auth/federation/oidc/callback", 0);
+    TEST_ASSERT_NOT_NULL(sent_completion);
+    TEST_ASSERT_NOT_NULL(strstr(sent_completion, "axiam_fed_bind=bound"));
+    server_stop();
 }
 
 /* Headers, then a body that never comes: each of the three ends at its deadline. */
@@ -1712,6 +1752,8 @@ int main(void) {
     RUN_TEST(test_row17_a_logout_answered_401_refreshes_once);
     RUN_TEST(test_row17_a_logout_waits_for_the_refresh_in_flight);
     RUN_TEST(test_row17_a_refused_logout_refreshes_once_on_a_custom_transport);
+    RUN_TEST(test_row17_only_a_204_is_success);
+    RUN_TEST(test_a_sign_in_keeps_the_binding_cookie);
     RUN_TEST(test_a_session_call_answered_401_is_refreshed_and_replayed_once);
     RUN_TEST(test_a_session_call_is_replayed_no_more_than_once);
     RUN_TEST(test_row05_a_login_before_a_management_replay_stops_it);
