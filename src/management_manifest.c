@@ -1194,6 +1194,16 @@ SCAN_NETWORK(scan_profiles, network_reply_profile_page,
              axiam_network_list_profiles(c, &req, &p, err))
 #undef ID
 
+/* The next free entry of `plan->network`, which holds `capacity` of them, counted and marked as
+ * `item`; NULL when it is full. */
+static axiam_mgmt_planned_network_t *next_network(axiam_mgmt_plan_t *plan, size_t capacity,
+                                                  axiam_mgmt_network_item_t item) {
+    if (plan->network_count >= capacity) return NULL;
+    axiam_mgmt_planned_network_t *n = &plan->network[plan->network_count++];
+    n->item = item;
+    return n;
+}
+
 /*
  * Read the tenant's policy, segments and profiles -- `get_policy`, `list_segments` and
  * `list_profiles`, each segment and profile list walked to exhaustion (§27.4 rule 4) -- and
@@ -1255,6 +1265,11 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
     axiam_mgmt_planned_network_t *first_segment = &plan->network[plan->network_count];
     for (size_t i = 0; i < nseg; i++) {
         const axiam_mgmt_network_segment_spec_t *spec = ordered[i];
+        axiam_mgmt_planned_network_t *n = next_network(plan, total, AXIAM_MGMT_NETWORK_SEGMENT);
+        if (!n) {
+            rc = refuse(err, "manifest: invalid network arguments");
+            goto done;
+        }
         axiam_mgmt_network_segment_response_t *found = NULL;
         for (size_t k = 0; segs && k < segs->count; k++) {
             axiam_mgmt_network_segment_response_t *r = segs->items[k];
@@ -1265,8 +1280,6 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
                 break;
             }
         }
-        axiam_mgmt_planned_network_t *n = &plan->network[plan->network_count++];
-        n->item = AXIAM_MGMT_NETWORK_SEGMENT;
         n->segment_spec = spec;
         n->read_segment = found;
         n->action = !found ? AXIAM_MGMT_CHANGE_CREATE
@@ -1280,7 +1293,12 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
     for (size_t i = 0; i < nseg; i++) {
         const axiam_mgmt_network_profile_spec_t *pspec = profile_spec_for(m, ordered[i]->key);
         if (!pspec) continue;
-        axiam_mgmt_planned_network_t *owner = &first_segment[i];
+        const axiam_mgmt_planned_network_t *owner = &first_segment[i];
+        axiam_mgmt_planned_network_t *n = next_network(plan, total, AXIAM_MGMT_NETWORK_PROFILE);
+        if (!n) {
+            rc = refuse(err, "manifest: invalid network arguments");
+            goto done;
+        }
         axiam_mgmt_network_reply_profile_t *found = NULL;
         for (size_t k = 0; owner->read_segment && profs && k < profs->count; k++) {
             axiam_mgmt_network_reply_profile_t *r = profs->items[k];
@@ -1290,8 +1308,6 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
                 break;
             }
         }
-        axiam_mgmt_planned_network_t *n = &plan->network[plan->network_count++];
-        n->item = AXIAM_MGMT_NETWORK_PROFILE;
         n->segment_spec = ordered[i];
         n->profile_spec = pspec;
         n->read_segment = owner->read_segment; /* borrowed: the SEGMENT item owns it */
@@ -1318,18 +1334,17 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
                          "network profile for \"%s\": the server holds a %s whose value is unknown to "
                          "this SDK, and the manifest does not state it; stating it is the only "
                          "way to update the profile", pspec->segment, member);
-                free(ordered);
-                axiam_mgmt_network_segment_response_page_free(segs);
-                axiam_mgmt_network_reply_profile_page_free(profs);
-                return refuse(err, msg);
+                rc = refuse(err, msg);
+                goto done;
             }
         }
     }
 
+done:
     free(ordered);
     axiam_mgmt_network_segment_response_page_free(segs);
     axiam_mgmt_network_reply_profile_page_free(profs);
-    return AXIAM_OK;
+    return rc;
 }
 
 /* ---------------------------------------------------------------- */
