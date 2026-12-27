@@ -86,6 +86,10 @@ axiam_error_kind_t axiam_guard_init(axiam_client_t *client, axiam_error_t *err);
  * (action, resource_id[, scope]) for that caller as subject. Returns an
  * axiam_guard_status_t. scope may be NULL.
  *
+ * The check names the request's user as subject, not the account your
+ * application signed in with. That account therefore needs the `authz:check_as`
+ * permission (§11.2 rule 13); without it every check is refused (403).
+ *
  * A UMA permission token (admitted only with accept_permission_tokens) is DENIED, with no
  * check request, unless an unexpired entry of its `permissions` names `resource_id` and lists
  * `action`; when one does, the server check still decides (§11.2 rule 12).

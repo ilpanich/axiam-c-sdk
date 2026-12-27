@@ -73,7 +73,7 @@ static int slice_eq(const char *s, size_t len, const char *lit) {
 /* Strict non-negative decimal parse. Returns 1 on success. Any non-digit, an
  * empty slice, or an out-of-range value is a parse failure (never a silent 0). */
 static int parse_unix_seconds(const char *s, size_t len, long long *out) {
-    if (len == 0 || len > 19) return 0;
+    if (len == 0) return 0;
     long long v = 0;
     for (size_t i = 0; i < len; i++) {
         if (s[i] < '0' || s[i] > '9') return 0;
@@ -149,7 +149,7 @@ static axiam_webhook_status_t check_mac(const axiam_sensitive_t *secret,
     size_t id_len = v2 ? strlen(delivery_id) : 0;
     size_t event_len = v2 ? strlen(event_type) : 0;
 
-    /* Every part but the body is bounded: t by 19 digits, the two values above. */
+    /* `t` is a slice of the signature header; the two delivery values are bounded above. */
     size_t head_len = t_raw_len + 1;
     if (v2) head_len += prefix_len + 1 + id_len + 1 + event_len + 1;
     if (body_len > SIZE_MAX - head_len) return AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT;

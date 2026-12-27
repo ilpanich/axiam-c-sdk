@@ -888,6 +888,12 @@ method and therefore **refuse any cookie-sourced credential with 403**; Bearer r
 before. If your application authenticates browsers by cookie, move to the `_ex` forms. A NULL method
 is treated as unknown and refused for a cookie credential.
 
+### The account behind the guards needs `authz:check_as`
+
+`axiam_require_access` and its variants ask about the request's verified user, not about the account
+your application signs in with. **That account therefore needs the `authz:check_as` permission**
+(§11.2 rule 13); without it every check is refused with `403`.
+
 ### Emitting a UMA challenge from the §11 guard (§20.3)
 
 `axiam_require_access_uma()` is `axiam_require_access()` plus one thing: on a denial, with a

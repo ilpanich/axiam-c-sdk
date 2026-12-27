@@ -2239,6 +2239,11 @@ axiam_error_kind_t axiam_roles_list_users(axiam_client_t *c, const char *role_id
 }
 
 axiam_error_kind_t axiam_roles_assign_to_user(axiam_client_t *c, const char *role_id, const axiam_mgmt_assign_role_to_user_request_t *body, axiam_error_t *err) {
+    /*
+     * A local check the contract requires before any I/O (see PRECHECKS in
+     * scripts/gen_management.py).
+     */
+    if (axiam_mgmt_check_user_tenant_scope(body, err) != AXIAM_OK) return AXIAM_ERR_NETWORK;
     const char *path_names[1];
     const char *path_values[1];
     path_names[0] = "role_id";
@@ -2328,6 +2333,11 @@ axiam_error_kind_t axiam_roles_list_groups(axiam_client_t *c, const char *role_i
 }
 
 axiam_error_kind_t axiam_roles_assign_to_group(axiam_client_t *c, const char *role_id, const axiam_mgmt_assign_role_to_group_request_t *body, axiam_error_t *err) {
+    /*
+     * A local check the contract requires before any I/O (see PRECHECKS in
+     * scripts/gen_management.py).
+     */
+    if (axiam_mgmt_check_group_tenant_scope(body, err) != AXIAM_OK) return AXIAM_ERR_NETWORK;
     const char *path_names[1];
     const char *path_values[1];
     path_names[0] = "role_id";
@@ -2504,6 +2514,11 @@ axiam_error_kind_t axiam_roles_list_service_accounts(axiam_client_t *c, const ch
 }
 
 axiam_error_kind_t axiam_roles_assign_to_service_account(axiam_client_t *c, const char *role_id, const axiam_mgmt_assign_role_to_service_account_request_t *body, axiam_error_t *err) {
+    /*
+     * A local check the contract requires before any I/O (see PRECHECKS in
+     * scripts/gen_management.py).
+     */
+    if (axiam_mgmt_check_service_account_tenant_scope(body, err) != AXIAM_OK) return AXIAM_ERR_NETWORK;
     const char *path_names[1];
     const char *path_values[1];
     path_names[0] = "role_id";

@@ -1318,6 +1318,27 @@ static void test_row17_a_logout_waits_for_the_refresh_in_flight(void) {
     row17_in_flight(STATUS("500 No"), AXIAM_OK, "X-CSRF-Token: csrf-a");
 }
 
+/* After a refresh in flight failed, the logout goes out with the access token held "if it
+ * holds one" (§9 rule 9): an expired one is not held. */
+static void test_row17_no_logout_is_sent_without_an_access_token(void) {
+    server_start();
+    rule("/api/v1/auth/login", LOGIN_A_EXPIRED);
+    rule("/api/v1/auth/refresh", STATUS("500 No"))->hold = 1;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, login_as("a"));
+    call_t r, out;
+    start(&r, refresh);
+    sem_wait(&s.held);
+    unsigned long epoch = axiam_client_epoch(client);
+    start(&out, do_logout);
+    while (axiam_client_epoch(client) == epoch) sched_yield();
+    sem_post(&s.release);
+    pthread_join(r.thread, NULL);
+    pthread_join(out.thread, NULL);
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, out.out);
+    TEST_ASSERT_NULL(got("/api/v1/auth/logout", 0));
+    server_stop();
+}
+
 /* Only a 204 of the logout is success (contract 1.75). */
 static void test_row17_only_a_204_is_success(void) {
     const char *replies[] = {STATUS("200 OK"), STATUS("202 Accepted")};
@@ -1355,6 +1376,59 @@ static void test_a_sign_in_keeps_the_binding_cookie(void) {
     TEST_ASSERT_NOT_NULL(sent_completion);
     TEST_ASSERT_NOT_NULL(strstr(sent_completion, "axiam_fed_bind=bound"));
     server_stop();
+}
+
+/* A request's line in the server log whose path contains `path`, the last one. */
+static const char *got_last(const char *path) {
+    for (int k = s.n - 1; k >= 0; k--)
+        if (strstr(s.log[k], path)) return s.log[k];
+    return NULL;
+}
+
+static void assert_bare(const char *req, const char *name) {
+    TEST_ASSERT_NOT_NULL_MESSAGE(req, name);
+    TEST_ASSERT_NULL_MESSAGE(strstr(req, "axiam_access="), name);
+    TEST_ASSERT_NULL_MESSAGE(strstr(req, "axiam_refresh="), name);
+    TEST_ASSERT_NULL_MESSAGE(strstr(req, "axiam_csrf="), name);
+    TEST_ASSERT_NULL_MESSAGE(strstr(req, "X-CSRF-Token:"), name);
+    TEST_ASSERT_NULL_MESSAGE(strstr(req, "Authorization:"), name);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(req, "axiam_fed_bind=bound"), name);
+}
+
+/* §9 rule 10: a sign-in carries nothing of the session before it, the start of an OPAQUE
+ * login included; the federation binding cookie stays. */
+static void test_a_sign_in_sends_nothing_of_the_previous_session(void) {
+    for (size_t i = 0; i < SIGN_IN_COUNT; i++) {
+        if (SIGN_INS[i].fn == si_device) continue; /* withholds the whole jar */
+        server_start();
+        rule("/api/v1/auth/login",
+             SESSION("a", JWT_A, "",
+                     "Set-Cookie: axiam_fed_bind=bound; Path=/; HttpOnly\r\n"
+                     "Content-Length: 52\r\n\r\n" BODY_A));
+        rule("/api/v1/auth/opaque/login/start",
+             "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n"
+             "{\"opaque_session\":\"h\",\"ke2\":\"6b\",\"ksf\":\"argon2id\","
+             "\"memory_kib\":19456,\"iterations\":2,\"parallelism\":1}");
+        TEST_ASSERT_EQUAL_INT(AXIAM_OK, login_as("a"));
+        (void)SIGN_INS[i].fn();
+        const char *req = got_last(SIGN_INS[i].path);
+        TEST_ASSERT_NOT_EQUAL_MESSAGE(s.log[0], req, SIGN_INS[i].name);
+        assert_bare(req, SIGN_INS[i].name);
+        if (SIGN_INS[i].fn == si_opaque)
+            assert_bare(got_last("/opaque/login/start"), "opaque start");
+        server_stop();
+    }
+}
+
+/* The same on a transport of the caller's own, as far as the SDK can reach it. */
+static void test_a_sign_in_sends_no_csrf_token_on_a_custom_transport(void) {
+    for (size_t i = 0; i < SIGN_IN_COUNT; i++) {
+        sign_in_a();
+        int from = g.n;
+        (void)SIGN_INS[i].fn();
+        for (int k = from; k < g.n; k++)
+            TEST_ASSERT_EQUAL_STRING_MESSAGE("", g.seen[k].csrf, SIGN_INS[i].name);
+    }
 }
 
 /* Headers, then a body that never comes: each of the three ends at its deadline. */
@@ -1785,7 +1859,10 @@ int main(void) {
     RUN_TEST(test_row17_a_logout_waits_for_the_refresh_in_flight);
     RUN_TEST(test_row17_a_refused_logout_refreshes_once_on_a_custom_transport);
     RUN_TEST(test_row17_only_a_204_is_success);
+    RUN_TEST(test_row17_no_logout_is_sent_without_an_access_token);
     RUN_TEST(test_a_sign_in_keeps_the_binding_cookie);
+    RUN_TEST(test_a_sign_in_sends_nothing_of_the_previous_session);
+    RUN_TEST(test_a_sign_in_sends_no_csrf_token_on_a_custom_transport);
     RUN_TEST(test_a_session_call_answered_401_is_refreshed_and_replayed_once);
     RUN_TEST(test_a_session_call_is_replayed_no_more_than_once);
     RUN_TEST(test_row05_a_login_before_a_management_replay_stops_it);

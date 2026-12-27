@@ -278,10 +278,32 @@ static void test_header_list_can_require_v2(void) {
     axiam_sensitive_free(secret);
 }
 
+/* Leading zeros do not make a value that fits too long. */
+static void test_a_timestamp_with_leading_zeros_is_read(void) {
+    long long now = (long long)time(NULL);
+    char t[32], payload[64], header[128];
+    unsigned char mac[EVP_MAX_MD_SIZE];
+    unsigned int mac_len = 0;
+    snprintf(t, sizeof t, "%022lld", now);
+    int n = snprintf(payload, sizeof payload, "%s.{}", t);
+    TEST_ASSERT_NOT_NULL(HMAC(EVP_sha256(), SECRET, (int)strlen(SECRET),
+                              (const unsigned char *)payload, (size_t)n, mac, &mac_len));
+    int off = snprintf(header, sizeof header, "t=%s,v1=", t);
+    for (unsigned int i = 0; i < mac_len; i++)
+        off += snprintf(header + off, sizeof header - (size_t)off, "%02x", mac[i]);
+    axiam_sensitive_t *secret = axiam_sensitive_new(SECRET);
+    long long ts = 0;
+    TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_OK,
+                          axiam_webhook_verify(secret, header, "{}", 2, 0, &ts));
+    TEST_ASSERT_TRUE(ts == now);
+    axiam_sensitive_free(secret);
+}
+
 int main(void) {
     load_vectors();
     UNITY_BEGIN();
     RUN_TEST(test_v2_only);
+    RUN_TEST(test_a_timestamp_with_leading_zeros_is_read);
     RUN_TEST(test_delivery_id_changed);
     RUN_TEST(test_wrong_v2_good_v1);
     RUN_TEST(test_every_vector);

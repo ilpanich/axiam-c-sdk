@@ -193,6 +193,8 @@ void axiam_kv_free(axiam_kv_t *head) {
     while (head) {
         axiam_kv_t *next = head->next;
         free(head->key);
+        /* A value may be a token or a cookie (§7). */
+        if (head->value) axiam_secure_zero(head->value, strlen(head->value));
         free(head->value);
         free(head);
         head = next;

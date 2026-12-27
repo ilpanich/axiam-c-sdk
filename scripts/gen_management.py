@@ -270,6 +270,10 @@ FIELD_NOTES: dict[tuple[str, str], str] = {
 
 PRECHECKS: dict[str, str] = {
     "saml.parse_sp_metadata": "axiam_mgmt_check_parse_sp_metadata",
+    # CONTRACT.md §5.2.3 rule 1: an empty tenant_scope is refused, never dropped.
+    "roles.assign_to_user": "axiam_mgmt_check_user_tenant_scope",
+    "roles.assign_to_group": "axiam_mgmt_check_group_tenant_scope",
+    "roles.assign_to_service_account": "axiam_mgmt_check_service_account_tenant_scope",
 }
 
 # Replacement bodies whose REQUIRED members are checked before any request (§29.8 test 1,

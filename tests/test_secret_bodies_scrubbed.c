@@ -235,11 +235,28 @@ static void test_the_watch_counts_an_unscrubbed_release(void) {
     TEST_ASSERT_EQUAL_INT(0, unwatch());
 }
 
+/* ---- §9 rule 9: what a logout takes out of the client -------------------------------- */
+
+static void test_logout_scrubs_the_csrf_token_it_sends(void) {
+    char s[64];
+    random_secret(s, sizeof s);
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    free(c->csrf_token);
+    c->csrf_token = strdup(s);
+    mgmt_mount(204, "");
+    watch(s);
+    (void)axiam_logout(c, &err);
+    expect_scrubbed("logout");
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_the_watch_counts_an_unscrubbed_release);
     RUN_TEST(test_directory_set_and_update_scrub_the_rendered_body);
     RUN_TEST(test_scim_targets_create_and_update_scrub_the_rendered_body);
     RUN_TEST(test_ssf_create_and_update_stream_scrub_the_rendered_body);
+    RUN_TEST(test_logout_scrubs_the_csrf_token_it_sends);
     return UNITY_END();
 }

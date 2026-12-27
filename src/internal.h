@@ -567,7 +567,9 @@ struct axiam_client {
 /* The bundled transport's jar (§9 rules 9 and 10). */
 void axiam_curl_ctx_lock(void *ctx);
 void axiam_curl_ctx_unlock(void *ctx);
-/* Empties the jar and returns what it held (free with curl_slist_free_all). */
+/* Zeroes every entry, then frees the list. */
+void axiam_curl_slist_wipe_free(struct curl_slist *list);
+/* Empties the jar and returns what it held (free with axiam_curl_slist_wipe_free). */
 struct curl_slist *axiam_curl_ctx_take_cookies(void *ctx);
 /* Replaces the session's cookies with `staged`; other cookies stay. Caller holds the lock. */
 void axiam_curl_ctx_adopt_locked(void *ctx, const struct curl_slist *staged);

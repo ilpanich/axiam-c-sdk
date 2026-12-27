@@ -11,6 +11,8 @@
 
 #include "internal.h"
 
+static void free_scrubbed(char *body);
+
 /* §19.1 path templates. Constants, never a URL with ids substituted in — a
  * metric label carrying a UUID is a cardinality bomb. */
 #define PATH_AUTHZ_CHECK "/api/v1/authz/check"
@@ -234,7 +236,7 @@ void axiam_client_free(axiam_client_t *client) {
     pthread_mutex_destroy(&client->refresh_mtx);
     pthread_cond_destroy(&client->refresh_cond);
     pthread_cond_destroy(&client->detach_cond);
-    free(client->flight_csrf);
+    free_scrubbed(client->flight_csrf);
     axiam_revocation_dispose(client);
     pthread_mutex_destroy(&client->revocation_mtx);
     pthread_mutex_destroy(&client->jwks_mtx);
@@ -357,7 +359,7 @@ static void capture_csrf(axiam_client_t *c, const axiam_http_response_t *resp,
     if (!tok) return;
     pthread_mutex_lock(&c->state_mtx);
     if (c->commits == sent_under) {
-        free(c->csrf_token);
+        free_scrubbed(c->csrf_token);
         c->csrf_token = axiam_strdup0(tok);
     }
     pthread_mutex_unlock(&c->state_mtx);
@@ -379,7 +381,7 @@ void axiam_signin_begin(axiam_client_t *c, axiam_signin_t *signin) {
 }
 
 void axiam_signin_end(axiam_signin_t *signin) {
-    curl_slist_free_all(signin->staged);
+    axiam_curl_slist_wipe_free(signin->staged);
     signin->staged = NULL;
     signing_in = signin->outer;
 }
@@ -549,8 +551,14 @@ static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
     /* Contract 1.63, §6.1 rule 11 / §12.1 rule 3: an /oauth2/ ... request carries no session
      * cookie and no X-CSRF-Token -- the endpoint authenticates by the client and the grant. */
     int oauth2 = strncmp(path, "/oauth2/", 8) == 0;
-    axiam_kv_t *headers = build_headers(c, state_changing && !oauth2, body != NULL, oauth2);
-    if (oauth2) headers = axiam_kv_append(headers, "Cookie", ""); /* withhold the jar */
+    /* §9 rule 10: a sign-in, the start of an OPAQUE login included, carries no CSRF token or
+     * bearer of the session before it; the bundled transport leaves its cookies out as well.
+     * The cookies of a transport of the caller's own are out of the SDK's reach. */
+    int signin = signing_in && signing_in->client == c;
+    axiam_kv_t *headers = build_headers(c, state_changing && !oauth2 && !signin, body != NULL,
+                                        oauth2 || signin);
+    if (oauth2)
+        headers = axiam_kv_append(headers, "Cookie", ""); /* withhold the jar */
     if (if_none_match) headers = axiam_kv_append(headers, "If-None-Match", if_none_match);
 
     axiam_http_request_t req = {0};
@@ -710,7 +718,7 @@ static axiam_error_kind_t perform_refresh(axiam_client_t *c, unsigned long epoch
     free(body);
     pthread_mutex_lock(&c->state_mtx);
     c->flight_status = request_not_sent ? -1 : (rc != 0 ? 0 : resp.status);
-    free(c->flight_csrf);
+    free_scrubbed(c->flight_csrf);
     c->flight_csrf = axiam_strdup0(axiam_kv_get(resp.headers, "X-CSRF-Token"));
     pthread_mutex_unlock(&c->state_mtx);
     axiam_error_kind_t kind;
@@ -1800,7 +1808,7 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
                                 "logout failed: the session could not be refreshed");
             }
         }
-        free(csrf);
+        free_scrubbed(csrf);
     }
     /* Without the ids a refresh needs there is none to send: the logout goes as it is. */
     int can_refresh = !held.device && held.refresh_body &&
@@ -1812,7 +1820,13 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
         refreshed = 1;
         send = refresh_detached(client, &held, &kind, err);
     }
-    if (send && refresh_failed != AXIAM_OK) {
+    /* After a failed refresh the logout goes out only with an access token still held
+     * (§9 rule 9): an expired one is not presented. */
+    if (send && refresh_failed != AXIAM_OK &&
+        (client->curl_ctx ? !axiam_cookie_live(held.cookies, "axiam_access")
+                          : !held.was_signed_in)) {
+        kind = refresh_failed;
+    } else if (send && refresh_failed != AXIAM_OK) {
         axiam_http_response_t resp;
         int rc = detached_post(client, &held, "/api/v1/auth/logout", NULL, &resp);
         if (rc == 0 && resp.status == 204) axiam_error_reset(err);
@@ -1833,7 +1847,7 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
             axiam_http_response_dispose(&resp);
         }
     }
-    curl_slist_free_all(held.cookies);
+    axiam_curl_slist_wipe_free(held.cookies);
     axiam_kv_free(held.headers);
     if (held.refresh_body) {
         axiam_secure_zero(held.refresh_body, strlen(held.refresh_body));

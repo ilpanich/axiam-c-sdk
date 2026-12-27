@@ -7,6 +7,7 @@
 #define AXIAM_MANAGEMENT_INTERNAL_H
 
 #include "axiam/management.h"
+#include "axiam/management_ops.h"
 #include "cJSON.h"
 
 /*
@@ -87,6 +88,14 @@ const cJSON *axiam_mgmt_page_items(const cJSON *envelope);
  * both or neither is this SDK's local ValidationError, never a request.
  */
 struct axiam_mgmt_parse_saml_sp_metadata;
+/* §5.2.3 rule 1: an empty `tenant_scope` is a local refusal. */
+axiam_error_kind_t axiam_mgmt_check_user_tenant_scope(
+    const axiam_mgmt_assign_role_to_user_request_t *body, axiam_error_t *err);
+axiam_error_kind_t axiam_mgmt_check_group_tenant_scope(
+    const axiam_mgmt_assign_role_to_group_request_t *body, axiam_error_t *err);
+axiam_error_kind_t axiam_mgmt_check_service_account_tenant_scope(
+    const axiam_mgmt_assign_role_to_service_account_request_t *body, axiam_error_t *err);
+
 axiam_error_kind_t axiam_mgmt_check_parse_sp_metadata(
     const struct axiam_mgmt_parse_saml_sp_metadata *body, axiam_error_t *err);
 

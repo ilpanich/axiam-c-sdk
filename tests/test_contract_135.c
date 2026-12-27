@@ -301,26 +301,36 @@ static void test_enrolment_for_self_refuses_before_a_login(void) {
  * §5.2.3 rules 1 and 2 -- tenant_scope on an assignment
  * ---------------------------------------------------------------------- */
 
-static void test_an_empty_tenant_scope_never_reaches_the_wire(void) {
-    /* `[]` is refused with 400, and a pointer to a list that filtered down to nothing
-     * is what "no tenants named" naturally produces -- so both spellings of absent must
-     * travel the same way: by not appearing. */
+static void test_an_empty_tenant_scope_is_refused_not_dropped(void) {
+    /* `[]` is refused with 400, and leaving the member out instead would assign the role for
+     * every tenant. A list that filtered down to nothing is refused before any request. */
     axiam_client_t *c = mgmt_signed_in_client();
     axiam_error_t err;
-
     char *none[1] = {NULL};
-    axiam_mgmt_assign_role_to_user_request_t body = {0};
-    body.user_id = (char *)SOME_ID;
-    body.tenant_scope = none;   /* non-NULL, count 0: the shape the ordinary guard misses */
-    body.tenant_scope_count = 0;
 
     mgmt_mount(204, "");
-    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_roles_assign_to_user(c, SOME_ID, &body, &err));
+    int before = mgmt_request_count();
 
-    TEST_ASSERT_NULL(strstr(mgmt_last_body(), "tenant_scope"));
-    /* ...and the rest of the body survives the removal. */
-    TEST_ASSERT_NOT_NULL(strstr(mgmt_last_body(), "\"user_id\":\"" SOME_ID "\""));
+    axiam_mgmt_assign_role_to_user_request_t user_body = {0};
+    user_body.user_id = (char *)SOME_ID;
+    user_body.tenant_scope = none; /* non-NULL, count 0 */
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+                          axiam_roles_assign_to_user(c, SOME_ID, &user_body, &err));
+    TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_scope"));
 
+    axiam_mgmt_assign_role_to_group_request_t group_body = {0};
+    group_body.group_id = (char *)SOME_ID;
+    group_body.tenant_scope = none;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+                          axiam_roles_assign_to_group(c, SOME_ID, &group_body, &err));
+
+    axiam_mgmt_assign_role_to_service_account_request_t sa_body = {0};
+    sa_body.service_account_id = (char *)SOME_ID;
+    sa_body.tenant_scope = none;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+                          axiam_roles_assign_to_service_account(c, SOME_ID, &sa_body, &err));
+
+    TEST_ASSERT_EQUAL_INT(before, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -395,7 +405,7 @@ int main(void) {
     RUN_TEST(test_plain_enrolment_still_seals_against_the_acting_tenant);
     RUN_TEST(test_enrolment_for_self_refuses_before_a_login);
 
-    RUN_TEST(test_an_empty_tenant_scope_never_reaches_the_wire);
+    RUN_TEST(test_an_empty_tenant_scope_is_refused_not_dropped);
     RUN_TEST(test_a_named_tenant_scope_is_sent);
     RUN_TEST(test_other_empty_lists_are_still_sent);
     return UNITY_END();

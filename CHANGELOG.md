@@ -6,13 +6,38 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: a sign-in sends nothing of the previous session (CONTRACT §9 rule 10)
+
+- A sign-in request, the start of an OPAQUE login included, no longer carries the previous session's
+  access cookie, CSRF cookie or header, or bearer. The bundled transport still sends the federation
+  binding cookie. The cookie store of a caller-supplied transport is that transport's own.
+
+### Fixed: an empty tenant scope is refused, not dropped (CONTRACT §5.2.3)
+
+- **Upgrade note:** `axiam_roles_assign_to_user()`, `..._to_group()` and `..._to_service_account()`
+  with a non-NULL `tenant_scope` of count `0` now return `AXIAM_ERR_NETWORK` (a local refusal) and
+  send nothing. Before, the member was left out, which assigns the role for every tenant it reaches.
+  Pass `NULL` for that. A list that is `NULL` with count `0` cannot be told from none, so check a
+  filtered list for emptiness before you pass it.
+
+### Fixed
+
+- Credentials a logout or a sign-in holds (cookie lists, header values, CSRF tokens) are zeroed
+  before they are freed.
+- When a refresh in flight fails during `axiam_logout()`, the logout request is sent only if an
+  access token is still held.
+- A webhook `t` with leading zeros is no longer refused for its length when the value fits.
+
 ### Added: the rest of contract 1.75
 
 - **Upgrade note, rebuild required:** the SONAME is now `libaxiam.so.5`. Request structs the
   caller allocates gained members (`manages_accounts` on the federation configuration requests,
   `allowed_client_ids` and `single_use` on the token exchange trust, `secret_grace_secs` on a
-  webhook update), and so did `axiam_token_exchange_params_t`. Zero-initialise request structs
-  and recompile; no source change is needed for code that does.
+  webhook update), and so did `axiam_token_exchange_params_t`. Response structs grew as well (lock
+  reports, registration tokens, webhooks, federation configurations). Zero-initialise request
+  structs and recompile; no source change is needed for code that does. Members were inserted in
+  the middle of structs, so a **positional** initialiser (`{a, b, c}`) must be changed to
+  designated members.
 - `axiam_oauth2_clients_revoke_registration_token()` (H-063). A second revocation succeeds; an
   unknown token is a `404` and a used one a `409`.
 - `axiam_token_exchange_params_t::client_ip`, sent as `axiam_client_ip` only when given
@@ -199,8 +224,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   without a request.
 
 
-Security hardening and manifest changes for contract 1.75. This release does not re-vendor the
-contract and does not claim conformance to 1.75.
+Security hardening and manifest changes for contract 1.75.
 
 ### Upgrade notes
 

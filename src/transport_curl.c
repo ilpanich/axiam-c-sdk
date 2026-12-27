@@ -352,6 +352,29 @@ static struct curl_slist *jar_new_entries(const struct curl_slist *after,
     return out;
 }
 
+/* A cookie or header list holds credentials: zeroed before it is freed. */
+void axiam_curl_slist_wipe_free(struct curl_slist *list) {
+    for (struct curl_slist *p = list; p; p = p->next)
+        if (p->data) axiam_secure_zero(p->data, strlen(p->data));
+    curl_slist_free_all(list);
+}
+
+/* The three cookies of a session. Not the federation binding cookie, under either name: it
+ * belongs to a federated sign-in still to be completed (§12.1 rule 12b). */
+static int session_cookie(const char *line) {
+    static const char *const SESSION[] = {"axiam_access", "axiam_refresh", "axiam_csrf"};
+    for (size_t i = 0; i < COUNT(SESSION); i++)
+        if (cookie_named(line, SESSION[i])) return 1;
+    return 0;
+}
+
+/* Loads `list` into the jar without the session's own cookies. */
+static void jar_load_without_session(CURL *c, const struct curl_slist *list) {
+    curl_easy_setopt(c, CURLOPT_COOKIELIST, "ALL");
+    for (; list; list = list->next)
+        if (!session_cookie(list->data)) curl_easy_setopt(c, CURLOPT_COOKIELIST, list->data);
+}
+
 struct curl_slist *axiam_curl_ctx_take_cookies(void *vctx) {
     curl_ctx_t *ctx = vctx;
     pthread_mutex_lock(&ctx->mtx);
@@ -362,18 +385,11 @@ struct curl_slist *axiam_curl_ctx_take_cookies(void *vctx) {
 }
 
 void axiam_curl_ctx_adopt_locked(void *vctx, const struct curl_slist *staged) {
-    /* Not the federation binding cookie, under either name: it belongs to a federated sign-in
-     * still to be completed (§12.1 rule 12b). A logout clears it with everything else. */
-    static const char *const SESSION[] = {"axiam_access", "axiam_refresh", "axiam_csrf"};
+    /* A logout clears the binding cookie with everything else; a sign-in keeps it. */
     curl_ctx_t *ctx = vctx;
     struct curl_slist *held = jar_list(ctx->curl);
-    curl_easy_setopt(ctx->curl, CURLOPT_COOKIELIST, "ALL");
-    for (const struct curl_slist *p = held; p; p = p->next) {
-        size_t i = 0;
-        while (i < COUNT(SESSION) && !cookie_named(p->data, SESSION[i])) i++;
-        if (i == COUNT(SESSION)) curl_easy_setopt(ctx->curl, CURLOPT_COOKIELIST, p->data);
-    }
-    curl_slist_free_all(held);
+    jar_load_without_session(ctx->curl, held);
+    axiam_curl_slist_wipe_free(held);
     jar_add(ctx->curl, staged);
 }
 
@@ -530,6 +546,7 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
         if (!line) continue;
         snprintf(line, n, "%s: %s", kv->key, kv->value);
         struct curl_slist *nh = curl_slist_append(hdrs, line);
+        axiam_secure_zero(line, n);
         free(line);
         if (nh) hdrs = nh;
     }
@@ -543,6 +560,7 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     if (withhold_cookies || signin || detached) saved_cookies = jar_list(c);
     if (detached) jar_load(c, *detached);
     else if (withhold_cookies) curl_easy_setopt(c, CURLOPT_COOKIELIST, "ALL");
+    else if (signin) jar_load_without_session(c, saved_cookies); /* §9 rule 10 */
 
     /* §6.3 rule 3: a refused handshake names the protocol version where OpenSSL reports it
      * ("tlsv1 alert protocol version", "unsupported protocol"), which curl_easy_strerror()
@@ -554,20 +572,20 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     curl_easy_setopt(c, CURLOPT_ERRORBUFFER, NULL);
 
     if (detached) {
-        curl_slist_free_all(*detached);
+        axiam_curl_slist_wipe_free(*detached);
         *detached = jar_list(c);
         jar_load(c, saved_cookies);
     } else if (signin) {
         struct curl_slist *after = jar_list(c);
-        curl_slist_free_all(signin->staged);
+        axiam_curl_slist_wipe_free(signin->staged);
         signin->staged = jar_new_entries(after, withhold_cookies ? NULL : saved_cookies,
                                          resp->headers);
-        curl_slist_free_all(after);
+        axiam_curl_slist_wipe_free(after);
         jar_load(c, saved_cookies);
     } else if (withhold_cookies) {
         jar_add(c, saved_cookies);
     }
-    curl_slist_free_all(saved_cookies);
+    axiam_curl_slist_wipe_free(saved_cookies);
 
     int ret = 0;
     if (rc != CURLE_OK) {
@@ -605,7 +623,7 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
         ret = 0;
     }
 
-    if (hdrs) curl_slist_free_all(hdrs);
+    axiam_curl_slist_wipe_free(hdrs);
     if (send) axiam_client_sent(send);
     pthread_mutex_unlock(&ctx->mtx);
     return ret;
