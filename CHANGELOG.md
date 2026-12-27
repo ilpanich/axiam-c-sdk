@@ -260,7 +260,7 @@ contract and does not claim conformance to 1.75.
 - A blank expected audience now counts as unset.
 - A manifest move is a new assignment followed by a removal, not an `UPDATE`;
   `AXIAM_MGMT_BINDING_UPDATE` is now an `inherit` change only.
-- Public structs are unchanged and the library's SOVERSION stays 4. A `switch` over
+- These changes grow no public struct (the SOVERSION moves to 5 for the later ones above). A `switch` over
   `axiam_guard_status_t` or `axiam_mgmt_binding_change_action_t` may now warn about the new value.
 
 ## [1.7.1] - 2026-12-22
