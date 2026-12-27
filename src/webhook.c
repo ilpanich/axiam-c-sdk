@@ -38,7 +38,7 @@ static int is_ws(char c) { return c == ' ' || c == '\t'; }
 /* Iterate the comma-separated `key=value` pairs of a signature header.
  * Advances *cursor and returns 1 while a pair was produced, 0 at the end.
  * Keys/values are returned as (pointer, length) slices with surrounding
- * whitespace trimmed; an element with no '=' yields a zero-length key. */
+ * spaces and tabs trimmed; an element with no '=' is a key with an empty value. */
 static int sig_next_pair(const char **cursor, const char **k, size_t *klen,
                          const char **v, size_t *vlen) {
     const char *p = *cursor;

@@ -113,7 +113,7 @@ static void test_delivery_id_changed(void) { run_case(case_named("delivery_id_ch
 static void test_wrong_v2_good_v1(void) { run_case(case_named("wrong_v2_good_v1")); }
 
 static void test_every_vector(void) {
-    TEST_ASSERT_EQUAL_INT(17, cJSON_GetArraySize(cases()));
+    TEST_ASSERT_EQUAL_INT(40, cJSON_GetArraySize(cases()));
     const cJSON *c = NULL;
     cJSON_ArrayForEach(c, cases()) run_case(c);
 }
