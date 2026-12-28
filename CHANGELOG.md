@@ -11,6 +11,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Re-vendored `openapi.json` and `management-registry.json`. The spec gains the browser-only
   `POST /oauth2/authorize/logout`, AXIAM's own sign-out confirmation, which no SDK operation calls.
   The SDK's API and `CONTRACT.md` (1.75) are unchanged.
+### Fixed: a failed role restore reports its own error (CONTRACT §27.6.1)
+
+- `axiam_mgmt_apply_report_t` gains `restore_error` (appended at the end, held by value). It
+  carries the error of the restore that failed; its `kind` is `AXIAM_OK` when the restore
+  succeeded or was not attempted. Before, that error was thrown away.
+- **Upgrade note, recompile required:** the report is caller-allocated and grew, so the SONAME
+  is now `libaxiam.so.6` (was `libaxiam.so.5`). Applications must be recompiled against the new
+  headers.
 
 ## [1.8.0] - 2026-12-28
 

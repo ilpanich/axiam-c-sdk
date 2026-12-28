@@ -141,8 +141,9 @@ set(AXIAM_INSTALL_TARGETS "")
 # structs gained members inside, and axiam_error_t gained two at its end); 4 = contract 1.71
 # (§34.15: AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN moved from 2 to 4, so a binary built against the
 # old headers would read a new key algorithm as a known one); 5 = contract 1.75 (request structs
-# the caller allocates gained members, and so did axiam_token_exchange_params_t).
-set(AXIAM_SOVERSION 5)
+# the caller allocates gained members, and so did axiam_token_exchange_params_t); 6 =
+# axiam_mgmt_apply_report_t gained restore_error at its end.
+set(AXIAM_SOVERSION 6)
 
 # Shared library — the canonical `axiam` target.
 if(AXIAM_BUILD_SHARED)

@@ -33,7 +33,9 @@ framework-agnostic route guard and declarative authorization helpers.
 > independently of the package's Semantic Version: a 1.1.x release is `libaxiam.so.1.1.x` and
 > ships SONAME `libaxiam.so.2`; the next release, the contract-1.65 one (the 1.2 line, D-N32), ships
 > `libaxiam.so.3`, the contract-1.71 one ships `libaxiam.so.4` (an enum constant renumbered) and
-> the contract-1.75 one ships `libaxiam.so.5` (structs grew).
+> the contract-1.75 one ships `libaxiam.so.5` (structs grew). The unreleased one ships
+> `libaxiam.so.6`: `axiam_mgmt_apply_report_t` gained `restore_error`, so **recompile your
+> application** against the new headers.
 > A binary built against 1.0.x keeps loading `libaxiam.so.1` and one built against
 > 1.1.x keeps loading `libaxiam.so.2`, and the loader refuses to run either against a library with a
 > newer SONAME until it is rebuilt.
@@ -2405,7 +2407,9 @@ manifest.network_policy = &cap;
 **A failed `inherit` change (`AXIAM_MGMT_BINDING_UPDATE`) leaves the subject in one of two
 states, reported as data.** One scope holds one assignment, so the change is
 unassign-then-assign; when the assign half fails, `apply()` attempts to restore the previous
-assignment and sets `restore_attempted` and `restore_succeeded` on the report.
+assignment and sets `restore_attempted` and `restore_succeeded` on the report. When the restore
+fails too, `restore_error` carries its own error (the assign's is the one `apply()` returns);
+otherwise `restore_error.kind` is `AXIAM_OK`. The report owns it and there is nothing to free.
 
 A `404` on an unassign means the assignment is already gone (AXIAM 1.8.0 or later answers it for a scope
 the subject does not hold the role on): `axiam_mgmt_apply()` counts the step as done and goes on, and

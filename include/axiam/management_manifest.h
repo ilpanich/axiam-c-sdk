@@ -370,6 +370,7 @@ typedef struct axiam_mgmt_apply_report {
      * For an `AXIAM_MGMT_BINDING_UPDATE` whose ASSIGN half failed (the unassign
      * having already landed): 1 once a restore of the previous binding was attempted,
      * and, of those, 1 again if it succeeded. Both 0 when no rebind failed this way.
+     * When the restore failed, `restore_error` (the last member) says why.
      */
     int restore_attempted;
     int restore_succeeded;
@@ -388,6 +389,14 @@ typedef struct axiam_mgmt_apply_report {
      * A manifest author branches on this, never on the message.
      */
     char network_reason_code[48];
+
+    /**
+     * §27.6.1: the restore's own error, when `restore_attempted` is 1 and
+     * `restore_succeeded` is 0; `kind` is AXIAM_OK otherwise. The failed assign's error is
+     * the one axiam_mgmt_apply() returns, not this one. Held by value: the report owns it,
+     * and there is nothing to free.
+     */
+    axiam_error_t restore_error;
 } axiam_mgmt_apply_report_t;
 
 /**

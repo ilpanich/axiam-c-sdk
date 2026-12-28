@@ -1510,7 +1510,8 @@ static axiam_error_kind_t perform(axiam_client_t *c, const axiam_mgmt_plan_t *pl
  * An UPDATE (inherit alone; one scope holds one assignment) unassigns, then assigns,
  * carrying `tenant_scope` across. If the ASSIGN half fails, attempt to reassign the
  * PREVIOUS binding, if this run removed it, and record whether that restore itself succeeded
- * (`restore_attempted`/`restore_succeeded` on the report).
+ * (`restore_attempted`/`restore_succeeded` on the report, and the restore's own
+ * `restore_error` when it did not).
  */
 /* Put `note` in front of the error's message, keeping its kind and cause. */
 static void prefix_message(axiam_error_t *err, const char *note) {
@@ -1621,6 +1622,7 @@ static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_pl
     if (rc != AXIAM_OK && removed) {
         if (report) report->restore_attempted = 1;
         axiam_error_t restore_err;
+        axiam_error_reset(&restore_err);
         axiam_error_kind_t rrc;
         if (is_group) {
             axiam_mgmt_assign_role_to_group_request_t restore;
@@ -1641,7 +1643,10 @@ static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_pl
             restore.tenant_scope_count = pb->old_tenant_scope_count;
             rrc = axiam_roles_assign_to_service_account(c, role_id, &restore, &restore_err);
         }
-        if (report) report->restore_succeeded = (rrc == AXIAM_OK) ? 1 : 0;
+        if (report) {
+            report->restore_succeeded = (rrc == AXIAM_OK) ? 1 : 0;
+            if (rrc != AXIAM_OK) report->restore_error = restore_err;
+        }
     }
     return rc;
 }

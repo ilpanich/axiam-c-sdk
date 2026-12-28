@@ -605,12 +605,13 @@ axiam_add_test(test_manifest_network test_manifest_network.c management_test_uti
 # C162-01: the shared library's ABI version. Four caller-allocated structs grew in 1.1.0, so
 # the SONAME is libaxiam.so.2 from 1.1.0 (the loader refuses a binary built against 1.0.x) and
 # libaxiam.so.3 from contract 1.65 (C165-02: members inserted inside nine structs), and
-# libaxiam.so.4 from contract 1.71 (§34.15: AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN renumbered).
+# libaxiam.so.4 from contract 1.71 (§34.15: AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN renumbered),
+# libaxiam.so.5 from contract 1.75 and libaxiam.so.6 for the apply report's restore_error.
 # Reads the dynamic section of the built library; ELF only.
 if(AXIAM_BUILD_SHARED AND UNIX AND NOT APPLE)
     add_test(NAME abi_soname
         COMMAND ${CMAKE_COMMAND}
-            -DLIB=$<TARGET_FILE:axiam> -DEXPECTED=libaxiam.so.5
+            -DLIB=$<TARGET_FILE:axiam> -DEXPECTED=libaxiam.so.6
             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_soname.cmake)
 endif()
 
