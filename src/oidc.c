@@ -446,7 +446,7 @@ static int oidc_transport_jar(axiam_client_t *c, const char *method, const char 
     req.body_len = body ? strlen(body) : 0;
     req.replayable = replayable; /* §34.2 P11: 0 = a write never sent twice */
 
-    int rc = c->transport(c->transport_ctx, &req, resp);
+    int rc = axiam_client_exchange(c, &req, resp, 0);
     axiam_kv_free(headers);
     return rc;
 }
@@ -473,6 +473,7 @@ int oidc_post_ex(axiam_client_t *c, const char *url, const char *content_type,
      * path onto the base URL. Same primitives, same table — §16.1's values are
      * in retry.c and neither loop can raise them.
      */
+    unsigned long started_under = axiam_client_session_mark(c);
     int rc = -1;
     for (int attempt = 1; attempt <= budget; attempt++) {
         rc = oidc_transport_once(c, "POST", url, content_type, body, budget > 1, resp);
@@ -492,6 +493,12 @@ int oidc_post_ex(axiam_client_t *c, const char *url, const char *content_type,
             break;
         axiam_http_response_dispose(resp);
         c->sleep_fn(c->sleep_ctx, delay);
+        /* §16: a poll's waiting retry is abandoned on a session change. */
+        if (retryable == OIDC_RETRY_LOOP_OWNS_429 &&
+            axiam_client_session_mark(c) != started_under) {
+            memset(resp, 0, sizeof(*resp));
+            break;
+        }
     }
     return rc;
 }
@@ -1077,6 +1084,18 @@ axiam_error_kind_t axiam_oidc_exchange(axiam_client_t *client,
     oidc_form_dispose(&form);
     if (kind == AXIAM_OK) {
         kind = oidc_parse_token_set(client, body, &config, params->nonce, out, err);
+        /* The grant asked for `openid` and expects a nonce: without an id_token none of §12.4
+         * can be checked, so the whole answer is refused. */
+        if (kind == AXIAM_OK && !out->id_token) {
+            axiam_oidc_token_set_dispose(out);
+            kind = AXIAM_ERR_AUTH;
+            axiam_error_set(err, kind, 0,
+                            "id_token validation failed (id_token_missing): the token response "
+                            "carries no id_token");
+            if (err)
+                snprintf(err->id_token_reason, sizeof(err->id_token_reason), "%s",
+                         AXIAM_OIDC_REASON_ID_TOKEN_MISSING);
+        }
     }
     free(body);
     axiam_oidc_config_dispose(&config);
@@ -1156,8 +1175,14 @@ static axiam_error_kind_t oidc_token_admin_call(
     }
     const char *client_id = oidc_require_client_id(client, operation, err);
     if (!client_id) return AXIAM_ERR_AUTH;
-    const char *secret = oidc_require_client_secret(client, operation, err);
-    if (!secret) return AXIAM_ERR_AUTH;
+    /* §12.1 rule 4: introspection needs a confidential client; a public one revokes with its
+     * client_id alone. */
+    const int is_introspect = (strcmp(operation, "introspect") == 0);
+    const char *secret = is_introspect
+                             ? oidc_require_client_secret(client, operation, err)
+                             : axiam_sensitive_reveal(client->cfg->oidc_client_secret);
+    if (is_introspect && !secret) return AXIAM_ERR_AUTH;
+    if (secret && !secret[0]) secret = NULL;
     const char *tenant = oidc_require_tenant_uuid(client, tenant_id, operation, err);
     if (!tenant) return AXIAM_ERR_AUTH;
 
@@ -1170,7 +1195,6 @@ static axiam_error_kind_t oidc_token_admin_call(
      * URL rather than onto the issuer — §12.7.2 rule 1 makes the same point
      * about `end_session_endpoint`, and the reasoning is identical here: the
      * issuer may legitimately be some other origin behind a proxy. */
-    const int is_introspect = (strcmp(operation, "introspect") == 0);
     const char *endpoint = NULL;
     axiam_error_kind_t alias_refusal = oidc_preferred_endpoint(
         client, &config,
@@ -1273,8 +1297,9 @@ axiam_error_kind_t axiam_introspect(axiam_client_t *client, const axiam_sensitiv
     out->jwt_id = json_opt(root, "jti");
     const cJSON *exp = cJSON_GetObjectItemCaseSensitive(root, "exp");
     const cJSON *iat = cJSON_GetObjectItemCaseSensitive(root, "iat");
-    out->expires_at = cJSON_IsNumber(exp) ? (long long)exp->valuedouble : 0;
-    out->issued_at = cJSON_IsNumber(iat) ? (long long)iat->valuedouble : 0;
+    double date = 0;
+    out->expires_at = axiam_numeric_date(exp, &date) ? (long long)date : 0;
+    out->issued_at = axiam_numeric_date(iat, &date) ? (long long)date : 0;
     cJSON_Delete(root);
     return AXIAM_OK;
 }
@@ -1440,7 +1465,8 @@ static axiam_error_kind_t federation_start(axiam_client_t *client, const char *p
     out->authorize_url = json_opt(resp, "authorize_url");
     out->state = json_opt(resp, "state");
     const cJSON *ttl = cJSON_GetObjectItemCaseSensitive(resp, "expires_in_secs");
-    out->expires_in_secs = cJSON_IsNumber(ttl) ? (long)ttl->valuedouble : 0;
+    out->expires_in_secs =
+        cJSON_IsNumber(ttl) ? axiam_lifetime_from_number(ttl->valuedouble) : 0;
     cJSON_Delete(resp);
     /* §12.1 note 7: there is no nonce here and the SDK must not synthesise one —
      * the federation nonce never leaves the server. `state` is round-tripped
@@ -1463,6 +1489,11 @@ static axiam_error_kind_t federation_start(axiam_client_t *client, const char *p
  * support loses it silently, which is why §4 is a requirement rather than a
  * suggestion.
  */
+static axiam_error_kind_t complete_signed_in(axiam_client_t *client, const char *path,
+                                             char *json, const federation_msgs_t *msgs,
+                                             axiam_sso_complete_result_t *out,
+                                             axiam_error_t *err);
+
 static axiam_error_kind_t federation_complete(axiam_client_t *client, const char *path,
                                               cJSON *root, const federation_msgs_t *msgs,
                                               axiam_sso_complete_result_t *out,
@@ -1480,6 +1511,17 @@ static axiam_error_kind_t federation_complete(axiam_client_t *client, const char
         return AXIAM_ERR_NETWORK;
     }
 
+    axiam_signin_t signin;
+    axiam_signin_begin(client, &signin);
+    axiam_error_kind_t kind = complete_signed_in(client, path, json, msgs, out, err);
+    axiam_signin_end(&signin);
+    return kind;
+}
+
+static axiam_error_kind_t complete_signed_in(axiam_client_t *client, const char *path,
+                                             char *json, const federation_msgs_t *msgs,
+                                             axiam_sso_complete_result_t *out,
+                                             axiam_error_t *err) {
     char *body = NULL;
     axiam_http_response_t raw_resp;
     axiam_error_kind_t kind =
@@ -1501,7 +1543,7 @@ static axiam_error_kind_t federation_complete(axiam_client_t *client, const char
     out->session_id = json_opt(resp, "session_id");
     out->redirect_uri = json_opt(resp, "redirect_uri");
     const cJSON *ttl = cJSON_GetObjectItemCaseSensitive(resp, "expires_in");
-    out->expires_in = cJSON_IsNumber(ttl) ? (long)ttl->valuedouble : 0;
+    out->expires_in = cJSON_IsNumber(ttl) ? axiam_lifetime_from_number(ttl->valuedouble) : 0;
     cJSON_Delete(resp);
     if (!out->user_id || !out->session_id) {
         axiam_sso_complete_result_dispose(out);
@@ -1517,8 +1559,12 @@ static axiam_error_kind_t federation_complete(axiam_client_t *client, const char
      * Set-Cookie access token when present, and resets the acting-tenant gate to
      * "unknown" -- never a PREVIOUS session's organization_level/
      * reachable_tenant_ids leaking into this one. */
-    axiam_client_adopt_session(client, &raw_resp);
+    int adopted = axiam_client_adopt_session(client, &raw_resp);
     axiam_http_response_dispose(&raw_resp);
+    if (adopted != 1) {
+        axiam_sso_complete_result_dispose(out);
+        return axiam_client_not_adopted(adopted, err);
+    }
     return AXIAM_OK;
 }
 

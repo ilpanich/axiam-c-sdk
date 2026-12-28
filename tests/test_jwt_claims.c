@@ -69,7 +69,9 @@ static axiam_client_t *make_client_with_tenant(const char *tenant_id,
     if (tenant_slug) axiam_client_config_set_tenant_slug(cfg, tenant_slug);
     axiam_client_config_set_transport(cfg, fake_transport, &g);
     axiam_error_t err;
+    axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
     axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_guard_init(c, NULL);
     axiam_client_config_free(cfg);
     return c;
 }
@@ -103,17 +105,19 @@ static char *mint_alg(const char *alg, const char *payload) {
     return token;
 }
 
-/* A client with an expected issuer and/or audience (§10.1 rules 5/6). NULL
- * leaves the corresponding expectation UNSET, i.e. unchecked. */
+/* A client with an expected issuer and/or audience (§10.1 rules 5/6). A NULL issuer is not
+ * checked; a NULL audience takes the opt-out, since a guard must state one or the other. */
 static axiam_client_t *make_client_with_iss_aud(const char *iss, const char *aud) {
     axiam_client_config_t *cfg = axiam_client_config_new();
     axiam_client_config_set_base_url(cfg, "https://iam.example.com");
     axiam_client_config_set_tenant_id(cfg, AXIAM_TEST_TENANT_ID);
     axiam_client_config_set_expected_issuer(cfg, iss);
     axiam_client_config_set_expected_audience(cfg, aud);
+    if (!aud) axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
     axiam_client_config_set_transport(cfg, fake_transport, &g);
     axiam_error_t err;
     axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_guard_init(c, NULL);
     axiam_client_config_free(cfg);
     return c;
 }
@@ -562,10 +566,12 @@ static void test_configured_audience_is_enforced(void) {
     free(typed);
     axiam_client_free(c);
 
-    /* An empty expectation is treated as UNSET, never as "must equal "". */
+    /* An empty expectation is UNSET, never "must equal """ nor "any": the call is refused as
+     * a configuration error (contract 1.75). */
     char *plain = mint(test_claims(payload, sizeof(payload), "u", NULL));
     c = make_client_with_iss_aud("", "");
-    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_jwt_verify(c, plain, NULL, &err));
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, axiam_jwt_verify(c, plain, NULL, &err));
+    TEST_ASSERT_EQUAL_INT(400, err.transport_cause);
     free(plain);
     axiam_client_free(c);
 }

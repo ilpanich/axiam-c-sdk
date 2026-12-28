@@ -221,6 +221,31 @@ static axiam_reactor_config_t pinned_config(const axiam_sensitive_t *key) {
     return config;
 }
 
+static void sleep_ms(long ms) {
+    struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
+    nanosleep(&ts, NULL);
+}
+
+static axiam_reactor_decision_t slow_allow(const axiam_reactor_event_t *e, void *ctx) {
+    (void)e;
+    sleep_ms(*(const long *)ctx);
+    return axiam_reactor_allow();
+}
+
+/* The committed event with its own timeout_ms and issued_at, re-signed. */
+static char *event_with_budget(long timeout_ms, const char *issued_at) {
+    cJSON *message = cJSON_Duplicate(
+        cJSON_GetObjectItemCaseSensitive(vec("server_to_reactor", "login_post_auth"), "message"),
+        1);
+    cJSON_GetObjectItemCaseSensitive(message, "timeout_ms")->valuedouble = (double)timeout_ms;
+    cJSON_GetObjectItemCaseSensitive(message, "timeout_ms")->valueint = (int)timeout_ms;
+    cJSON_DeleteItemFromObjectCaseSensitive(message, "issued_at");
+    cJSON_AddStringToObject(message, "issued_at", issued_at);
+    char *body = sign_event(message);
+    cJSON_Delete(message);
+    return body;
+}
+
 static axiam_reactor_decision_t always_allow(const axiam_reactor_event_t *e, void *ctx) {
     (void)e;
     if (ctx) (*(int *)ctx)++;
@@ -590,6 +615,28 @@ void test_freshness_is_refused_in_both_directions(void) {
     axiam_sensitive_free(key);
 }
 
+/* The nonce is still held at the last instant the event would be accepted. */
+void test_a_nonce_is_kept_through_the_last_accepted_second(void) {
+    axiam_sensitive_t *key = signing_key();
+    char *body = wire_body(vec("server_to_reactor", "login_post_auth"));
+    axiam_reactor_nonce_set_t *seen = axiam_reactor_nonce_set_new();
+    long skew = (long)cJSON_GetObjectItemCaseSensitive(g_vectors, "freshness_skew_secs")
+                    ->valuedouble;
+    axiam_reactor_verified_t verified;
+
+    TEST_ASSERT_EQUAL(AXIAM_REACTOR_OK, axiam_reactor_verify_event(key, body, tenant_id(),
+                                                                   verified_at() - skew, seen,
+                                                                   &verified));
+    axiam_reactor_verified_dispose(&verified);
+    TEST_ASSERT_EQUAL(AXIAM_REACTOR_REPLAY, axiam_reactor_verify_event(key, body, tenant_id(),
+                                                                       verified_at() + skew, seen,
+                                                                       &verified));
+    axiam_reactor_verified_dispose(&verified);
+    axiam_reactor_nonce_set_free(seen);
+    free(body);
+    axiam_sensitive_free(key);
+}
+
 void test_a_repeated_nonce_is_refused_as_a_replay(void) {
     axiam_sensitive_t *key = signing_key();
     char *body = wire_body(vec("server_to_reactor", "login_post_auth"));
@@ -942,6 +989,37 @@ void test_an_unverifiable_delivery_produces_no_reply(void) {
     script_free(&s);
     cJSON_Delete(message);
     axiam_sensitive_free(key);
+}
+
+/* Contract 1.75, §8 rule 1: HMAC accepts an empty key, so anybody could sign with it. Every
+ * entry point that takes the key refuses an empty one, the runtime before it consumes. */
+void test_an_empty_signing_key_is_refused_everywhere(void) {
+    axiam_sensitive_t *empty = axiam_sensitive_new("");
+    TEST_ASSERT_NOT_NULL(empty);
+    script_t s;
+    memset(&s, 0, sizeof(s));
+    s.bodies[s.n_bodies++] = wire_body(vec("server_to_reactor", "login_post_auth"));
+    axiam_reactor_transport_t transport = script_transport(&s);
+    axiam_reactor_config_t config = pinned_config(empty);
+
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL(AXIAM_ERR_AUTH,
+                      axiam_reactor_serve(&config, &transport, always_allow, NULL, &err));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err.message, "signing_key"), err.message);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err.message, "empty"), err.message);
+    TEST_ASSERT_EQUAL_INT(0, s.at); /* nothing was consumed */
+
+    axiam_reactor_verified_t verified;
+    TEST_ASSERT_EQUAL(AXIAM_REACTOR_MALFORMED,
+                      axiam_reactor_verify_event(empty, s.bodies[0], tenant_id(), verified_at(),
+                                                 NULL, &verified));
+    axiam_reactor_verified_dispose(&verified);
+    axiam_reactor_decision_t allow = axiam_reactor_allow();
+    TEST_ASSERT_NULL(axiam_reactor_build_reply(empty, correlation_id(), tenant_id(),
+                                               AXIAM_REACTOR_EVENT_LOGIN_POST_AUTH, &allow,
+                                               g_pinned_nonce, "2026-01-01T00:00:00Z"));
+    script_free(&s);
+    axiam_sensitive_free(empty);
 }
 
 void test_an_abstaining_handler_produces_no_reply(void) {
@@ -1417,6 +1495,58 @@ void test_amqps_guard_fails_closed_on_an_unusable_endpoint(void) {
     axiam_amqps_endpoint_dispose(NULL);
 }
 
+/* §22.10 rule 4 in milliseconds: a delivery received just before a new second, answered in a
+ * few milliseconds, is in time. */
+void test_a_quick_reply_across_a_second_boundary_is_sent(void) {
+    axiam_sensitive_t *key = signing_key();
+    static script_t s;
+    memset(&s, 0, sizeof(s));
+    struct timespec now;
+    do {
+        sleep_ms(0);
+        clock_gettime(CLOCK_REALTIME, &now);
+    } while (now.tv_nsec < 990000000L || now.tv_nsec > 995000000L);
+    time_t received_in = now.tv_sec;
+    char issued_at[32];
+    struct tm tm;
+    gmtime_r(&received_in, &tm);
+    strftime(issued_at, sizeof(issued_at), "%Y-%m-%dT%H:%M:%SZ", &tm);
+    s.bodies[s.n_bodies++] = event_with_budget(500, issued_at);
+    axiam_reactor_transport_t transport = script_transport(&s);
+    axiam_reactor_config_t config = pinned_config(key);
+    config.clock_fn = NULL; /* the system clock, as in production */
+
+    long work_ms = 20;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL(AXIAM_OK,
+                      axiam_reactor_serve(&config, &transport, slow_allow, &work_ms, &err));
+    clock_gettime(CLOCK_REALTIME, &now);
+    TEST_ASSERT_TRUE(now.tv_sec > received_in);
+    TEST_ASSERT_EQUAL_INT(1, s.published);
+
+    script_free(&s);
+    axiam_sensitive_free(key);
+}
+
+/* A handler that overran its budget is not answered, although the clock shows the same second. */
+void test_a_reply_past_its_budget_is_not_sent(void) {
+    axiam_sensitive_t *key = signing_key();
+    static script_t s;
+    memset(&s, 0, sizeof(s));
+    s.bodies[s.n_bodies++] = event_with_budget(20, "2026-07-10T12:00:00Z");
+    axiam_reactor_transport_t transport = script_transport(&s);
+    axiam_reactor_config_t config = pinned_config(key);
+
+    long work_ms = 60;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL(AXIAM_OK,
+                      axiam_reactor_serve(&config, &transport, slow_allow, &work_ms, &err));
+    TEST_ASSERT_EQUAL_INT(0, s.published);
+
+    script_free(&s);
+    axiam_sensitive_free(key);
+}
+
 int main(void) {
     FILE *f = fopen(AXIAM_REACTOR_VECTORS, "rb");
     if (!f) {
@@ -1446,6 +1576,8 @@ int main(void) {
     RUN_TEST(test_require_mfa_is_omitted_when_false);
     RUN_TEST(test_reason_and_patch_are_omitted_when_absent);
     RUN_TEST(test_the_nonce_is_inside_the_signed_bytes);
+    RUN_TEST(test_a_quick_reply_across_a_second_boundary_is_sent);
+    RUN_TEST(test_a_reply_past_its_budget_is_not_sent);
     RUN_TEST(test_a_mutate_never_becomes_allow_plus_patch);
     RUN_TEST(test_a_forbidden_patch_key_is_sent_unfiltered);
     RUN_TEST(test_a_patch_is_emitted_in_byte_order);
@@ -1461,6 +1593,7 @@ int main(void) {
     RUN_TEST(test_an_out_of_range_number_in_a_signed_field_is_malformed);
     RUN_TEST(test_a_timeout_that_does_not_fit_a_long_is_refused_before_the_nonce_is_claimed);
     RUN_TEST(test_freshness_is_refused_in_both_directions);
+    RUN_TEST(test_a_nonce_is_kept_through_the_last_accepted_second);
     RUN_TEST(test_a_repeated_nonce_is_refused_as_a_replay);
     RUN_TEST(test_an_event_for_another_tenant_is_refused_after_the_mac);
     RUN_TEST(test_an_unregistered_operation_is_refused_after_the_mac);
@@ -1477,6 +1610,7 @@ int main(void) {
     RUN_TEST(test_the_topology_names_match_the_vectors);
     RUN_TEST(test_the_runtime_verifies_dispatches_and_publishes);
     RUN_TEST(test_an_unverifiable_delivery_produces_no_reply);
+    RUN_TEST(test_an_empty_signing_key_is_refused_everywhere);
     RUN_TEST(test_an_abstaining_handler_produces_no_reply);
     RUN_TEST(test_a_reply_the_builder_refuses_produces_no_reply);
     RUN_TEST(test_the_runtime_keeps_one_nonce_set_for_its_whole_lifetime);

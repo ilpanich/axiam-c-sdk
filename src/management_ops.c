@@ -449,15 +449,23 @@ axiam_error_kind_t axiam_organizations_list_all(axiam_client_t *c, const axiam_m
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_organization_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_organizations_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_organization_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_organization_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_organization_page_free(one);
             break;
         }
@@ -466,15 +474,18 @@ axiam_error_kind_t axiam_organizations_list_all(axiam_client_t *c, const axiam_m
             axiam_mgmt_organization_page_free(one);
             axiam_mgmt_organization_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "organizations.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_organization_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_organization_page_free(all);
     return AXIAM_OK;
@@ -616,15 +627,23 @@ axiam_error_kind_t axiam_tenants_list_all(axiam_client_t *c, const axiam_mgmt_ca
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_tenant_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_tenants_list(c, scope, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_tenant_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_tenant_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_tenant_page_free(one);
             break;
         }
@@ -633,15 +652,18 @@ axiam_error_kind_t axiam_tenants_list_all(axiam_client_t *c, const axiam_mgmt_ca
             axiam_mgmt_tenant_page_free(one);
             axiam_mgmt_tenant_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "tenants.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_tenant_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_tenant_page_free(all);
     return AXIAM_OK;
@@ -877,15 +899,23 @@ axiam_error_kind_t axiam_users_list_all(axiam_client_t *c, const axiam_mgmt_page
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_user_response_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_users_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_user_response_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_user_response_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_user_response_page_free(one);
             break;
         }
@@ -894,15 +924,18 @@ axiam_error_kind_t axiam_users_list_all(axiam_client_t *c, const axiam_mgmt_page
             axiam_mgmt_user_response_page_free(one);
             axiam_mgmt_user_response_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_user_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_user_response_page_free(all);
     return AXIAM_OK;
@@ -1285,15 +1318,23 @@ axiam_error_kind_t axiam_users_list_lock_reports_all(axiam_client_t *c, const ch
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_account_lock_report_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_users_list_lock_reports(c, status, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_account_lock_report_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_account_lock_report_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_account_lock_report_page_free(one);
             break;
         }
@@ -1302,15 +1343,18 @@ axiam_error_kind_t axiam_users_list_lock_reports_all(axiam_client_t *c, const ch
             axiam_mgmt_account_lock_report_page_free(one);
             axiam_mgmt_account_lock_report_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.list_lock_reports: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_account_lock_report_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_account_lock_report_page_free(all);
     return AXIAM_OK;
@@ -1469,15 +1513,23 @@ axiam_error_kind_t axiam_groups_list_all(axiam_client_t *c, const axiam_mgmt_pag
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_group_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_groups_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_group_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_group_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_group_page_free(one);
             break;
         }
@@ -1486,15 +1538,18 @@ axiam_error_kind_t axiam_groups_list_all(axiam_client_t *c, const axiam_mgmt_pag
             axiam_mgmt_group_page_free(one);
             axiam_mgmt_group_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "groups.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_group_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_group_page_free(all);
     return AXIAM_OK;
@@ -1669,15 +1724,23 @@ axiam_error_kind_t axiam_groups_list_members_all(axiam_client_t *c, const char *
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_user_response_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_groups_list_members(c, group_id, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_user_response_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_user_response_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_user_response_page_free(one);
             break;
         }
@@ -1686,15 +1749,18 @@ axiam_error_kind_t axiam_groups_list_members_all(axiam_client_t *c, const char *
             axiam_mgmt_user_response_page_free(one);
             axiam_mgmt_user_response_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "groups.list_members: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_user_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_user_response_page_free(all);
     return AXIAM_OK;
@@ -1842,15 +1908,23 @@ axiam_error_kind_t axiam_groups_list_service_accounts_all(axiam_client_t *c, con
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_service_account_response_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_groups_list_service_accounts(c, group_id, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_service_account_response_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_service_account_response_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_service_account_response_page_free(one);
             break;
         }
@@ -1859,15 +1933,18 @@ axiam_error_kind_t axiam_groups_list_service_accounts_all(axiam_client_t *c, con
             axiam_mgmt_service_account_response_page_free(one);
             axiam_mgmt_service_account_response_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "groups.list_service_accounts: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_service_account_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_service_account_response_page_free(all);
     return AXIAM_OK;
@@ -1976,15 +2053,23 @@ axiam_error_kind_t axiam_roles_list_all(axiam_client_t *c, const axiam_mgmt_page
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_role_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_roles_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_role_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_role_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_role_page_free(one);
             break;
         }
@@ -1993,15 +2078,18 @@ axiam_error_kind_t axiam_roles_list_all(axiam_client_t *c, const axiam_mgmt_page
             axiam_mgmt_role_page_free(one);
             axiam_mgmt_role_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_role_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_role_page_free(all);
     return AXIAM_OK;
@@ -2151,6 +2239,11 @@ axiam_error_kind_t axiam_roles_list_users(axiam_client_t *c, const char *role_id
 }
 
 axiam_error_kind_t axiam_roles_assign_to_user(axiam_client_t *c, const char *role_id, const axiam_mgmt_assign_role_to_user_request_t *body, axiam_error_t *err) {
+    /*
+     * A local check the contract requires before any I/O (see PRECHECKS in
+     * scripts/gen_management.py).
+     */
+    if (axiam_mgmt_check_user_tenant_scope(body, err) != AXIAM_OK) return AXIAM_ERR_NETWORK;
     const char *path_names[1];
     const char *path_values[1];
     path_names[0] = "role_id";
@@ -2240,6 +2333,11 @@ axiam_error_kind_t axiam_roles_list_groups(axiam_client_t *c, const char *role_i
 }
 
 axiam_error_kind_t axiam_roles_assign_to_group(axiam_client_t *c, const char *role_id, const axiam_mgmt_assign_role_to_group_request_t *body, axiam_error_t *err) {
+    /*
+     * A local check the contract requires before any I/O (see PRECHECKS in
+     * scripts/gen_management.py).
+     */
+    if (axiam_mgmt_check_group_tenant_scope(body, err) != AXIAM_OK) return AXIAM_ERR_NETWORK;
     const char *path_names[1];
     const char *path_values[1];
     path_names[0] = "role_id";
@@ -2416,6 +2514,11 @@ axiam_error_kind_t axiam_roles_list_service_accounts(axiam_client_t *c, const ch
 }
 
 axiam_error_kind_t axiam_roles_assign_to_service_account(axiam_client_t *c, const char *role_id, const axiam_mgmt_assign_role_to_service_account_request_t *body, axiam_error_t *err) {
+    /*
+     * A local check the contract requires before any I/O (see PRECHECKS in
+     * scripts/gen_management.py).
+     */
+    if (axiam_mgmt_check_service_account_tenant_scope(body, err) != AXIAM_OK) return AXIAM_ERR_NETWORK;
     const char *path_names[1];
     const char *path_values[1];
     path_names[0] = "role_id";
@@ -2526,15 +2629,23 @@ axiam_error_kind_t axiam_permissions_list_all(axiam_client_t *c, const axiam_mgm
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_permission_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_permissions_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_permission_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_permission_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_permission_page_free(one);
             break;
         }
@@ -2543,15 +2654,18 @@ axiam_error_kind_t axiam_permissions_list_all(axiam_client_t *c, const axiam_mgm
             axiam_mgmt_permission_page_free(one);
             axiam_mgmt_permission_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "permissions.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_permission_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_permission_page_free(all);
     return AXIAM_OK;
@@ -2722,15 +2836,23 @@ axiam_error_kind_t axiam_resources_list_all(axiam_client_t *c, const axiam_mgmt_
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_resource_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_resources_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_resource_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_resource_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_resource_page_free(one);
             break;
         }
@@ -2739,15 +2861,18 @@ axiam_error_kind_t axiam_resources_list_all(axiam_client_t *c, const axiam_mgmt_
             axiam_mgmt_resource_page_free(one);
             axiam_mgmt_resource_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "resources.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_resource_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_resource_page_free(all);
     return AXIAM_OK;
@@ -3141,15 +3266,23 @@ axiam_error_kind_t axiam_service_accounts_list_all(axiam_client_t *c, const axia
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_service_account_response_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_service_accounts_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_service_account_response_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_service_account_response_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_service_account_response_page_free(one);
             break;
         }
@@ -3158,15 +3291,18 @@ axiam_error_kind_t axiam_service_accounts_list_all(axiam_client_t *c, const axia
             axiam_mgmt_service_account_response_page_free(one);
             axiam_mgmt_service_account_response_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "service_accounts.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_service_account_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_service_account_response_page_free(all);
     return AXIAM_OK;
@@ -3465,15 +3601,23 @@ axiam_error_kind_t axiam_certificates_list_all(axiam_client_t *c, const axiam_mg
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_certificate_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_certificates_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_certificate_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_certificate_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_certificate_page_free(one);
             break;
         }
@@ -3482,15 +3626,18 @@ axiam_error_kind_t axiam_certificates_list_all(axiam_client_t *c, const axiam_mg
             axiam_mgmt_certificate_page_free(one);
             axiam_mgmt_certificate_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "certificates.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_certificate_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_certificate_page_free(all);
     return AXIAM_OK;
@@ -3694,15 +3841,23 @@ axiam_error_kind_t axiam_ca_certificates_list_all(axiam_client_t *c, const axiam
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_ca_certificate_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_ca_certificates_list(c, scope, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_ca_certificate_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_ca_certificate_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_ca_certificate_page_free(one);
             break;
         }
@@ -3711,15 +3866,18 @@ axiam_error_kind_t axiam_ca_certificates_list_all(axiam_client_t *c, const axiam
             axiam_mgmt_ca_certificate_page_free(one);
             axiam_mgmt_ca_certificate_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "ca_certificates.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_ca_certificate_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_ca_certificate_page_free(all);
     return AXIAM_OK;
@@ -4009,15 +4167,23 @@ axiam_error_kind_t axiam_ca_certificates_list_signing_cas_all(axiam_client_t *c,
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_ca_certificate_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_ca_certificates_list_signing_cas(c, scope, tenant_id, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_ca_certificate_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_ca_certificate_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_ca_certificate_page_free(one);
             break;
         }
@@ -4026,15 +4192,18 @@ axiam_error_kind_t axiam_ca_certificates_list_signing_cas_all(axiam_client_t *c,
             axiam_mgmt_ca_certificate_page_free(one);
             axiam_mgmt_ca_certificate_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "ca_certificates.list_signing_cas: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_ca_certificate_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_ca_certificate_page_free(all);
     return AXIAM_OK;
@@ -4177,15 +4346,23 @@ axiam_error_kind_t axiam_pgp_keys_list_all(axiam_client_t *c, const axiam_mgmt_p
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_pgp_key_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_pgp_keys_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_pgp_key_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_pgp_key_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_pgp_key_page_free(one);
             break;
         }
@@ -4194,15 +4371,18 @@ axiam_error_kind_t axiam_pgp_keys_list_all(axiam_client_t *c, const axiam_mgmt_p
             axiam_mgmt_pgp_key_page_free(one);
             axiam_mgmt_pgp_key_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "pgp_keys.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_pgp_key_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_pgp_key_page_free(all);
     return AXIAM_OK;
@@ -4405,15 +4585,23 @@ axiam_error_kind_t axiam_webhooks_list_all(axiam_client_t *c, const axiam_mgmt_p
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_webhook_response_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_webhooks_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_webhook_response_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_webhook_response_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_webhook_response_page_free(one);
             break;
         }
@@ -4422,15 +4610,18 @@ axiam_error_kind_t axiam_webhooks_list_all(axiam_client_t *c, const axiam_mgmt_p
             axiam_mgmt_webhook_response_page_free(one);
             axiam_mgmt_webhook_response_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "webhooks.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_webhook_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_webhook_response_page_free(all);
     return AXIAM_OK;
@@ -4601,15 +4792,23 @@ axiam_error_kind_t axiam_oauth2_clients_list_all(axiam_client_t *c, const axiam_
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_o_auth2_client_response_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_oauth2_clients_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_o_auth2_client_response_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_o_auth2_client_response_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_o_auth2_client_response_page_free(one);
             break;
         }
@@ -4618,15 +4817,18 @@ axiam_error_kind_t axiam_oauth2_clients_list_all(axiam_client_t *c, const axiam_
             axiam_mgmt_o_auth2_client_response_page_free(one);
             axiam_mgmt_o_auth2_client_response_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "oauth2_clients.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_o_auth2_client_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_o_auth2_client_response_page_free(all);
     return AXIAM_OK;
@@ -4809,6 +5011,28 @@ axiam_error_kind_t axiam_oauth2_clients_list_registration_tokens(axiam_client_t 
     return AXIAM_OK;
 }
 
+axiam_error_kind_t axiam_oauth2_clients_revoke_registration_token(axiam_client_t *c, const char *token_id, axiam_error_t *err) {
+    const char *path_names[1];
+    const char *path_values[1];
+    path_names[0] = "token_id";
+    path_values[0] = token_id;
+    char *path = axiam_mgmt_path("/api/v1/oauth2-clients/registration-tokens/{token_id}", path_names, path_values, 1);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "oauth2_clients.revoke_registration_token: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "oauth2_clients.revoke_registration_token", "DELETE", "/api/v1/oauth2-clients/registration-tokens/{token_id}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    cJSON_Delete(json);
+    return AXIAM_OK;
+}
+
 axiam_error_kind_t axiam_federation_list_configs(axiam_client_t *c, const axiam_mgmt_page_req_t *page, axiam_mgmt_federation_config_response_page_t **out, axiam_error_t *err) {
     if (out) *out = NULL;
     char *path = axiam_mgmt_path("/api/v1/federation-configs", NULL, NULL, 0);
@@ -4866,15 +5090,23 @@ axiam_error_kind_t axiam_federation_list_configs_all(axiam_client_t *c, const ax
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_federation_config_response_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_federation_list_configs(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_federation_config_response_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_federation_config_response_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_federation_config_response_page_free(one);
             break;
         }
@@ -4883,15 +5115,18 @@ axiam_error_kind_t axiam_federation_list_configs_all(axiam_client_t *c, const ax
             axiam_mgmt_federation_config_response_page_free(one);
             axiam_mgmt_federation_config_response_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "federation.list_configs: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_federation_config_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_federation_config_response_page_free(all);
     return AXIAM_OK;
@@ -5171,15 +5406,23 @@ axiam_error_kind_t axiam_notification_rules_list_all(axiam_client_t *c, const ax
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_notification_rule_response_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_notification_rules_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_notification_rule_response_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_notification_rule_response_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_notification_rule_response_page_free(one);
             break;
         }
@@ -5188,15 +5431,18 @@ axiam_error_kind_t axiam_notification_rules_list_all(axiam_client_t *c, const ax
             axiam_mgmt_notification_rule_response_page_free(one);
             axiam_mgmt_notification_rule_response_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "notification_rules.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_notification_rule_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_notification_rule_response_page_free(all);
     return AXIAM_OK;
@@ -5913,15 +6159,23 @@ axiam_error_kind_t axiam_saml_list_service_providers_all(axiam_client_t *c, cons
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_saml_service_provider_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_saml_list_service_providers(c, scope, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_saml_service_provider_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_saml_service_provider_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_saml_service_provider_page_free(one);
             break;
         }
@@ -5930,15 +6184,18 @@ axiam_error_kind_t axiam_saml_list_service_providers_all(axiam_client_t *c, cons
             axiam_mgmt_saml_service_provider_page_free(one);
             axiam_mgmt_saml_service_provider_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "saml.list_service_providers: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_saml_service_provider_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_saml_service_provider_page_free(all);
     return AXIAM_OK;
@@ -6393,15 +6650,23 @@ axiam_error_kind_t axiam_ssf_list_streams_all(axiam_client_t *c, const axiam_mgm
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_ssf_stream_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_ssf_list_streams(c, scope, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_ssf_stream_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_ssf_stream_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_ssf_stream_page_free(one);
             break;
         }
@@ -6410,15 +6675,18 @@ axiam_error_kind_t axiam_ssf_list_streams_all(axiam_client_t *c, const axiam_mgm
             axiam_mgmt_ssf_stream_page_free(one);
             axiam_mgmt_ssf_stream_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "ssf.list_streams: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_ssf_stream_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_ssf_stream_page_free(all);
     return AXIAM_OK;
@@ -6669,15 +6937,23 @@ axiam_error_kind_t axiam_scim_targets_list_all(axiam_client_t *c, const axiam_mg
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_scim_target_response_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_scim_targets_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_scim_target_response_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_scim_target_response_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_scim_target_response_page_free(one);
             break;
         }
@@ -6686,15 +6962,18 @@ axiam_error_kind_t axiam_scim_targets_list_all(axiam_client_t *c, const axiam_mg
             axiam_mgmt_scim_target_response_page_free(one);
             axiam_mgmt_scim_target_response_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "scim_targets.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_scim_target_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_scim_target_response_page_free(all);
     return AXIAM_OK;
@@ -6976,15 +7255,23 @@ axiam_error_kind_t axiam_network_list_segments_all(axiam_client_t *c, const char
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_network_segment_response_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_network_list_segments(c, site, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_network_segment_response_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_network_segment_response_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_network_segment_response_page_free(one);
             break;
         }
@@ -6993,15 +7280,18 @@ axiam_error_kind_t axiam_network_list_segments_all(axiam_client_t *c, const char
             axiam_mgmt_network_segment_response_page_free(one);
             axiam_mgmt_network_segment_response_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "network.list_segments: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_network_segment_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_network_segment_response_page_free(all);
     return AXIAM_OK;
@@ -7197,15 +7487,23 @@ axiam_error_kind_t axiam_network_list_profiles_all(axiam_client_t *c, const axia
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_network_reply_profile_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_network_list_profiles(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_network_reply_profile_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_network_reply_profile_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_network_reply_profile_page_free(one);
             break;
         }
@@ -7214,15 +7512,18 @@ axiam_error_kind_t axiam_network_list_profiles_all(axiam_client_t *c, const axia
             axiam_mgmt_network_reply_profile_page_free(one);
             axiam_mgmt_network_reply_profile_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "network.list_profiles: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_network_reply_profile_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_network_reply_profile_page_free(all);
     return AXIAM_OK;
@@ -7792,15 +8093,23 @@ axiam_error_kind_t axiam_reactors_list_all(axiam_client_t *c, const axiam_mgmt_p
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_reactor_response_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_reactors_list(c, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_reactor_response_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_reactor_response_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_reactor_response_page_free(one);
             break;
         }
@@ -7809,15 +8118,18 @@ axiam_error_kind_t axiam_reactors_list_all(axiam_client_t *c, const axiam_mgmt_p
             axiam_mgmt_reactor_response_page_free(one);
             axiam_mgmt_reactor_response_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "reactors.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_reactor_response_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_reactor_response_page_free(all);
     return AXIAM_OK;
@@ -8153,15 +8465,23 @@ axiam_error_kind_t axiam_audit_list_all(axiam_client_t *c, const char *actor_id,
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_audit_log_entry_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_audit_list(c, actor_id, action, outcome, resource_id, from, to, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_audit_log_entry_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_audit_log_entry_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_audit_log_entry_page_free(one);
             break;
         }
@@ -8170,15 +8490,18 @@ axiam_error_kind_t axiam_audit_list_all(axiam_client_t *c, const char *actor_id,
             axiam_mgmt_audit_log_entry_page_free(one);
             axiam_mgmt_audit_log_entry_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.list: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_audit_log_entry_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_audit_log_entry_page_free(all);
     return AXIAM_OK;
@@ -8247,15 +8570,23 @@ axiam_error_kind_t axiam_audit_list_system_all(axiam_client_t *c, const char *ac
         return AXIAM_ERR_NETWORK;
     }
     all->request = req;
+    /* §9 rule 10: the whole walk runs under one session. */
+    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);
     for (;;) {
         axiam_mgmt_audit_log_entry_page_t *one = NULL;
         axiam_error_kind_t rc = axiam_audit_list_system(c, actor_id, action, outcome, resource_id, from, to, &req, &one, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_audit_log_entry_page_free(all);
+            axiam_mgmt_pin_end(pin);
             return rc;
         }
         all->total = one->total;
         if (one->count == 0) {
+            axiam_mgmt_audit_log_entry_page_free(one);
+            break;
+        }
+        long at = req.offset < 0 ? 0 : req.offset;
+        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */
             axiam_mgmt_audit_log_entry_page_free(one);
             break;
         }
@@ -8264,15 +8595,18 @@ axiam_error_kind_t axiam_audit_list_system_all(axiam_client_t *c, const char *ac
             axiam_mgmt_audit_log_entry_page_free(one);
             axiam_mgmt_audit_log_entry_page_free(all);
             axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.list_system: out of memory");
+            axiam_mgmt_pin_end(pin);
             return AXIAM_ERR_NETWORK;
         }
         all->items = grown;
         memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));
         all->count += one->count;
+        req = axiam_mgmt_page_next(req);
+        req.offset = at + (long) one->count; /* after what was received */
         one->count = 0; /* the items are all's now; free one's array only */
         axiam_mgmt_audit_log_entry_page_free(one);
-        req = axiam_mgmt_page_next(req);
     }
+    axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_audit_log_entry_page_free(all);
     return AXIAM_OK;

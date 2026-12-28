@@ -20,6 +20,9 @@ typedef struct {
 static canned_t g_queue[128];
 static size_t g_queued;
 static size_t g_served;
+static mgmt_responder_t g_responder;
+
+void mgmt_respond_with(mgmt_responder_t fn) { g_responder = fn; }
 
 static int g_count;
 static char g_method[16];
@@ -53,6 +56,7 @@ void mgmt_reset(void) {
     memset(g_queue, 0, sizeof g_queue);
     g_queued = 0;
     g_served = 0;
+    g_responder = NULL;
     g_count = 0;
     g_method[0] = '\0';
     g_url[0] = '\0';
@@ -144,6 +148,8 @@ static int fake_transport(void *ctx, const axiam_http_request_t *req,
         if (g_queue[g_served].retry_after)
             resp->headers = axiam_kv_append(NULL, "Retry-After", g_queue[g_served].retry_after);
         g_served++;
+    } else if (g_responder) {
+        g_responder(req->url, &resp->status, &resp->body);
     } else {
         resp->status = 204;
     }

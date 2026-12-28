@@ -167,20 +167,42 @@ axiam_error_kind_t axiam_verify_logout_token(axiam_client_t *client, const char 
                            "1.0 §2.4 forbids (§12.7.3 rule 4)");
     }
 
+    /* §10.1 "Time claims": every time claim present is a usable NumericDate, checked before
+     * any time comparison. `iat` and `nbf` are not required here. */
+    const cJSON *iat = cJSON_GetObjectItemCaseSensitive(root, "iat");
+    const cJSON *nbf = cJSON_GetObjectItemCaseSensitive(root, "nbf");
+    double issued = 0, not_before = 0;
+    if ((iat && !axiam_numeric_date(iat, &issued)) ||
+        (nbf && !axiam_numeric_date(nbf, &not_before))) {
+        cJSON_Delete(root);
+        return logout_fail(err, "logout token has a malformed iat or nbf claim");
+    }
+
     /* Rule 6. AXIAM issues a 120 s lifetime; the same §13-style tolerance the
      * ID-token path uses applies. */
     const cJSON *exp = cJSON_GetObjectItemCaseSensitive(root, "exp");
     long skew = (client->cfg->oidc_clock_skew_s < 0) ? AXIAM_OIDC_MAX_CLOCK_SKEW_S
                                                      : client->cfg->oidc_clock_skew_s;
-    if (!cJSON_IsNumber(exp) || (long long)time(NULL) > (long long)exp->valuedouble + skew) {
+    double expires = 0;
+    if (!axiam_numeric_date(exp, &expires) || (long long)time(NULL) > (long long)expires + skew) {
         cJSON_Delete(root);
         return logout_fail(err, "logout token has expired or carries no usable exp");
+    }
+
+    if (nbf && (long long)time(NULL) + skew < (long long)axiam_date_up(not_before)) {
+        cJSON_Delete(root);
+        return logout_fail(err, "logout token is not yet valid (nbf)");
     }
 
     const cJSON *sid = cJSON_GetObjectItemCaseSensitive(root, "sid");
     const cJSON *sub = cJSON_GetObjectItemCaseSensitive(root, "sub");
     int have_sid = cJSON_IsString(sid) && sid->valuestring[0];
     int have_sub = cJSON_IsString(sub) && sub->valuestring[0];
+    /* Rule 5 (contract 1.75): either may be left out; one that is there names something. */
+    if ((sid && !have_sid) || (sub && !have_sub)) {
+        cJSON_Delete(root);
+        return logout_fail(err, "logout token carries a sid or sub that is not a non-empty string");
+    }
     if (!have_sid && !have_sub) {
         cJSON_Delete(root);
         /* Rule 5: a token naming neither identifies nothing. */
@@ -188,7 +210,6 @@ axiam_error_kind_t axiam_verify_logout_token(axiam_client_t *client, const char 
     }
 
     const cJSON *jti = cJSON_GetObjectItemCaseSensitive(root, "jti");
-    const cJSON *iat = cJSON_GetObjectItemCaseSensitive(root, "iat");
     out->sid = have_sid ? axiam_strdup0(sid->valuestring) : NULL;
     out->subject = have_sub ? axiam_strdup0(sub->valuestring) : NULL;
     /* Rule 7: surfaced so the RP can dedup. This SDK deliberately does NOT dedup
@@ -199,7 +220,7 @@ axiam_error_kind_t axiam_verify_logout_token(axiam_client_t *client, const char 
     out->jwt_id = (cJSON_IsString(jti) && jti->valuestring[0])
                       ? axiam_strdup0(jti->valuestring) : NULL;
     out->issuer = axiam_strdup0(iss->valuestring);
-    out->issued_at = cJSON_IsNumber(iat) ? (long long)iat->valuedouble : 0;
+    out->issued_at = iat ? axiam_date_up(issued) : 0;
     cJSON_Delete(root);
 
     if (!out->issuer || (have_sid && !out->sid) || (have_sub && !out->subject)) {

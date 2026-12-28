@@ -28,6 +28,12 @@ static const axiam_mgmt_manifest_entity_t *find_key(const axiam_mgmt_manifest_t 
     return NULL;
 }
 
+/* Two bindings' scopes are one when both are tenant-wide or the keys are equal: validate()
+ * refuses two specs of one resource. */
+static int same_scope(const char *a, const char *b) {
+    return (!a || !b) ? !a && !b : strcmp(a, b) == 0;
+}
+
 /* ---------------------------------------------------------------- */
 /* The `network` namespace -- validation (CONTRACT.md §27.6.2)       */
 /* ---------------------------------------------------------------- */
@@ -204,6 +210,43 @@ axiam_error_kind_t axiam_mgmt_manifest_validate(const axiam_mgmt_manifest_t *man
         }
     }
 
+    /* §27.6.1 item 4: two specs of one kind with one natural name describe one object, and each
+     * would remove what the other lists. */
+    for (size_t i = 0; i < manifest->count; i++) {
+        const axiam_mgmt_manifest_entity_t *a = &manifest->entities[i];
+        if (a->kind != AXIAM_MGMT_MANIFEST_ROLE && a->kind != AXIAM_MGMT_MANIFEST_GROUP &&
+            a->kind != AXIAM_MGMT_MANIFEST_SERVICE_ACCOUNT)
+            continue;
+        for (size_t j = i + 1; j < manifest->count; j++) {
+            const axiam_mgmt_manifest_entity_t *b = &manifest->entities[j];
+            if (a->kind == b->kind && a->name && b->name && strcmp(a->name, b->name) == 0) {
+                snprintf(msg, sizeof msg,
+                         "manifest specs \"%s\" and \"%s\" both name \"%s\" (CONTRACT.md "
+                         "\xc2\xa7""27.6.1)", a->key, b->key, a->name);
+                refuse(err, msg);
+                return AXIAM_ERR_NETWORK;
+            }
+        }
+    }
+
+    /* A resource's natural key is its name within a parent (§27.6 rule 2). */
+    for (size_t i = 0; i < manifest->count; i++) {
+        const axiam_mgmt_manifest_entity_t *a = &manifest->entities[i];
+        if (a->kind != AXIAM_MGMT_MANIFEST_RESOURCE || !a->name) continue;
+        for (size_t j = i + 1; j < manifest->count; j++) {
+            const axiam_mgmt_manifest_entity_t *b = &manifest->entities[j];
+            if (b->kind != a->kind || !b->name || strcmp(a->name, b->name) != 0) continue;
+            if (strcmp(a->depends_on ? a->depends_on : "", b->depends_on ? b->depends_on : "") != 0)
+                continue;
+            snprintf(msg, sizeof msg,
+                     "manifest specs \"%s\" and \"%s\" both name \"%s\" under one parent: one "
+                     "resource declared twice (CONTRACT.md \xc2\xa7""27.6.1)",
+                     a->key, b->key, a->name);
+            refuse(err, msg);
+            return AXIAM_ERR_NETWORK;
+        }
+    }
+
     /* A dangling reference is invisible until apply reaches the entity that needs it, by
      * which point the objects before it are already created. */
     for (size_t i = 0; i < manifest->count; i++) {
@@ -266,18 +309,20 @@ axiam_error_kind_t axiam_mgmt_manifest_validate(const axiam_mgmt_manifest_t *man
                 }
             }
 
-            /* A subject holds a role AT MOST ONCE (server: has_role UNIQUE(in, out), a
-             * repeat is 409). A manifest binding one role to one subject twice -- plain
-             * and scoped, or twice scoped -- describes a state the server cannot hold. */
+            /* §27.6.1: a subject holds a role at most once PER SCOPE. The same subject,
+             * role and resource twice (inherit aside) is a state the server cannot hold. */
             for (size_t b2 = b + 1; b2 < subj->roles_count; b2++) {
-                if (subj->roles[b2].role_key && rb->role_key &&
-                    strcmp(subj->roles[b2].role_key, rb->role_key) == 0) {
-                    snprintf(msg, sizeof msg,
-                             "\"%s\" binds role \"%s\" twice -- a subject holds a role at "
-                             "most once (CONTRACT.md \xc2\xa7""27.6.1)", subj->key, rb->role_key);
-                    refuse(err, msg);
-                    return AXIAM_ERR_NETWORK;
-                }
+                const axiam_mgmt_role_binding_t *other = &subj->roles[b2];
+                if (!other->role_key || strcmp(other->role_key, rb->role_key) != 0) continue;
+                if (!same_scope(rb->resource_key, other->resource_key)) continue;
+                snprintf(msg, sizeof msg,
+                         "\"%s\" binds role \"%s\" %s%s%s twice (CONTRACT.md \xc2\xa7""27.6.1)",
+                         subj->key, rb->role_key,
+                         rb->resource_key ? "to resource \"" : "tenant-wide",
+                         rb->resource_key ? rb->resource_key : "",
+                         rb->resource_key ? "\"" : "");
+                refuse(err, msg);
+                return AXIAM_ERR_NETWORK;
             }
 
             /* §27.13 S-10 rule 2's two 400s, pre-empted client-side because both need no
@@ -362,6 +407,7 @@ typedef struct {
     char *id;
     char *description;
     char *metadata;
+    char *parent_id; /* resources only; NULL for a root */
 } existing_t;
 
 typedef struct {
@@ -376,6 +422,7 @@ static void existing_free(existing_set_t *set) {
         free(set->rows[i].id);
         free(set->rows[i].description);
         free(set->rows[i].metadata);
+        free(set->rows[i].parent_id);
     }
     free(set->rows);
     set->rows = NULL;
@@ -419,75 +466,109 @@ static int existing_push(existing_set_t *set, const char *name, const char *id,
     set->rows[set->count].id = axiam_strdup0(id);
     set->rows[set->count].description = axiam_strdup0(description);
     set->rows[set->count].metadata = axiam_strdup0(metadata);
+    set->rows[set->count].parent_id = NULL;
     set->count++;
     return 0;
 }
+
+/* The resource of this name under `parent_id` (NULL: a root), and how many there are. */
+static const existing_t *resource_find(const existing_set_t *set, const char *name,
+                                       const char *parent_id, size_t *matches) {
+    const existing_t *found = NULL;
+    *matches = 0;
+    for (size_t i = 0; name && i < set->count; i++) {
+        const char *theirs = set->rows[i].parent_id;
+        if (!set->rows[i].name || strcmp(set->rows[i].name, name) != 0) continue;
+        if (parent_id ? (!theirs || strcmp(theirs, parent_id) != 0) : (theirs && theirs[0]))
+            continue;
+        if (!found) found = &set->rows[i];
+        (*matches)++;
+    }
+    return found;
+}
+
+/*
+ * A plan reads a list to its end: an object on a later page must not be planned as a Create, and
+ * a partial read must not become a plan. The next page starts after what was RECEIVED, since a
+ * server may send less than was asked for; the list ends on an empty page, or once the server's
+ * `total` has been read. A page holding nothing new is an error.
+ */
+static axiam_error_kind_t no_progress(axiam_error_t *err) {
+    axiam_error_set(err, AXIAM_ERR_NETWORK, 0,
+                    "manifest: reading the current state made no progress: a page repeats what "
+                    "was read before");
+    return AXIAM_ERR_NETWORK;
+}
+
+static axiam_error_kind_t scan_oom(axiam_error_t *err) {
+    axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "manifest: out of memory");
+    return AXIAM_ERR_NETWORK;
+}
+
+static int existing_holds(const existing_set_t *set, const char *id) {
+    for (size_t i = 0; id && i < set->count; i++)
+        if (set->rows[i].id && strcmp(set->rows[i].id, id) == 0) return 1;
+    return 0;
+}
+
+/* Reads every page of one list into `out`; NAME, DESCRIPTION, METADATA and PARENT are
+ * expressions over the item `p->items[i]`. */
+#define SCAN_EXISTING(TYPE, LIST, NAME, DESCRIPTION, METADATA, PARENT)                             \
+    do {                                                                                           \
+        long read = 0;                                                                             \
+        for (int more = 1; more;) {                                                                \
+            axiam_mgmt_page_req_t page = { read, SCAN_LIMIT };                                     \
+            TYPE##_t *p = NULL;                                                                    \
+            rc = LIST(c, &page, &p, err);                                                          \
+            if (rc != AXIAM_OK || !p) { TYPE##_free(p); break; }                                   \
+            size_t added = 0;                                                                      \
+            for (size_t i = 0; rc == AXIAM_OK && i < p->count; i++) {                              \
+                if (!p->items[i] || existing_holds(out, p->items[i]->id)) continue;                \
+                const char *parent = PARENT;                                                       \
+                if (existing_push(out, NAME, p->items[i]->id, DESCRIPTION, METADATA) != 0) {       \
+                    rc = scan_oom(err);                                                            \
+                    break;                                                                         \
+                }                                                                                  \
+                out->rows[out->count - 1].parent_id = axiam_strdup0(parent);                       \
+                added++;                                                                           \
+            }                                                                                      \
+            read += (long) p->count;                                                               \
+            more = p->count != 0 && !(p->total > 0 && read >= p->total);                           \
+            if (rc == AXIAM_OK && p->count != 0 && !added) rc = no_progress(err);                  \
+            if (rc != AXIAM_OK) more = 0;                                                          \
+            TYPE##_free(p);                                                                        \
+        }                                                                                          \
+    } while (0)
 
 /* Read the tenant's current state for one kind. Only the kinds a manifest mentions are
  * scanned: a manifest declaring two permissions has no business listing every group in
  * the tenant, and on a large tenant that is one request instead of dozens. */
 static axiam_error_kind_t read_existing(axiam_client_t *c, axiam_mgmt_manifest_kind_t kind,
                                         existing_set_t *out, axiam_error_t *err) {
-    axiam_mgmt_page_req_t page = { 0, SCAN_LIMIT };
     axiam_error_kind_t rc = AXIAM_OK;
 
     memset(out, 0, sizeof *out);
 
     if (kind == AXIAM_MGMT_MANIFEST_RESOURCE) {
-        axiam_mgmt_resource_page_t *p = NULL;
-        rc = axiam_resources_list(c, &page, &p, err);
-        if (rc == AXIAM_OK && p) {
-            for (size_t i = 0; i < p->count; i++)
-                if (p->items[i])
-                    existing_push(out, p->items[i]->name, p->items[i]->id, NULL,
-                                  p->items[i]->metadata);
-        }
-        axiam_mgmt_resource_page_free(p);
+        SCAN_EXISTING(axiam_mgmt_resource_page, axiam_resources_list, p->items[i]->name, NULL,
+                      p->items[i]->metadata, p->items[i]->parent_id);
     } else if (kind == AXIAM_MGMT_MANIFEST_PERMISSION) {
-        axiam_mgmt_permission_page_t *p = NULL;
-        rc = axiam_permissions_list(c, &page, &p, err);
-        if (rc == AXIAM_OK && p) {
-            for (size_t i = 0; i < p->count; i++)
-                if (p->items[i])
-                    existing_push(out, p->items[i]->action, p->items[i]->id,
-                                  p->items[i]->description, NULL);
-        }
-        axiam_mgmt_permission_page_free(p);
+        SCAN_EXISTING(axiam_mgmt_permission_page, axiam_permissions_list, p->items[i]->action,
+                      p->items[i]->description, NULL, NULL);
     } else if (kind == AXIAM_MGMT_MANIFEST_ROLE) {
-        axiam_mgmt_role_page_t *p = NULL;
-        rc = axiam_roles_list(c, &page, &p, err);
-        if (rc == AXIAM_OK && p) {
-            for (size_t i = 0; i < p->count; i++)
-                if (p->items[i])
-                    existing_push(out, p->items[i]->name, p->items[i]->id,
-                                  p->items[i]->description, NULL);
-        }
-        axiam_mgmt_role_page_free(p);
+        SCAN_EXISTING(axiam_mgmt_role_page, axiam_roles_list, p->items[i]->name, p->items[i]->description, NULL,
+                      NULL);
     } else if (kind == AXIAM_MGMT_MANIFEST_GROUP) {
-        axiam_mgmt_group_page_t *p = NULL;
-        rc = axiam_groups_list(c, &page, &p, err);
-        if (rc == AXIAM_OK && p) {
-            for (size_t i = 0; i < p->count; i++)
-                if (p->items[i])
-                    existing_push(out, p->items[i]->name, p->items[i]->id,
-                                  p->items[i]->description, NULL);
-        }
-        axiam_mgmt_group_page_free(p);
+        SCAN_EXISTING(axiam_mgmt_group_page, axiam_groups_list, p->items[i]->name,
+                      p->items[i]->description, NULL, NULL);
     } else {
         /* AXIAM_MGMT_MANIFEST_SERVICE_ACCOUNT (contract 1.51, §27.6.1). `name` is NOT
          * unique server-side (only `client_id` is indexed), so this set can legitimately
          * hold more than one row with the same name -- existing_find_checked() is what
          * plan() uses to detect that rather than existing_find(), which would silently
          * pick the first. */
-        axiam_mgmt_service_account_response_page_t *p = NULL;
-        rc = axiam_service_accounts_list(c, &page, &p, err);
-        if (rc == AXIAM_OK && p) {
-            for (size_t i = 0; i < p->count; i++)
-                if (p->items[i])
-                    existing_push(out, p->items[i]->name, p->items[i]->id,
-                                  p->items[i]->description, NULL);
-        }
-        axiam_mgmt_service_account_response_page_free(p);
+        SCAN_EXISTING(axiam_mgmt_service_account_response_page, axiam_service_accounts_list,
+                      p->items[i]->name, p->items[i]->description, NULL, NULL);
     }
 
     if (rc != AXIAM_OK) existing_free(out);
@@ -509,6 +590,9 @@ void axiam_mgmt_plan_free(axiam_mgmt_plan_t *plan) {
     for (size_t i = 0; i < plan->count; i++) free(plan->changes[i].id);
     free(plan->changes);
     for (size_t i = 0; i < plan->binding_count; i++) {
+        /* A REMOVE has no declaration to point at; its binding is the plan's own. */
+        if (plan->bindings[i].action == AXIAM_MGMT_BINDING_REMOVE)
+            free((void *)plan->bindings[i].binding);
         free(plan->bindings[i].old_resource_id);
         if (plan->bindings[i].old_tenant_scope) {
             for (size_t t = 0; t < plan->bindings[i].old_tenant_scope_count; t++)
@@ -561,14 +645,217 @@ static axiam_error_kind_t read_subject_bindings(axiam_client_t *c,
     return axiam_service_accounts_list_roles(c, subject_id, out, err);
 }
 
-static const axiam_mgmt_role_assignment_t *find_binding_by_role_name(
-        const axiam_mgmt_role_assignment_list_t *list, const char *role_name) {
-    if (!list || !role_name) return NULL;
-    for (size_t i = 0; i < list->count; i++) {
-        const axiam_mgmt_role_assignment_t *a = list->items[i];
-        if (a && a->role && a->role->name && strcmp(a->role->name, role_name) == 0) return a;
+static const char *assignment_resource(const axiam_mgmt_role_assignment_t *a) {
+    return a->resource_id && a->resource_id[0] ? a->resource_id : NULL;
+}
+
+/* The server's `inherit` is optional and true when absent. */
+static int assignment_inherit(const axiam_mgmt_role_assignment_t *a) {
+    return a->has_inherit ? a->inherit != 0 : 1;
+}
+
+static int scope_contains(const axiam_mgmt_role_assignment_t *a, const char *tenant) {
+    for (size_t i = 0; i < a->tenant_scope_count; i++)
+        if (a->tenant_scope[i] && tenant && strcmp(a->tenant_scope[i], tenant) == 0) return 1;
+    return 0;
+}
+
+/* Two `tenant_scope`s are the same when both are absent or name the same SET of tenants. A held
+ * `[]` is not an absent one (as in the Java and Kotlin SDKs). */
+static int same_tenant_scope(const axiam_mgmt_role_assignment_t *a,
+                             const axiam_mgmt_role_assignment_t *b) {
+    if (!a->tenant_scope || !b->tenant_scope) return a->tenant_scope == b->tenant_scope;
+    for (size_t i = 0; i < a->tenant_scope_count; i++)
+        if (!scope_contains(b, a->tenant_scope[i])) return 0;
+    for (size_t i = 0; i < b->tenant_scope_count; i++)
+        if (!scope_contains(a, b->tenant_scope[i])) return 0;
+    return 1;
+}
+
+/* Whether a new assignment can carry this one's `tenant_scope`. An empty one cannot be sent
+ * (§5.2.3 rule 1), and an item that is no string is NULL here; left out, either would give the
+ * role every tenant it reaches. */
+static int scope_is_carriable(const axiam_mgmt_role_assignment_t *a) {
+    if (!a->tenant_scope) return 1;
+    for (size_t i = 0; i < a->tenant_scope_count; i++)
+        if (!a->tenant_scope[i]) return 0;
+    return a->tenant_scope_count > 0;
+}
+
+/* Record what the server holds in a plan entry. Returns 0 on success; a scope that cannot be
+ * copied must fail the plan, because dropping it would widen the account's reach. */
+static int keep_tenant_scope(axiam_mgmt_planned_binding_t *pb,
+                             const axiam_mgmt_role_assignment_t *a) {
+    if (a->tenant_scope_count == 0) return 0;
+    pb->old_tenant_scope = (char **)calloc(a->tenant_scope_count, sizeof(char *));
+    if (!pb->old_tenant_scope) return -1;
+    pb->old_tenant_scope_count = a->tenant_scope_count;
+    for (size_t t = 0; t < a->tenant_scope_count; t++) {
+        pb->old_tenant_scope[t] = axiam_strdup0(a->tenant_scope[t]);
+        if (a->tenant_scope[t] && !pb->old_tenant_scope[t]) return -1;
     }
+    return 0;
+}
+
+/* The next plan entry, zeroed and already counted, or NULL. */
+static axiam_mgmt_planned_binding_t *next_binding(axiam_mgmt_plan_t *plan,
+                                                  const axiam_mgmt_manifest_entity_t *subj,
+                                                  const axiam_mgmt_role_binding_t *rb,
+                                                  axiam_mgmt_binding_change_action_t action) {
+    axiam_mgmt_planned_binding_t *grown = (axiam_mgmt_planned_binding_t *)realloc(
+            plan->bindings, (plan->binding_count + 1) * sizeof(*grown));
+    if (!grown) return NULL;
+    plan->bindings = grown;
+    axiam_mgmt_planned_binding_t *pb = &grown[plan->binding_count++];
+    memset(pb, 0, sizeof *pb);
+    pb->subject = subj;
+    pb->binding = rb;
+    pb->action = action;
+    if (action != AXIAM_MGMT_BINDING_NOCHANGE) plan->binding_pending++;
+    return pb;
+}
+
+/* The manifest-local key of the resource with server id `id`, or NULL. */
+static const char *resource_key_for_id(const axiam_mgmt_plan_t *plan, const char *id) {
+    for (size_t i = 0; i < plan->count; i++)
+        if (plan->changes[i].entity->kind == AXIAM_MGMT_MANIFEST_RESOURCE &&
+            plan->changes[i].id && strcmp(plan->changes[i].id, id) == 0)
+            return plan->changes[i].entity->key;
     return NULL;
+}
+
+/* Tenant-wide first, then ascending resource id, so that a plan is stable (rule 8). */
+static int by_scope(const void *a, const void *b) {
+    const char *x = assignment_resource(*(const axiam_mgmt_role_assignment_t *const *)a);
+    const char *y = assignment_resource(*(const axiam_mgmt_role_assignment_t *const *)b);
+    if (!x || !y) return (x != NULL) - (y != NULL);
+    return strcmp(x, y);
+}
+
+/*
+ * §27.6.1, one subject and one role: the scopes the manifest lists against ALL the subject's
+ * direct assignments of that role, keyed on (subject, role, resource). Entries come out
+ * Create, Update, NoChange, Remove -- the order apply() runs them in, so that a new assignment
+ * is made before an old one goes.
+ */
+static axiam_error_kind_t plan_role(axiam_mgmt_plan_t *plan,
+                                    const axiam_mgmt_manifest_entity_t *subj,
+                                    const char *role_key, const char *role_name,
+                                    const axiam_mgmt_role_assignment_list_t *list,
+                                    axiam_error_t *err) {
+    size_t total = list ? list->count : 0, n_held = 0;
+    const axiam_mgmt_role_assignment_t **held =
+            (const axiam_mgmt_role_assignment_t **)calloc(total + 1, sizeof(*held));
+    const axiam_mgmt_role_assignment_t **match = (const axiam_mgmt_role_assignment_t **)
+            calloc(subj->roles_count + 1, sizeof(*match));
+    unsigned char *listed = (unsigned char *)calloc(total + 1, 1);
+    axiam_error_kind_t rc = AXIAM_ERR_NETWORK;
+    if (!held || !match || !listed) goto oom;
+
+    for (size_t i = 0; i < total; i++) {
+        const axiam_mgmt_role_assignment_t *a = list->items[i];
+        if (a && a->role && a->role->name && role_name && strcmp(a->role->name, role_name) == 0)
+            held[n_held++] = a;
+    }
+    if (n_held > 1) qsort(held, n_held, sizeof(*held), by_scope);
+
+    int creates = 0;
+    for (size_t b = 0; b < subj->roles_count; b++) {
+        const axiam_mgmt_role_binding_t *rb = &subj->roles[b];
+        if (strcmp(rb->role_key, role_key) != 0) continue;
+        /* A resource that does not exist yet has no id and matches nothing. */
+        const char *id = rb->resource_key ? resolved_id_for_key(plan, rb->resource_key) : NULL;
+        for (size_t i = 0; i < n_held && !match[b]; i++) {
+            const char *scope = assignment_resource(held[i]);
+            if (rb->resource_key ? (id && scope && strcmp(scope, id) == 0) : !scope) {
+                match[b] = held[i];
+                listed[i] = 1;
+            }
+        }
+        if (!match[b]) creates = 1;
+    }
+
+    /* A Create for a role already held carries the common tenant_scope of every direct
+     * assignment of it; with no common one there is no right value. */
+    for (size_t i = 1; creates && i < n_held; i++) {
+        if (!same_tenant_scope(held[0], held[i])) {
+            char msg[256];
+            snprintf(msg, sizeof msg,
+                     "\"%s\" holds role \"%s\" with differing tenant_scope, so a new "
+                     "assignment has none to carry; make it with roles.assign_to_*",
+                     subj->key, role_key);
+            refuse(err, msg);
+            goto done;
+        }
+    }
+
+    static const axiam_mgmt_binding_change_action_t ORDER[] = {
+        AXIAM_MGMT_BINDING_CREATE, AXIAM_MGMT_BINDING_UPDATE, AXIAM_MGMT_BINDING_NOCHANGE };
+    for (size_t pass = 0; pass < 3; pass++) {
+        for (size_t b = 0; b < subj->roles_count; b++) {
+            const axiam_mgmt_role_binding_t *rb = &subj->roles[b];
+            if (strcmp(rb->role_key, role_key) != 0) continue;
+            const axiam_mgmt_role_assignment_t *a = match[b];
+            axiam_mgmt_binding_change_action_t action =
+                    !a ? AXIAM_MGMT_BINDING_CREATE
+                    : assignment_inherit(a) != !rb->inherit_false ? AXIAM_MGMT_BINDING_UPDATE
+                    : AXIAM_MGMT_BINDING_NOCHANGE;
+            if (action != ORDER[pass]) continue;
+            /* The assignment whose tenant_scope a write carries. */
+            const axiam_mgmt_role_assignment_t *from =
+                    action == AXIAM_MGMT_BINDING_CREATE ? held[0]
+                    : action == AXIAM_MGMT_BINDING_UPDATE ? a : NULL;
+            if (from && !scope_is_carriable(from)) {
+                char msg[256];
+                snprintf(msg, sizeof msg,
+                         "\"%s\" holds role \"%s\" with a tenant_scope that cannot be carried to a "
+                         "new assignment; remove or replace that assignment first",
+                         subj->key, role_key);
+                refuse(err, msg);
+                goto done;
+            }
+            axiam_mgmt_planned_binding_t *pb = next_binding(plan, subj, rb, action);
+            if (!pb) goto oom;
+            if (from && keep_tenant_scope(pb, from) != 0) goto oom;
+            if (action == AXIAM_MGMT_BINDING_UPDATE) {
+                pb->old_inherit = assignment_inherit(a);
+                if (assignment_resource(a)) {
+                    pb->old_resource_id = axiam_strdup0(a->resource_id);
+                    if (!pb->old_resource_id) goto oom;
+                }
+            }
+        }
+    }
+
+    for (size_t i = 0; i < n_held; i++) {
+        if (listed[i]) continue;
+        const char *scope = assignment_resource(held[i]);
+        axiam_mgmt_role_binding_t *rb = (axiam_mgmt_role_binding_t *)calloc(1, sizeof(*rb));
+        axiam_mgmt_planned_binding_t *pb =
+                rb ? next_binding(plan, subj, rb, AXIAM_MGMT_BINDING_REMOVE) : NULL;
+        if (!pb) {
+            free(rb);
+            goto oom;
+        }
+        rb->role_key = role_key;
+        rb->resource_key = scope ? resource_key_for_id(plan, scope) : NULL;
+        rb->inherit_false = !assignment_inherit(held[i]);
+        pb->old_inherit = assignment_inherit(held[i]);
+        if (scope) {
+            pb->old_resource_id = axiam_strdup0(scope);
+            if (!pb->old_resource_id) goto oom;
+        }
+        if (keep_tenant_scope(pb, held[i]) != 0) goto oom;
+    }
+    rc = AXIAM_OK;
+    goto done;
+oom:
+    axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "manifest: out of memory");
+done:
+    free(held);
+    free(match);
+    free(listed);
+    return rc;
 }
 
 /* JSON value equality of a resource's metadata (§27.6.1 item 1): `declared == NULL`
@@ -588,7 +875,7 @@ static int metadata_differs(const char *declared, const char *server) {
 static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manifest_t *m,
                                        axiam_mgmt_plan_t *plan, axiam_error_t *err);
 
-axiam_error_kind_t axiam_mgmt_plan(axiam_client_t *c, const axiam_mgmt_manifest_t *manifest,
+static axiam_error_kind_t plan_pinned(axiam_client_t *c, const axiam_mgmt_manifest_t *manifest,
                                    axiam_mgmt_plan_t **out, axiam_error_t *err) {
     if (out) *out = NULL;
 
@@ -648,6 +935,30 @@ axiam_error_kind_t axiam_mgmt_plan(axiam_client_t *c, const axiam_mgmt_manifest_
                 free(ordered);
                 return AXIAM_ERR_NETWORK;
             }
+        } else if (e->kind == AXIAM_MGMT_MANIFEST_RESOURCE) {
+            /* By name within the parent, which is planned already (parents come first). The
+             * child of a parent that does not exist yet does not exist either. */
+            const axiam_mgmt_manifest_entity_t *parent = find_key(manifest, e->depends_on);
+            const char *parent_id = NULL;
+            if (parent && parent->kind == e->kind)
+                parent_id = resolved_id_for_key(plan, e->depends_on);
+            size_t matches = 0;
+            found = (parent && parent->kind == e->kind && !parent_id)
+                        ? NULL
+                        : resource_find(&cache[e->kind], e->name, parent_id, &matches);
+            if (matches > 1) {
+                char msg[256];
+                snprintf(msg, sizeof msg,
+                         "\"%s\": the server holds more than one resource named \"%s\" under "
+                         "its parent; plan cannot pick one (CONTRACT.md \xc2\xa7""27.6 rule 2)",
+                         e->key, e->name);
+                refuse(err, msg);
+                for (int k = 0; k < AXIAM_MGMT_MANIFEST_KIND_COUNT; k++)
+                    if (loaded[k]) existing_free(&cache[k]);
+                axiam_mgmt_plan_free(plan);
+                free(ordered);
+                return AXIAM_ERR_NETWORK;
+            }
         } else {
             found = existing_find(&cache[e->kind], match_name(e));
         }
@@ -662,8 +973,11 @@ axiam_error_kind_t axiam_mgmt_plan(axiam_client_t *c, const axiam_mgmt_manifest_
              * plan report a change and every apply overwrite work nobody claimed.
              * §27.6.1 item 1: a resource's metadata drifts on JSON VALUE equality of
              * the whole object, never a key-by-key merge. */
-            int drifted = (e->description && (!found->description
-                                              || strcmp(e->description, found->description) != 0))
+            /* The server stores no description for a resource, so none is compared:
+             * it would never converge (§27.6 rule 6). */
+            int drifted = (e->kind != AXIAM_MGMT_MANIFEST_RESOURCE && e->description
+                           && (!found->description
+                               || strcmp(e->description, found->description) != 0))
                         || (e->kind == AXIAM_MGMT_MANIFEST_RESOURCE
                             && metadata_differs(e->metadata_json, found->metadata));
             plan->changes[i].action = drifted ? AXIAM_MGMT_CHANGE_UPDATE
@@ -683,101 +997,35 @@ axiam_error_kind_t axiam_mgmt_plan(axiam_client_t *c, const axiam_mgmt_manifest_
      * subject has no existing bindings to diff against either, so every one of its
      * declared bindings is simply a CREATE.
      */
-    size_t binding_total = 0;
-    for (size_t i = 0; i < manifest->count; i++) binding_total += manifest->entities[i].roles_count;
+    const axiam_mgmt_manifest_kind_t subject_kinds[2] = {
+        AXIAM_MGMT_MANIFEST_GROUP, AXIAM_MGMT_MANIFEST_SERVICE_ACCOUNT
+    };
+    for (int sk = 0; sk < 2; sk++) {
+        for (size_t i = 0; i < manifest->count; i++) {
+            const axiam_mgmt_manifest_entity_t *subj = &manifest->entities[i];
+            if (subj->kind != subject_kinds[sk] || subj->roles_count == 0) continue;
 
-    if (binding_total > 0) {
-        plan->bindings = (axiam_mgmt_planned_binding_t *)
-                calloc(binding_total, sizeof(*plan->bindings));
-        if (!plan->bindings) {
-            for (int k = 0; k < AXIAM_MGMT_MANIFEST_KIND_COUNT; k++)
-                if (loaded[k]) existing_free(&cache[k]);
-            free(ordered);
-            axiam_mgmt_plan_free(plan);
-            axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "manifest: out of memory");
-            return AXIAM_ERR_NETWORK;
-        }
+            const char *subject_id = resolved_id_for_key(plan, subj->key);
+            axiam_mgmt_role_assignment_list_t *held = NULL;
+            if (subject_id)
+                rc = read_subject_bindings(c, subj->kind, subject_id, &held, err);
 
-        const axiam_mgmt_manifest_kind_t subject_kinds[2] = {
-            AXIAM_MGMT_MANIFEST_GROUP, AXIAM_MGMT_MANIFEST_SERVICE_ACCOUNT
-        };
-        for (int sk = 0; sk < 2; sk++) {
-            for (size_t i = 0; i < manifest->count; i++) {
-                const axiam_mgmt_manifest_entity_t *subj = &manifest->entities[i];
-                if (subj->kind != subject_kinds[sk] || subj->roles_count == 0) continue;
-
-                const char *subject_id = resolved_id_for_key(plan, subj->key);
-                axiam_mgmt_role_assignment_list_t *existing_bindings = NULL;
-                if (subject_id) {
-                    rc = read_subject_bindings(c, subj->kind, subject_id, &existing_bindings, err);
-                    if (rc != AXIAM_OK) {
-                        for (int k = 0; k < AXIAM_MGMT_MANIFEST_KIND_COUNT; k++)
-                            if (loaded[k]) existing_free(&cache[k]);
-                        free(ordered);
-                        axiam_mgmt_plan_free(plan);
-                        return rc;
-                    }
-                }
-
-                for (size_t b = 0; b < subj->roles_count; b++) {
-                    const axiam_mgmt_role_binding_t *rb = &subj->roles[b];
-                    const axiam_mgmt_manifest_entity_t *role_entity = find_key(manifest, rb->role_key);
-                    const char *resolved_resource_id =
-                            rb->resource_key ? resolved_id_for_key(plan, rb->resource_key) : NULL;
-
-                    axiam_mgmt_planned_binding_t *pb = &plan->bindings[plan->binding_count];
-                    pb->subject = subj;
-                    pb->binding = rb;
-
-                    const axiam_mgmt_role_assignment_t *existing =
-                            role_entity ? find_binding_by_role_name(existing_bindings, role_entity->name)
-                                        : NULL;
-
-                    if (!existing) {
-                        pb->action = AXIAM_MGMT_BINDING_CREATE;
-                        plan->binding_pending++;
-                    } else {
-                        int existing_has_resource = existing->resource_id && existing->resource_id[0];
-                        int declared_has_resource = rb->resource_key != NULL;
-                        int declared_inherit = !rb->inherit_false;
-                        int existing_inherit = existing->inherit;
-                        int resource_matches = 0;
-                        if (!existing_has_resource && !declared_has_resource) {
-                            resource_matches = 1;
-                        } else if (existing_has_resource && declared_has_resource &&
-                                  resolved_resource_id &&
-                                  strcmp(existing->resource_id, resolved_resource_id) == 0) {
-                            resource_matches = 1;
-                        }
-                        /* Note: a PLAIN declared binding (no resource_key) over an
-                         * EXISTING resource-scoped assignment falls through to
-                         * resource_matches == 0 above (existing_has_resource=1,
-                         * declared_has_resource=0) -- an UPDATE, per C-1's EXECUTED
-                         * item 5: "a plain binding over a resource-scoped server
-                         * assignment is now an Update." */
-                        if (resource_matches && existing_inherit == declared_inherit) {
-                            pb->action = AXIAM_MGMT_BINDING_NOCHANGE;
-                        } else {
-                            pb->action = AXIAM_MGMT_BINDING_UPDATE;
-                            plan->binding_pending++;
-                            if (existing_has_resource)
-                                pb->old_resource_id = axiam_strdup0(existing->resource_id);
-                            pb->old_inherit = existing_inherit;
-                            if (existing->tenant_scope_count > 0) {
-                                pb->old_tenant_scope = (char **)
-                                        calloc(existing->tenant_scope_count, sizeof(char *));
-                                if (pb->old_tenant_scope) {
-                                    for (size_t t = 0; t < existing->tenant_scope_count; t++)
-                                        pb->old_tenant_scope[t] =
-                                                axiam_strdup0(existing->tenant_scope[t]);
-                                    pb->old_tenant_scope_count = existing->tenant_scope_count;
-                                }
-                            }
-                        }
-                    }
-                    plan->binding_count++;
-                }
-                axiam_mgmt_role_assignment_list_free(existing_bindings);
+            /* One role at a time, in the order the subject first names them. */
+            for (size_t b = 0; rc == AXIAM_OK && b < subj->roles_count; b++) {
+                const char *role_key = subj->roles[b].role_key;
+                size_t first = 0;
+                while (strcmp(subj->roles[first].role_key, role_key) != 0) first++;
+                if (first != b) continue;
+                const axiam_mgmt_manifest_entity_t *role = find_key(manifest, role_key);
+                rc = plan_role(plan, subj, role_key, role ? role->name : NULL, held, err);
+            }
+            axiam_mgmt_role_assignment_list_free(held);
+            if (rc != AXIAM_OK) {
+                for (int k = 0; k < AXIAM_MGMT_MANIFEST_KIND_COUNT; k++)
+                    if (loaded[k]) existing_free(&cache[k]);
+                free(ordered);
+                axiam_mgmt_plan_free(plan);
+                return rc;
             }
         }
     }
@@ -801,6 +1049,15 @@ axiam_error_kind_t axiam_mgmt_plan(axiam_client_t *c, const axiam_mgmt_manifest_
     if (out) *out = plan;
     else axiam_mgmt_plan_free(plan);
     return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_mgmt_plan(axiam_client_t *c, const axiam_mgmt_manifest_t *manifest,
+                                   axiam_mgmt_plan_t **out, axiam_error_t *err) {
+    /* §9 rule 10: one operation of many requests, all under one session. */
+    axiam_mgmt_pin_t previous = axiam_mgmt_pin_begin(c);
+    axiam_error_kind_t rc = plan_pinned(c, manifest, out, err);
+    axiam_mgmt_pin_end(previous);
+    return rc;
 }
 
 /* ---------------------------------------------------------------- */
@@ -888,6 +1145,65 @@ static axiam_error_kind_t oom(axiam_error_t *err) {
     return AXIAM_ERR_NETWORK;
 }
 
+/* Reads every page of a network list into one page, each row once (by ID). These two walk to
+ * the first empty page (§27.4 rule 4), whatever the server's `total` says. */
+#define SCAN_NETWORK(NAME, KEY, FETCH)                                                          \
+    static axiam_error_kind_t NAME(axiam_client_t *c, axiam_mgmt_##KEY##_t **out,               \
+                                   axiam_error_t *err) {                                        \
+        axiam_mgmt_##KEY##_t *all = (axiam_mgmt_##KEY##_t *) calloc(1, sizeof(*all));           \
+        axiam_error_kind_t rc = all ? AXIAM_OK : scan_oom(err);                                 \
+        long read = 0;                                                                          \
+        *out = NULL;                                                                            \
+        for (int more = rc == AXIAM_OK; more;) {                                                \
+            axiam_mgmt_page_req_t req = { read, SCAN_LIMIT, NULL };                             \
+            axiam_mgmt_##KEY##_t *p = NULL;                                                     \
+            rc = FETCH;                                                                         \
+            if (rc != AXIAM_OK || !p) { axiam_mgmt_##KEY##_free(p); break; }                    \
+            size_t received = p->count, added = 0;                                              \
+            void *grown = received ? realloc(all->items, (all->count + received)                \
+                                             * sizeof(*all->items))                             \
+                                   : NULL;                                                      \
+            if (received && !grown) rc = scan_oom(err);                                         \
+            if (grown) all->items = grown;                                                      \
+            for (size_t i = 0; rc == AXIAM_OK && i < received; i++) {                           \
+                size_t k = 0;                                                                   \
+                if (!p->items[i]) continue;                                                     \
+                while (k < all->count && !same_text(all->items[k]->ID, p->items[i]->ID)) k++;    \
+                if (k < all->count) continue;                                                   \
+                all->items[all->count++] = p->items[i];                                         \
+                p->items[i] = NULL;                                                             \
+                added++;                                                                        \
+            }                                                                                   \
+            read += (long) received;                                                            \
+            more = received != 0;                                                                                    \
+            if (rc == AXIAM_OK && received && !added) rc = no_progress(err);                    \
+            if (rc != AXIAM_OK) more = 0;                                                       \
+            axiam_mgmt_##KEY##_free(p);                                                         \
+        }                                                                                       \
+        if (rc == AXIAM_OK) *out = all;                                                         \
+        else axiam_mgmt_##KEY##_free(all);                                                      \
+        return rc;                                                                              \
+    }
+
+#define ID id
+SCAN_NETWORK(scan_segments, network_segment_response_page,
+             axiam_network_list_segments(c, NULL, &req, &p, err))
+#undef ID
+#define ID segment_id
+SCAN_NETWORK(scan_profiles, network_reply_profile_page,
+             axiam_network_list_profiles(c, &req, &p, err))
+#undef ID
+
+/* The next free entry of `plan->network`, which holds `capacity` of them, counted and marked as
+ * `item`; NULL when it is full. */
+static axiam_mgmt_planned_network_t *next_network(axiam_mgmt_plan_t *plan, size_t capacity,
+                                                  axiam_mgmt_network_item_t item) {
+    if (plan->network_count >= capacity) return NULL;
+    axiam_mgmt_planned_network_t *n = &plan->network[plan->network_count++];
+    n->item = item;
+    return n;
+}
+
 /*
  * Read the tenant's policy, segments and profiles -- `get_policy`, `list_segments` and
  * `list_profiles`, each segment and profile list walked to exhaustion (§27.4 rule 4) -- and
@@ -905,8 +1221,6 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
     if (!plan->network) return oom(err);
 
     axiam_error_kind_t rc;
-    axiam_mgmt_page_req_t req = { 0, SCAN_LIMIT, NULL };
-
     if (m->network_policy) {
         axiam_mgmt_network_policy_response_t *pol = NULL;
         rc = axiam_network_get_policy(c, &pol, err);
@@ -925,12 +1239,12 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
     if (nseg == 0) return AXIAM_OK; /* validate_network() refused a profile with no segment */
 
     axiam_mgmt_network_segment_response_page_t *segs = NULL;
-    rc = axiam_network_list_segments_all(c, NULL, &req, &segs, err);
+    rc = scan_segments(c, &segs, err);
     if (rc != AXIAM_OK) return rc;
 
     axiam_mgmt_network_reply_profile_page_t *profs = NULL;
     if (nprof) {
-        rc = axiam_network_list_profiles_all(c, &req, &profs, err);
+        rc = scan_profiles(c, &profs, err);
         if (rc != AXIAM_OK) {
             axiam_mgmt_network_segment_response_page_free(segs);
             return rc;
@@ -951,6 +1265,11 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
     axiam_mgmt_planned_network_t *first_segment = &plan->network[plan->network_count];
     for (size_t i = 0; i < nseg; i++) {
         const axiam_mgmt_network_segment_spec_t *spec = ordered[i];
+        axiam_mgmt_planned_network_t *n = next_network(plan, total, AXIAM_MGMT_NETWORK_SEGMENT);
+        if (!n) {
+            rc = refuse(err, "manifest: invalid network arguments");
+            goto done;
+        }
         axiam_mgmt_network_segment_response_t *found = NULL;
         for (size_t k = 0; segs && k < segs->count; k++) {
             axiam_mgmt_network_segment_response_t *r = segs->items[k];
@@ -961,8 +1280,6 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
                 break;
             }
         }
-        axiam_mgmt_planned_network_t *n = &plan->network[plan->network_count++];
-        n->item = AXIAM_MGMT_NETWORK_SEGMENT;
         n->segment_spec = spec;
         n->read_segment = found;
         n->action = !found ? AXIAM_MGMT_CHANGE_CREATE
@@ -976,7 +1293,12 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
     for (size_t i = 0; i < nseg; i++) {
         const axiam_mgmt_network_profile_spec_t *pspec = profile_spec_for(m, ordered[i]->key);
         if (!pspec) continue;
-        axiam_mgmt_planned_network_t *owner = &first_segment[i];
+        const axiam_mgmt_planned_network_t *owner = &first_segment[i];
+        axiam_mgmt_planned_network_t *n = next_network(plan, total, AXIAM_MGMT_NETWORK_PROFILE);
+        if (!n) {
+            rc = refuse(err, "manifest: invalid network arguments");
+            goto done;
+        }
         axiam_mgmt_network_reply_profile_t *found = NULL;
         for (size_t k = 0; owner->read_segment && profs && k < profs->count; k++) {
             axiam_mgmt_network_reply_profile_t *r = profs->items[k];
@@ -986,8 +1308,6 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
                 break;
             }
         }
-        axiam_mgmt_planned_network_t *n = &plan->network[plan->network_count++];
-        n->item = AXIAM_MGMT_NETWORK_PROFILE;
         n->segment_spec = ordered[i];
         n->profile_spec = pspec;
         n->read_segment = owner->read_segment; /* borrowed: the SEGMENT item owns it */
@@ -1014,18 +1334,17 @@ static axiam_error_kind_t plan_network(axiam_client_t *c, const axiam_mgmt_manif
                          "network profile for \"%s\": the server holds a %s whose value is unknown to "
                          "this SDK, and the manifest does not state it; stating it is the only "
                          "way to update the profile", pspec->segment, member);
-                free(ordered);
-                axiam_mgmt_network_segment_response_page_free(segs);
-                axiam_mgmt_network_reply_profile_page_free(profs);
-                return refuse(err, msg);
+                rc = refuse(err, msg);
+                goto done;
             }
         }
     }
 
+done:
     free(ordered);
     axiam_mgmt_network_segment_response_page_free(segs);
     axiam_mgmt_network_reply_profile_page_free(profs);
-    return AXIAM_OK;
+    return rc;
 }
 
 /* ---------------------------------------------------------------- */
@@ -1184,15 +1503,52 @@ static axiam_error_kind_t perform(axiam_client_t *c, const axiam_mgmt_plan_t *pl
  * OWN entity changes (post their own perform(), so a subject/role/resource created
  * earlier in this same apply has an id by now).
  *
- * For an UPDATE (rebind): unassign the OLD binding first (there is no update
- * endpoint), then assign the new one, carrying `tenant_scope` across unchanged
- * (§27.6.1: dropping it would silently widen an organization-level account). If the
- * ASSIGN half fails, attempt to reassign the PREVIOUS binding (same resource, same
- * inherit, same tenant_scope) and record whether that restore itself succeeded --
- * CONTRACT.md §27.6.1's own words, and C-1's EXECUTED choice for what a failed rebind
- * leaves behind (BindingUpdateFailed carrying both outcomes; this port's C shape is
- * the `restore_attempted`/`restore_succeeded` pair on the report).
+ * A CREATE assigns, a REMOVE unassigns naming its resource (none for a tenant-wide one);
+ * plan order puts the CREATEs of a role before its REMOVEs, and a failure stops the apply,
+ * so nothing is ever unassigned to make room.
+ *
+ * An UPDATE (inherit alone; one scope holds one assignment) unassigns, then assigns,
+ * carrying `tenant_scope` across. If the ASSIGN half fails, attempt to reassign the
+ * PREVIOUS binding, if this run removed it, and record whether that restore itself succeeded
+ * (`restore_attempted`/`restore_succeeded` on the report).
  */
+/* Put `note` in front of the error's message, keeping its kind and cause. */
+static void prefix_message(axiam_error_t *err, const char *note) {
+    if (!err) return;
+    char msg[sizeof err->message];
+    snprintf(msg, sizeof msg, "%.150s: %.100s", note, err->message);
+    memcpy(err->message, msg, strlen(msg) + 1);
+}
+
+/*
+ * Unassign for the apply. AXIAM's own 404 (a JSON object whose `error` is "not_found")
+ * says the subject no longer holds what the plan wanted gone (contract 1.75, S2-R6), so
+ * it counts as done; `*removed` says whether THIS call removed it. An unknown role or
+ * subject is not told apart from an assignment already removed; either way there is
+ * nothing left to remove. A 404 of anything else (a proxy's page, an empty body, a
+ * session refresh's) and every other error are returned as they are.
+ */
+static axiam_error_kind_t unassign_binding(axiam_client_t *c, int is_group,
+                                           const char *role_id, const char *subject_id,
+                                           const char *resource_id, int *removed,
+                                           axiam_error_t *err) {
+    axiam_error_t local;
+    axiam_error_reset(&local);
+    axiam_mgmt_not_found_reset();
+    axiam_error_kind_t rc = is_group
+            ? axiam_roles_unassign_from_group(c, role_id, subject_id, resource_id, &local)
+            : axiam_roles_unassign_from_service_account(c, role_id, subject_id, resource_id,
+                                                        &local);
+    if (removed) *removed = rc == AXIAM_OK;
+    if (rc == AXIAM_ERR_AUTHZ && axiam_mgmt_error_class(&local) == AXIAM_MGMT_ERR_NOT_FOUND &&
+        axiam_mgmt_not_found_was_axiam()) {
+        if (err) axiam_error_reset(err);
+        return AXIAM_OK;
+    }
+    if (err) *err = local;
+    return rc;
+}
+
 static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_plan_t *plan,
                                           axiam_mgmt_planned_binding_t *pb,
                                           axiam_mgmt_apply_report_t *report,
@@ -1204,6 +1560,7 @@ static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_pl
     const char *subject_id = resolved_id_for_key(plan, subj->key);
     const char *role_id = resolved_id_for_key(plan, rb->role_key);
     const char *resource_id = rb->resource_key ? resolved_id_for_key(plan, rb->resource_key) : NULL;
+    if (pb->action == AXIAM_MGMT_BINDING_REMOVE) resource_id = pb->old_resource_id;
     if (!subject_id || !role_id || (rb->resource_key && !resource_id)) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0,
                         "manifest: could not resolve a role binding's subject, role or "
@@ -1211,11 +1568,23 @@ static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_pl
         return AXIAM_ERR_NETWORK;
     }
 
+    if (pb->action == AXIAM_MGMT_BINDING_REMOVE) {
+        axiam_error_kind_t rrc =
+                unassign_binding(c, is_group, role_id, subject_id, resource_id, NULL, err);
+        if (rrc != AXIAM_OK) {
+            char note[160];
+            snprintf(note, sizeof note, "the assignment of role \"%s\" %s%s remains",
+                     rb->role_key, resource_id ? "on resource " : "tenant-wide",
+                     resource_id ? resource_id : "");
+            prefix_message(err, note);
+        }
+        return rrc;
+    }
+
+    int removed = 0;
     if (pb->action == AXIAM_MGMT_BINDING_UPDATE) {
-        axiam_error_kind_t urc = is_group
-                ? axiam_roles_unassign_from_group(c, role_id, subject_id, pb->old_resource_id, err)
-                : axiam_roles_unassign_from_service_account(c, role_id, subject_id,
-                                                            pb->old_resource_id, err);
+        axiam_error_kind_t urc = unassign_binding(c, is_group, role_id, subject_id,
+                                                  pb->old_resource_id, &removed, err);
         if (urc != AXIAM_OK) return urc; /* the OLD binding is still intact; nothing to restore */
     }
 
@@ -1226,7 +1595,7 @@ static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_pl
         body.group_id = (char *) subject_id;
         body.resource_id = (char *) resource_id;
         if (rb->inherit_false) { body.inherit = 0; body.has_inherit = 1; }
-        body.tenant_scope = pb->old_tenant_scope; /* NULL/0 unless this is an UPDATE */
+        body.tenant_scope = pb->old_tenant_scope; /* NULL/0: absent, never [] */
         body.tenant_scope_count = pb->old_tenant_scope_count;
         rc = axiam_roles_assign_to_group(c, role_id, &body, err);
     } else {
@@ -1240,7 +1609,16 @@ static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_pl
         rc = axiam_roles_assign_to_service_account(c, role_id, &body, err);
     }
 
-    if (rc != AXIAM_OK && pb->action == AXIAM_MGMT_BINDING_UPDATE) {
+    if (rc != AXIAM_OK && pb->action == AXIAM_MGMT_BINDING_CREATE && err &&
+        err->transport_cause == 409)
+        prefix_message(err, "several scopes for one role need AXIAM 1.8.0 or later");
+
+    if (rc != AXIAM_OK && pb->action == AXIAM_MGMT_BINDING_UPDATE && !removed)
+        prefix_message(err, "the previous assignment was already gone; "
+                            "the subject holds no such binding");
+
+    /* A run that removed nothing has nothing to restore. */
+    if (rc != AXIAM_OK && removed) {
         if (report) report->restore_attempted = 1;
         axiam_error_t restore_err;
         axiam_error_kind_t rrc;
@@ -1502,7 +1880,7 @@ static void report_network_failure(axiam_mgmt_apply_report_t *report, const axia
  * index of the next kind, and this function just walks the four phases in order,
  * stopping at the first failure exactly as §27.7 requires.
  */
-axiam_error_kind_t axiam_mgmt_apply(axiam_client_t *c, const axiam_mgmt_manifest_t *manifest,
+static axiam_error_kind_t apply_pinned(axiam_client_t *c, const axiam_mgmt_manifest_t *manifest,
                                     axiam_mgmt_apply_report_t *report, axiam_error_t *err) {
     if (report) {
         memset(report, 0, sizeof(*report));
@@ -1623,4 +2001,13 @@ axiam_error_kind_t axiam_mgmt_apply(axiam_client_t *c, const axiam_mgmt_manifest
     axiam_mgmt_plan_free(plan);
     axiam_error_reset(err);
     return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_mgmt_apply(axiam_client_t *c, const axiam_mgmt_manifest_t *manifest,
+                                    axiam_mgmt_apply_report_t *report, axiam_error_t *err) {
+    /* §9 rule 10: one operation of many requests, all under one session. */
+    axiam_mgmt_pin_t previous = axiam_mgmt_pin_begin(c);
+    axiam_error_kind_t rc = apply_pinned(c, manifest, report, err);
+    axiam_mgmt_pin_end(previous);
+    return rc;
 }

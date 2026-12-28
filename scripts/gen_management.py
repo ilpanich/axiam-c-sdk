@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Generate the CONTRACT §27 management surface for the C SDK.
 
-Reads ``management-registry.json`` (the 206 operations across 29 namespaces,
+Reads ``management-registry.json`` (the 207 operations across 29 namespaces,
 maintained in ``ilpanich/axiam`` and vendored here) plus ``openapi.json``, and writes:
 
 - ``include/axiam/management_models.h`` — one struct or enum per request and response
   type, plus a ``_free`` for every owning struct;
-- ``include/axiam/management_ops.h`` — the 206 flat operation declarations (§27.3);
+- ``include/axiam/management_ops.h`` — the 207 flat operation declarations (§27.3);
 - ``src/management_models.c`` — parse and free for every model;
-- ``src/management_ops.c`` — the 206 operation bodies;
+- ``src/management_ops.c`` — the 207 operation bodies;
 - ``tests/test_management_generated.c`` — one conformance case per operation.
 
 Run with ``--check`` to verify the committed output is current; that is what CI runs.
@@ -248,6 +248,15 @@ CALL_SITE_NOTES: dict[str, str] = {
 # own doc, keyed (schema, wire name). Contract 1.59 R-29: §29.3 rule 2's ECDSA limit was
 # said on the operations only.
 FIELD_NOTES: dict[tuple[str, str], str] = {
+    ("MtlsTrustAnchorResponse", "restart_required"): (
+        "It can be `true` beside a `trusted_anchors` number (another listener could not be "
+        "reloaded), so do not derive one from the other; `message` explains (\u00a727.13 rule 3)."
+    ),
+    ("UserAttributeMap", "external_id"): (
+        "This attribute binds an account to its directory entry, so it must be one users cannot "
+        "write on their own entry (\u00a730.3 rule 11). Keep the default (`entryUUID`, or "
+        "`objectGUID` on Active Directory) unless you know that of the other one."
+    ),
     ("SamlServiceProviderInput", "sp_signing_cert_pem"): (
         "RSA (2048 bits or more) or ECDSA on P-256, P-384 or P-521; an **ECDSA certificate "
         "verifies HTTP-POST requests only** -- the HTTP-Redirect binding is RSA-only "
@@ -261,6 +270,10 @@ FIELD_NOTES: dict[tuple[str, str], str] = {
 
 PRECHECKS: dict[str, str] = {
     "saml.parse_sp_metadata": "axiam_mgmt_check_parse_sp_metadata",
+    # CONTRACT.md §5.2.3 rule 1: an empty tenant_scope is refused, never dropped.
+    "roles.assign_to_user": "axiam_mgmt_check_user_tenant_scope",
+    "roles.assign_to_group": "axiam_mgmt_check_group_tenant_scope",
+    "roles.assign_to_service_account": "axiam_mgmt_check_service_account_tenant_scope",
 }
 
 # Replacement bodies whose REQUIRED members are checked before any request (§29.8 test 1,
@@ -1343,8 +1356,10 @@ def emit_parse_field(f: dict[str, Any], indent: str = "    ") -> list[str]:
         # cannot reach a log line by way of an ordinary struct member.
         o.append(f"{indent}if (cJSON_IsString(item)) out->{n} = axiam_sensitive_new(item->valuestring);")
     elif kind in {"long", "double"}:
-        cast = "(long)" if kind == "long" else "(double)"
-        o.append(f"{indent}if (cJSON_IsNumber(item)) {{ out->{n} = {cast} item->valuedouble;")
+        # A `long` is clamped: converting an out-of-range double is undefined behaviour.
+        value = ("axiam_long_from_number(item->valuedouble)" if kind == "long"
+                 else "item->valuedouble")
+        o.append(f"{indent}if (cJSON_IsNumber(item)) {{ out->{n} = {value};")
         if not f["required"]:
             o.append(f"{indent}    out->has_{n} = 1; }}")
         else:
@@ -1945,7 +1960,10 @@ def op_doc(namespace: str, opname: str, op: dict[str, Any]) -> str:
     elif kind == "none":
         lead += "\n\nReturns nothing; the server answers with an empty body."
 
-    if op["method"] == "DELETE":
+    if f"{namespace}.{opname}" == "oauth2_clients.revoke_registration_token":
+        lead += ("\n\nRevoking a second time succeeds. An unknown token is a 404 and a used one "
+                 "a 409.")
+    elif op["method"] == "DELETE":
         lead += ("\n\nNOT idempotent (27.4 rule 6): deleting something already deleted "
                  "fails with AXIAM_MGMT_ERR_NOT_FOUND rather than succeeding quietly.")
     canonical = f"{namespace}.{opname}"
@@ -1984,15 +2002,16 @@ def all_doc(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
         "auto-paging form of 27.4 rule 4.\n\n"
         "Starts at `page` (NULL: the first page at the server's default size, "
         "AXIAM_MGMT_DEFAULT_LIMIT) and requests the next page -- the same `limit` and the "
-        "same `search` term, `offset` advanced by `limit` (axiam_mgmt_page_next()) -- until "
-        "the server answers an empty page. Each request is one call of the single-page "
+        "same `search` term, `offset` advanced by the rows received, not by `limit`: the "
+        "server puts at most 200 rows on a page -- until the server answers an empty page "
+        "(or, for a list that ignores the offset, the offset reaches `total`). Each request is one call of the single-page "
         "operation, so each is retried per 16 as that one is.\n\n"
         "Every item comes back in ONE page: `items`/`count` hold the whole walk, `total` is "
         "the server's count from the last page, and `request` is the first request. Any "
         "failure ends the walk and is returned, with `*out` NULL: a walk that stopped "
         "half-way is never handed back as though it were the whole set. The whole set is "
         "held in memory; to process a large one page by page, call the single-page form "
-        "with axiam_mgmt_page_next()."
+        "with `offset` advanced by each page's `count`."
     )
     tags = ["@param c The client. Must have an active session (27.4 rule 1)."]
     for p in op_params(namespace, op):
@@ -2009,7 +2028,8 @@ def all_doc(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
 
 
 def emit_all_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
-    """One `_all` implementation: the single-page operation, called until a page is empty."""
+    """One `_all` implementation: the single-page operation, called until a page is empty, each
+    time after the rows received (the server caps a page below a larger requested limit)."""
     item = page_model(op)
     page_t = f"axiam_mgmt_{item}_page_t"
     page_free = f"axiam_mgmt_{item}_page_free"
@@ -2027,15 +2047,23 @@ def emit_all_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
     out.append("        return AXIAM_ERR_NETWORK;")
     out.append("    }")
     out.append("    all->request = req;")
+    out.append("    /* §9 rule 10: the whole walk runs under one session. */")
+    out.append("    axiam_mgmt_pin_t pin = axiam_mgmt_pin_begin(c);")
     out.append("    for (;;) {")
     out.append(f"        {page_t} *one = NULL;")
     out.append(f"        axiam_error_kind_t rc = {op_symbol(namespace, opname)}({', '.join(call_args)});")
     out.append("        if (rc != AXIAM_OK) {")
     out.append(f"            {page_free}(all);")
+    out.append("            axiam_mgmt_pin_end(pin);")
     out.append("            return rc;")
     out.append("        }")
     out.append("        all->total = one->total;")
     out.append("        if (one->count == 0) {")
+    out.append(f"            {page_free}(one);")
+    out.append("            break;")
+    out.append("        }")
+    out.append("        long at = req.offset < 0 ? 0 : req.offset;")
+    out.append("        if (one->total > 0 && at >= one->total) { /* the list ignores the offset */")
     out.append(f"            {page_free}(one);")
     out.append("            break;")
     out.append("        }")
@@ -2044,15 +2072,18 @@ def emit_all_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
     out.append(f"            {page_free}(one);")
     out.append(f"            {page_free}(all);")
     out.append(f'            axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "{canonical}: out of memory");')
+    out.append("            axiam_mgmt_pin_end(pin);")
     out.append("            return AXIAM_ERR_NETWORK;")
     out.append("        }")
     out.append("        all->items = grown;")
     out.append("        memcpy(all->items + all->count, one->items, one->count * sizeof(*all->items));")
     out.append("        all->count += one->count;")
+    out.append("        req = axiam_mgmt_page_next(req);")
+    out.append("        req.offset = at + (long) one->count; /* after what was received */")
     out.append("        one->count = 0; /* the items are all's now; free one's array only */")
     out.append(f"        {page_free}(one);")
-    out.append("        req = axiam_mgmt_page_next(req);")
     out.append("    }")
+    out.append("    axiam_mgmt_pin_end(pin);")
     out.append("    if (out) *out = all;")
     out.append(f"    else {page_free}(all);")
     out.append("    return AXIAM_OK;")
@@ -2696,7 +2727,7 @@ def emit_test() -> str:
             params = op_params(namespace, op)
             body = example_response(op)
             items = len(body.get("items") or []) if isinstance(body, dict) else 0
-            empty = {"items": [], "total": items, "offset": 50, "limit": 50}
+            empty = {"items": [], "total": items, "offset": items, "limit": 50}
             m = page_model(op)
             fn = f"test_{cname(namespace)}_{cname(opname)}_all_walks_to_the_empty_page"
             blk = [f"static void {fn}(void) {{"]
@@ -2726,7 +2757,7 @@ def emit_test() -> str:
             blk.append("    TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);")
             blk.append("    TEST_ASSERT_EQUAL_INT(3, mgmt_request_count()); /* sign-in + two pages */")
             blk.append(f"    TEST_ASSERT_EQUAL_STRING(\"{expected_path(op)}\", mgmt_last_path());")
-            blk.append('    TEST_ASSERT_NOT_NULL(strstr(mgmt_last_url(), "offset=50"));')
+            blk.append(f'    TEST_ASSERT_NOT_NULL(strstr(mgmt_last_url(), "offset={items}&"));')
             blk.append(f"    TEST_ASSERT_EQUAL_INT({items}, (int) result->count);")
             blk.append(f"    TEST_ASSERT_EQUAL_INT({items}, (int) result->total);")
             blk.append(f"    axiam_mgmt_{m}_page_free(result);")

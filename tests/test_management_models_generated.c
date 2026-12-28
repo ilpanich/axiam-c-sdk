@@ -371,7 +371,7 @@ void tearDown(void) {}
 
 /* `AccountLockReport`: a full wire object parses, builds back and frees. */
 static void test_account_lock_report_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
+    cJSON *src = cJSON_Parse("{\"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"previous_status\": \"Active\", \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_account_lock_report_t *model = axiam_mgmt_account_lock_report_parse(src);
@@ -1711,7 +1711,7 @@ static void test_create_certificate_request_rejects_a_non_object(void) {
 
 /* `CreateFederationConfigRequest`: a full wire object parses, builds back and frees. */
 static void test_create_federation_config_request_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"apple_key_id\": \"example\", \"apple_team_id\": \"example\", \"attribute_map\": {}, \"authorization_endpoint\": \"example\", \"button_icon\": \"example\", \"client_id\": \"example\", \"client_secret\": \"example\", \"idp_metadata_signing_cert_pem\": \"example\", \"idp_signing_cert_pem\": \"example\", \"metadata_url\": \"example\", \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"protocol\": \"example\", \"provider\": \"example\", \"provider_kind\": \"example\", \"provider_slug\": \"example\", \"require_pkce\": true, \"scopes\": [\"example\"], \"token_endpoint\": \"example\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"subject_mapping\": \"example\"}, \"userinfo_endpoint\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"apple_key_id\": \"example\", \"apple_team_id\": \"example\", \"attribute_map\": {}, \"authorization_endpoint\": \"example\", \"button_icon\": \"example\", \"client_id\": \"example\", \"client_secret\": \"example\", \"idp_metadata_signing_cert_pem\": \"example\", \"idp_signing_cert_pem\": \"example\", \"manages_accounts\": true, \"metadata_url\": \"example\", \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"protocol\": \"example\", \"provider\": \"example\", \"provider_kind\": \"example\", \"provider_slug\": \"example\", \"require_pkce\": true, \"scopes\": [\"example\"], \"token_endpoint\": \"example\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}, \"userinfo_endpoint\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_create_federation_config_request_t *model = axiam_mgmt_create_federation_config_request_parse(src);
@@ -2513,7 +2513,7 @@ static void test_create_registration_token_request_rejects_a_non_object(void) {
 
 /* `CreateRegistrationTokenResponse`: a full wire object parses, builds back and frees. */
 static void test_create_registration_token_response_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"initial_access_token\": \"example\", \"token\": {\"created_at\": \"2026-08-26T00:00:00Z\", \"created_by\": \"11111111-1111-4111-8111-111111111111\", \"expires_at\": \"2026-08-26T00:00:00Z\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"used_at\": \"2026-08-26T00:00:00Z\", \"used_by_client_id\": \"example\"}}");
+    cJSON *src = cJSON_Parse("{\"initial_access_token\": \"example\", \"token\": {\"created_at\": \"2026-08-26T00:00:00Z\", \"created_by\": \"11111111-1111-4111-8111-111111111111\", \"expires_at\": \"2026-08-26T00:00:00Z\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"revoked_at\": \"2026-08-26T00:00:00Z\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"used_at\": \"2026-08-26T00:00:00Z\", \"used_by_client_id\": \"example\"}}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_create_registration_token_response_t *model = axiam_mgmt_create_registration_token_response_parse(src);
@@ -3784,7 +3784,7 @@ static void test_encrypted_export_rejects_a_non_object(void) {
 
 /* `FederationConfigResponse`: a full wire object parses, builds back and frees. */
 static void test_federation_config_response_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"apple_key_id\": \"example\", \"apple_team_id\": \"example\", \"attribute_map\": {}, \"authorization_endpoint\": \"example\", \"button_icon\": \"example\", \"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"effective_scopes\": [\"example\"], \"enabled\": true, \"has_bundled_mark\": true, \"id\": \"11111111-1111-4111-8111-111111111111\", \"idp_metadata_signing_cert_pem\": \"example\", \"metadata_url\": \"example\", \"mints_client_secret\": true, \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"pkce_required\": true, \"protocol\": \"example\", \"provider\": \"example\", \"provider_kind\": \"example\", \"provider_slug\": \"example\", \"scopes\": [\"example\"], \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"token_endpoint\": \"example\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"subject_mapping\": \"example\"}, \"updated_at\": \"2026-08-26T00:00:00Z\", \"userinfo_endpoint\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"apple_key_id\": \"example\", \"apple_team_id\": \"example\", \"attribute_map\": {}, \"authorization_endpoint\": \"example\", \"button_icon\": \"example\", \"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"effective_scopes\": [\"example\"], \"enabled\": true, \"has_bundled_mark\": true, \"id\": \"11111111-1111-4111-8111-111111111111\", \"idp_metadata_signing_cert_pem\": \"example\", \"manages_accounts\": true, \"metadata_url\": \"example\", \"mints_client_secret\": true, \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"pkce_required\": true, \"protocol\": \"example\", \"provider\": \"example\", \"provider_kind\": \"example\", \"provider_slug\": \"example\", \"scopes\": [\"example\"], \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"token_endpoint\": \"example\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}, \"updated_at\": \"2026-08-26T00:00:00Z\", \"userinfo_endpoint\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_federation_config_response_t *model = axiam_mgmt_federation_config_response_parse(src);
@@ -3809,7 +3809,7 @@ static void test_federation_config_response_round_trips(void) {
 
 /* `FederationConfigResponse`: the server omitting every OPTIONAL field is not an error. */
 static void test_federation_config_response_parses_without_optionals(void) {
-    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"attribute_map\": {}, \"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"effective_scopes\": [\"example\"], \"enabled\": true, \"has_bundled_mark\": true, \"id\": \"11111111-1111-4111-8111-111111111111\", \"mints_client_secret\": true, \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"pkce_required\": true, \"protocol\": \"example\", \"provider\": \"example\", \"provider_kind\": \"example\", \"scopes\": [\"example\"], \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"subject_mapping\": \"example\"}, \"updated_at\": \"2026-08-26T00:00:00Z\"}");
+    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"attribute_map\": {}, \"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"effective_scopes\": [\"example\"], \"enabled\": true, \"has_bundled_mark\": true, \"id\": \"11111111-1111-4111-8111-111111111111\", \"manages_accounts\": true, \"mints_client_secret\": true, \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"pkce_required\": true, \"protocol\": \"example\", \"provider\": \"example\", \"provider_kind\": \"example\", \"scopes\": [\"example\"], \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}, \"updated_at\": \"2026-08-26T00:00:00Z\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_federation_config_response_t *model = axiam_mgmt_federation_config_response_parse(src);
@@ -6953,7 +6953,7 @@ static void test_ready_response_rejects_a_non_object(void) {
 
 /* `RegistrationTokenResponse`: a full wire object parses, builds back and frees. */
 static void test_registration_token_response_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"created_at\": \"2026-08-26T00:00:00Z\", \"created_by\": \"11111111-1111-4111-8111-111111111111\", \"expires_at\": \"2026-08-26T00:00:00Z\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"used_at\": \"2026-08-26T00:00:00Z\", \"used_by_client_id\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"created_at\": \"2026-08-26T00:00:00Z\", \"created_by\": \"11111111-1111-4111-8111-111111111111\", \"expires_at\": \"2026-08-26T00:00:00Z\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"revoked_at\": \"2026-08-26T00:00:00Z\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"used_at\": \"2026-08-26T00:00:00Z\", \"used_by_client_id\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_registration_token_response_t *model = axiam_mgmt_registration_token_response_parse(src);
@@ -9820,7 +9820,7 @@ static void test_tenant_settings_override_rejects_a_non_object(void) {
 
 /* `TokenExchangeTrustRequest`: a full wire object parses, builds back and frees. */
 static void test_token_exchange_trust_request_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"accepted_audiences\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"subject_mapping\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_token_exchange_trust_request_t *model = axiam_mgmt_token_exchange_trust_request_parse(src);
@@ -9895,7 +9895,7 @@ static void test_token_exchange_trust_request_rejects_a_non_object(void) {
 
 /* `TokenExchangeTrustResponse`: a full wire object parses, builds back and frees. */
 static void test_token_exchange_trust_response_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"accepted_audiences\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"subject_mapping\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_token_exchange_trust_response_t *model = axiam_mgmt_token_exchange_trust_response_parse(src);
@@ -9920,7 +9920,7 @@ static void test_token_exchange_trust_response_round_trips(void) {
 
 /* `TokenExchangeTrustResponse`: the server omitting every OPTIONAL field is not an error. */
 static void test_token_exchange_trust_response_parses_without_optionals(void) {
-    cJSON *src = cJSON_Parse("{\"accepted_audiences\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1, \"scope_map\": {}, \"subject_mapping\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_token_exchange_trust_response_t *model = axiam_mgmt_token_exchange_trust_response_parse(src);
@@ -10098,7 +10098,7 @@ static void test_unlock_request_rejects_a_non_object(void) {
 
 /* `UnlockResponse`: a full wire object parses, builds back and frees. */
 static void test_unlock_response_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"account_status\": \"Active\", \"password_reset_sent\": true, \"report\": {\"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}}");
+    cJSON *src = cJSON_Parse("{\"account_status\": \"Active\", \"password_reset_sent\": true, \"report\": {\"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"previous_status\": \"Active\", \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_unlock_response_t *model = axiam_mgmt_unlock_response_parse(src);
@@ -10226,7 +10226,7 @@ static void test_update_directory_config_rejects_a_non_object(void) {
 
 /* `UpdateFederationConfigRequest`: a full wire object parses, builds back and frees. */
 static void test_update_federation_config_request_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"apple_key_id\": \"example\", \"apple_team_id\": \"example\", \"attribute_map\": {}, \"authorization_endpoint\": \"example\", \"button_icon\": \"example\", \"client_id\": \"example\", \"client_secret\": \"example\", \"enabled\": true, \"idp_metadata_signing_cert_pem\": \"example\", \"idp_signing_cert_pem\": \"example\", \"metadata_url\": \"example\", \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"provider\": \"example\", \"provider_slug\": \"example\", \"require_pkce\": true, \"scopes\": [\"example\"], \"token_endpoint\": \"example\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"subject_mapping\": \"example\"}, \"userinfo_endpoint\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"apple_key_id\": \"example\", \"apple_team_id\": \"example\", \"attribute_map\": {}, \"authorization_endpoint\": \"example\", \"button_icon\": \"example\", \"client_id\": \"example\", \"client_secret\": \"example\", \"enabled\": true, \"idp_metadata_signing_cert_pem\": \"example\", \"idp_signing_cert_pem\": \"example\", \"manages_accounts\": true, \"metadata_url\": \"example\", \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"provider\": \"example\", \"provider_slug\": \"example\", \"require_pkce\": true, \"scopes\": [\"example\"], \"token_endpoint\": \"example\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}, \"userinfo_endpoint\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_update_federation_config_request_t *model = axiam_mgmt_update_federation_config_request_parse(src);
@@ -11207,7 +11207,7 @@ static void test_update_user_request_rejects_a_non_object(void) {
 
 /* `UpdateWebhookRequest`: a full wire object parses, builds back and frees. */
 static void test_update_webhook_request_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"enabled\": true, \"events\": [\"example\"], \"retry_policy\": {\"backoff_multiplier\": 1.5, \"initial_delay_secs\": 1, \"max_retries\": 1}, \"secret\": \"example\", \"url\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"enabled\": true, \"events\": [\"example\"], \"retry_policy\": {\"backoff_multiplier\": 1.5, \"initial_delay_secs\": 1, \"max_retries\": 1}, \"secret\": \"example\", \"secret_grace_secs\": 1, \"url\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_update_webhook_request_t *model = axiam_mgmt_update_webhook_request_parse(src);
@@ -11613,7 +11613,7 @@ static void test_webauthn_policy_rejects_a_non_object(void) {
 
 /* `WebhookResponse`: a full wire object parses, builds back and frees. */
 static void test_webhook_response_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"created_at\": \"2026-08-26T00:00:00Z\", \"enabled\": true, \"events\": [\"example\"], \"id\": \"11111111-1111-4111-8111-111111111111\", \"retry_policy\": {\"backoff_multiplier\": 1.5, \"initial_delay_secs\": 1, \"max_retries\": 1}, \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\", \"url\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"created_at\": \"2026-08-26T00:00:00Z\", \"enabled\": true, \"events\": [\"example\"], \"id\": \"11111111-1111-4111-8111-111111111111\", \"previous_secret_expires_at\": \"2026-08-26T00:00:00Z\", \"retry_policy\": {\"backoff_multiplier\": 1.5, \"initial_delay_secs\": 1, \"max_retries\": 1}, \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\", \"url\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_webhook_response_t *model = axiam_mgmt_webhook_response_parse(src);
@@ -11630,6 +11630,28 @@ static void test_webhook_response_round_trips(void) {
         TEST_ASSERT_NOT_NULL_MESSAGE(
             cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
     }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_webhook_response_free(model);
+    cJSON_Delete(src);
+}
+
+/* `WebhookResponse`: the server omitting every OPTIONAL field is not an error. */
+static void test_webhook_response_parses_without_optionals(void) {
+    cJSON *src = cJSON_Parse("{\"created_at\": \"2026-08-26T00:00:00Z\", \"enabled\": true, \"events\": [\"example\"], \"id\": \"11111111-1111-4111-8111-111111111111\", \"retry_policy\": {\"backoff_multiplier\": 1.5, \"initial_delay_secs\": 1, \"max_retries\": 1}, \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\", \"url\": \"example\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_webhook_response_t *model = axiam_mgmt_webhook_response_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    /*
+     * Building it back must not invent the fields that were absent: an unset member is
+     * OMITTED, not emitted as null (27.4 rule 5).
+     */
+    cJSON *rebuilt = axiam_mgmt_webhook_response_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    for (const cJSON *f = rebuilt->child; f; f = f->next)
+        TEST_ASSERT_FALSE_MESSAGE(cJSON_IsNull(f), f->string);
 
     cJSON_Delete(rebuilt);
     axiam_mgmt_webhook_response_free(model);
@@ -13926,6 +13948,7 @@ int main(void) {
     RUN_TEST(test_webauthn_policy_parses_an_empty_object);
     RUN_TEST(test_webauthn_policy_rejects_a_non_object);
     RUN_TEST(test_webhook_response_round_trips);
+    RUN_TEST(test_webhook_response_parses_without_optionals);
     RUN_TEST(test_webhook_response_parses_an_empty_object);
     RUN_TEST(test_webhook_response_rejects_a_non_object);
     return UNITY_END();

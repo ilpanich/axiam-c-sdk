@@ -103,7 +103,8 @@ const char *axiam_ssf_push_error_code(axiam_ssf_reason_t reason);
 
 /**
  * The replay store (§32.7 step 9), pluggable so a receiver running several instances can
- * share one. Record `jti` for `window_s` seconds and return 1, or return 0 without
+ * share one. Record `jti` for `window_s` seconds (the replay window plus 600: keep it at
+ * least that long) and return 1, or return 0 without
  * recording when it is already held. MUST be atomic: two concurrent calls with one `jti`
  * must not both return 1. A negative return is a store failure, reported as
  * AXIAM_ERR_NETWORK rather than as a verdict on the SET.
@@ -135,8 +136,11 @@ typedef struct axiam_ssf_receiver_config {
     /** The bearer for axiam_ssf_poll(); NULL for a push-only receiver. */
     axiam_ssf_token_fn access_token_provider;
     void *access_token_ctx; /**< Passed to `access_token_provider`. */
-    /** How long a `jti` is remembered, seconds. 0 means the default; anything below
-     *  AXIAM_SSF_MIN_REPLAY_WINDOW_S is refused. */
+    /** The replay window, seconds: how old a SET's `iat` may be, and (plus 600) how long
+     *  its `jti` is remembered. 0 means the default; anything below
+     *  AXIAM_SSF_MIN_REPLAY_WINDOW_S is refused. The receiver needs a synchronized clock:
+     *  a SET more than 300 seconds ahead of it is refused. The default in-memory store
+     *  forgets on restart and is not shared, so give `replay_store` a persistent, shared one. */
     long replay_window_s;
     /** Where accepted `jti`s are kept; NULL uses the in-memory store (one process, lost
      *  on restart, expired entries dropped as it goes). */
@@ -192,7 +196,8 @@ void axiam_security_event_dispose(axiam_security_event_t *event);
  * 5. the Ed25519 signature [invalid_key];
  * 6. `iss` equal to the configured issuer, exactly [invalid_issuer];
  * 7. `aud` equal to the configured audience, or an array containing it [invalid_audience];
- * 8. no `exp` and no `sub`; a non-empty string `jti`, a numeric `iat`, an object `sub_id`;
+ * 8. no `exp` and no `sub`; a non-empty string `jti`, an `iat` with
+ *    `now - replay window <= iat <= now + 300`, an object `sub_id`;
  *    `events` an object with exactly one member [invalid_request];
  * 9. a `jti` not seen within the replay window [replayed] — recorded only once 1–8 passed.
  *

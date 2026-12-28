@@ -8,6 +8,10 @@
 /* base64url-encode without padding. Caller frees. */
 char *jwt_b64url_encode(const unsigned char *data, size_t len);
 
+/* From now on every token is signed with one key, so a client that cached the JWKS of an
+ * earlier token verifies the later ones. */
+void jwt_keep_key(void);
+
 /* Generate an Ed25519 key, sign header+payload as an EdDSA JWT, and emit a
  * JWKS document containing the public key under `kid`. Returns 0 on success.
  * *out_token and *out_jwks are heap strings (caller frees). */

@@ -14,7 +14,7 @@ set(AXIAM_TEST_INCLUDES
 
 # A small JWT/JWKS fixture object shared by the crypto-dependent tests.
 add_library(axiam_jwtfix STATIC ${CMAKE_CURRENT_SOURCE_DIR}/jwt_fixture.c)
-target_include_directories(axiam_jwtfix PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(axiam_jwtfix PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${AXIAM_TEST_INCLUDES})
 target_link_libraries(axiam_jwtfix PUBLIC OpenSSL::Crypto)
 
 function(axiam_add_test name)
@@ -42,8 +42,17 @@ axiam_add_test(test_client_failing_transport test_client_failing_transport.c)
 # The single-flight follower test relies on a 60 ms window for the followers to pile up; under
 # `ctest -j` with sanitizers it has failed once ("Expected 1 Was 2"). Run it alone (C164-23).
 set_tests_properties(test_client_failing_transport PROPERTIES RUN_SERIAL TRUE)
+# Contract 1.75: the guards' audience decision, permission tokens and time-claim ranges.
+axiam_add_test(test_guard_audience test_guard_audience.c)
+target_link_libraries(test_guard_audience PRIVATE axiam_jwtfix)
+# Contract 1.75: the JWK decides the algorithm (§12.4 rule 1).
+axiam_add_test(test_jwk_alg test_jwk_alg.c)
+target_link_libraries(test_jwk_alg PRIVATE axiam_jwtfix)
 axiam_add_test(test_authz test_authz.c)
 axiam_add_test(test_singleflight test_singleflight.c)
+axiam_add_test(test_session_change test_session_change.c)
+# The session matrix: one row each, order forced by semaphores and seams.
+axiam_add_test(test_session_matrix test_session_matrix.c)
 axiam_add_test(test_refresh_org test_refresh_org.c)
 # CONTRACT.md §5.2 rule 1 (contract 1.51): the acting-tenant helper.
 axiam_add_test(test_acting_tenant test_acting_tenant.c)
@@ -55,6 +64,10 @@ axiam_add_test(test_oauth2_no_session test_oauth2_no_session.c)
 # CONTRACT.md §12.1 rule 12b (contract 1.66): a federated sign-in completes through the jar that started it.
 axiam_add_test(test_fed_bind_cookie test_fed_bind_cookie.c)
 axiam_add_test(test_webhook test_webhook.c)
+# CONTRACT.md §13 (contract 1.75): the shared v2 signature vectors.
+axiam_add_test(test_webhook_v2 test_webhook_v2.c)
+target_compile_definitions(test_webhook_v2 PRIVATE
+    AXIAM_WEBHOOK_VECTORS="${CMAKE_CURRENT_SOURCE_DIR}/testdata/webhook-signature-vectors.json")
 axiam_add_test(test_mcp test_mcp.c)
 axiam_add_test(test_uma test_uma.c)
 axiam_add_test(test_uma_branches test_uma_branches.c)
@@ -294,7 +307,7 @@ else()
 endif()
 add_executable(test_pq_kex test_pq_kex.c)
 target_include_directories(test_pq_kex PRIVATE ${AXIAM_TEST_INCLUDES})
-target_link_libraries(test_pq_kex PRIVATE ${AXIAM_TEST_LINK})
+target_link_libraries(test_pq_kex PRIVATE ${AXIAM_TEST_LINK} ${CMAKE_DL_LIBS})
 if(AXIAM_ENABLE_COVERAGE)
     target_link_options(test_pq_kex PRIVATE --coverage)
 endif()
@@ -479,6 +492,14 @@ axiam_add_test(test_manifest_additions test_manifest_additions.c management_test
 axiam_add_test(test_manifest_resource_type_defect test_manifest_resource_type_defect.c management_test_util.c)
 # §13 row 17 defect #1: a nested resource's parent_id was never sent.
 axiam_add_test(test_manifest_parent_id_defect test_manifest_parent_id_defect.c management_test_util.c)
+# §27.6 rule 2: a resource is identified by its name within its parent.
+axiam_add_test(test_manifest_resource_identity test_manifest_resource_identity.c management_test_util.c)
+# A plan reads every page of every list it looks up.
+axiam_add_test(test_manifest_pagination test_manifest_pagination.c management_test_util.c)
+# Every auto-paging form against a server that caps each page.
+axiam_add_test(test_auto_paging test_auto_paging.c management_test_util.c)
+# Contract 1.75, the final spec's members and the registration-token revocation.
+axiam_add_test(test_contract_175_vendor test_contract_175_vendor.c management_test_util.c)
 axiam_add_test(test_management_models_generated test_management_models_generated.c)
 # CONTRACT.md §27.13 (contract 1.51): the two generator defects the re-vendor exposed
 # (SubjectAltName's externally-tagged oneOf, and `inherit` defaulting true when absent
@@ -589,7 +610,7 @@ axiam_add_test(test_manifest_network test_manifest_network.c management_test_uti
 if(AXIAM_BUILD_SHARED AND UNIX AND NOT APPLE)
     add_test(NAME abi_soname
         COMMAND ${CMAKE_COMMAND}
-            -DLIB=$<TARGET_FILE:axiam> -DEXPECTED=libaxiam.so.4
+            -DLIB=$<TARGET_FILE:axiam> -DEXPECTED=libaxiam.so.5
             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_soname.cmake)
 endif()
 

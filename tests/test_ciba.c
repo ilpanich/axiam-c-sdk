@@ -1420,6 +1420,22 @@ static void test_malformed_initiate_responses_and_a_closed_client(void) {
     axiam_client_free(c);
 }
 
+/* A number from the server beyond the C type is clamped, never converted out of range. */
+static void test_huge_ciba_numbers_are_clamped(void) {
+    g.bc[0] = (answer_t){200, "{\"auth_req_id\":\"x\",\"expires_in\":1e300,\"interval\":1e300}", 0};
+    g.bc_len = 1;
+    axiam_client_t *c = make_client();
+    axiam_ciba_initiate_params_t p = poll_params();
+    axiam_ciba_initiate_response_t r;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_ciba_initiate(c, &p, &r, &err));
+    TEST_ASSERT_EQUAL_INT(2147483647, r.expires_in);
+    TEST_ASSERT_EQUAL_INT(2000000, r.interval);
+    axiam_ciba_initiate_response_dispose(&r);
+    axiam_client_free(c);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_t01_the_three_values_are_on_the_wire_and_in_no_rendering);
@@ -1446,5 +1462,6 @@ int main(void) {
     RUN_TEST(test_malformed_initiate_responses_and_a_closed_client);
     free(g.jwks);
     g.jwks = NULL;
+    RUN_TEST(test_huge_ciba_numbers_are_clamped);
     return UNITY_END();
 }

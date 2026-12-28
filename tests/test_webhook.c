@@ -289,6 +289,24 @@ static void test_invalid_arguments(void) {
     axiam_sensitive_free(sec);
 }
 
+/* H-046: a MAC under an empty key can be computed by anybody, so a receiver
+ * configured with an empty secret must refuse every delivery. */
+static void test_empty_secret_is_rejected(void) {
+    char header[256];
+    sign_header("", PIN_TIMESTAMP, PIN_BODY, header, sizeof(header));
+    axiam_sensitive_t *sec = secret_of("");
+    axiam_kv_t *headers = axiam_kv_append(NULL, "X-Axiam-Signature", header);
+
+    TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT,
+        axiam_webhook_verify_at(sec, header, PIN_BODY, strlen(PIN_BODY), 0,
+                                PIN_TIMESTAMP, NULL));
+    TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT,
+        axiam_webhook_verify_headers(sec, headers, PIN_BODY, strlen(PIN_BODY),
+                                     0x7fffffffL, NULL));
+    axiam_kv_free(headers);
+    axiam_sensitive_free(sec);
+}
+
 /* An empty body is legitimate and must verify. */
 static void test_empty_body_verifies(void) {
     char header[256];
@@ -343,8 +361,10 @@ static void test_verify_headers_extracts_event_and_delivery(void) {
     axiam_webhook_event_t ev;
     TEST_ASSERT_EQUAL_INT(AXIAM_WEBHOOK_OK,
         axiam_webhook_verify_headers(sec, h, PIN_BODY, strlen(PIN_BODY), 0, &ev));
+    /* A v1 result: the event type is the body's, and the unsigned delivery
+     * header is not returned (contract 1.75). */
     TEST_ASSERT_EQUAL_STRING("user.created", ev.event_type);
-    TEST_ASSERT_EQUAL_STRING("d3a1f0c2-0000-4000-8000-000000000001", ev.delivery_id);
+    TEST_ASSERT_NULL(ev.delivery_id);
     TEST_ASSERT_EQUAL_STRING(PIN_BODY, ev.body);
     TEST_ASSERT_EQUAL_UINT(strlen(PIN_BODY), ev.body_len);
     TEST_ASSERT_EQUAL_INT64(now, ev.timestamp);
@@ -428,6 +448,7 @@ int main(void) {
     RUN_TEST(test_bad_hex_v1_is_rejected);
     RUN_TEST(test_extra_keys_and_multiple_v1_candidates);
     RUN_TEST(test_invalid_arguments);
+    RUN_TEST(test_empty_secret_is_rejected);
     RUN_TEST(test_empty_body_verifies);
     RUN_TEST(test_binary_body_is_signed_in_full);
     RUN_TEST(test_verify_headers_extracts_event_and_delivery);

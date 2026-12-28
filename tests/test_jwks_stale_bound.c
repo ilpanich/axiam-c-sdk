@@ -97,6 +97,7 @@ static axiam_client_t *make_client(long cfg_ttl) {
 
     if (cfg_ttl) axiam_client_config_set_jwks_cache_ttl(cfg, cfg_ttl);
     axiam_error_t err;
+    axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
     axiam_client_t *c = axiam_client_new(cfg, &err);
     axiam_client_config_free(cfg);
     c->clock_fn = fake_clock;

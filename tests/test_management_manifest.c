@@ -439,6 +439,8 @@ static void drive_kind(axiam_mgmt_manifest_kind_t kind, const char *list_page,
     e.action = "thing";
     e.resource_type = "folder";
     e.description = "wanted";
+    /* The server stores no description for a resource, so only metadata can drift there. */
+    if (kind == AXIAM_MGMT_MANIFEST_RESOURCE) e.metadata_json = "{\"owner\":\"a\"}";
     axiam_mgmt_manifest_t m = { &e, 1 };
     axiam_mgmt_apply_report_t report;
 
@@ -453,6 +455,30 @@ static void drive_kind(axiam_mgmt_manifest_kind_t kind, const char *list_page,
 #define OBJ(extra_fields) \
     "{\"created_at\":\"x\",\"updated_at\":\"x\",\"id\":\"" UUID "\"," \
     "\"tenant_id\":\"" UUID "\"" extra_fields "}"
+
+/* A Resource has no description on the server: stating one in the manifest must not make
+ * every plan report an update (§27.6 rule 6: apply, then plan, is all unchanged). */
+static void test_a_described_resource_converges(void) {
+    mgmt_mount(200, "{\"items\":[" OBJ(",\"name\":\"thing\",\"resource_type\":\"folder\",\"metadata\":{}")
+                    "],\"total\":1}");
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_manifest_entity_t e;
+    memset(&e, 0, sizeof e);
+    e.kind = AXIAM_MGMT_MANIFEST_RESOURCE;
+    e.key = "k";
+    e.name = "thing";
+    e.resource_type = "folder";
+    e.description = "wanted";
+    axiam_mgmt_manifest_t m = { &e, 1 };
+    axiam_mgmt_plan_t *plan = NULL;
+
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_mgmt_plan(c, &m, &plan, &err));
+    TEST_ASSERT_EQUAL_INT(0, (int) plan->pending);
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_CHANGE_UNCHANGED, plan->changes[0].action);
+    axiam_mgmt_plan_free(plan);
+    axiam_client_free(c);
+}
 
 static void test_a_resource_is_created(void) {
     drive_kind(AXIAM_MGMT_MANIFEST_RESOURCE, EMPTY_PAGE,
@@ -550,6 +576,48 @@ static void test_apply_tolerates_a_null_report(void) {
     axiam_client_free(c);
 }
 
+/* §27.6.1 item 4 (contract 1.75): one natural name, one spec. */
+static void test_two_specs_with_one_natural_name_are_refused(void) {
+    static const axiam_mgmt_manifest_kind_t kinds[] = {
+        AXIAM_MGMT_MANIFEST_ROLE, AXIAM_MGMT_MANIFEST_GROUP,
+        AXIAM_MGMT_MANIFEST_SERVICE_ACCOUNT};
+    for (size_t k = 0; k < 3; k++) {
+        axiam_mgmt_manifest_entity_t e[2];
+        memset(e, 0, sizeof e);
+        e[0].kind = e[1].kind = kinds[k];
+        e[0].key = "first"; e[1].key = "second";
+        e[0].name = e[1].name = "editors";
+        axiam_mgmt_manifest_t m = { e, 2 };
+        expect_local_refusal(&m, "editors");
+        expect_local_refusal(&m, "\"first\"");
+        expect_local_refusal(&m, "\"second\"");
+    }
+    /* Two names, or two kinds sharing one, are two objects. */
+    axiam_mgmt_manifest_entity_t e[2];
+    memset(e, 0, sizeof e);
+    e[0].kind = AXIAM_MGMT_MANIFEST_ROLE; e[1].kind = AXIAM_MGMT_MANIFEST_GROUP;
+    e[0].key = "first"; e[1].key = "second";
+    e[0].name = e[1].name = "editors";
+    axiam_mgmt_manifest_t m = { e, 2 };
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_mgmt_manifest_validate(&m, &err));
+
+    /* Two keys for one resource name would plan one scope twice. */
+    axiam_mgmt_role_binding_t two[2] = { { .role_key = "role", .resource_key = "r1" },
+                                         { .role_key = "role", .resource_key = "r2" } };
+    axiam_mgmt_manifest_entity_t s[4];
+    memset(s, 0, sizeof s);
+    s[0].kind = AXIAM_MGMT_MANIFEST_ROLE; s[0].key = "role"; s[0].name = "editor";
+    s[1].kind = AXIAM_MGMT_MANIFEST_RESOURCE; s[1].key = "r1"; s[1].name = "docs";
+    s[1].resource_type = "folder";
+    s[2] = s[1]; s[2].key = "r2";
+    s[3].kind = AXIAM_MGMT_MANIFEST_GROUP; s[3].key = "g"; s[3].name = "eng";
+    s[3].roles = two; s[3].roles_count = 2;
+    axiam_mgmt_manifest_t twice = { s, 4 };
+    expect_local_refusal(&twice, "twice");
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_plan_issues_only_reads);
@@ -568,6 +636,7 @@ int main(void) {
     RUN_TEST(test_omission_is_never_deletion);
     RUN_TEST(test_plan_free_tolerates_null);
     RUN_TEST(test_validate_rejects_null);
+    RUN_TEST(test_a_described_resource_converges);
     RUN_TEST(test_a_resource_is_created);
     RUN_TEST(test_a_drifted_resource_is_updated);
     RUN_TEST(test_a_role_is_created);
@@ -578,5 +647,6 @@ int main(void) {
     RUN_TEST(test_an_empty_manifest_is_a_no_op);
     RUN_TEST(test_plan_discards_when_out_is_null);
     RUN_TEST(test_apply_tolerates_a_null_report);
+    RUN_TEST(test_two_specs_with_one_natural_name_are_refused);
     return UNITY_END();
 }

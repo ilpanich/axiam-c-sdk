@@ -654,9 +654,11 @@ static void test_the_memo_is_cleared_on_a_credential_change(void) {
     axiam_logout(c, &err);
     int after_logout = g.request_count;
 
-    axiam_check_access(c, "read", "r-1", NULL, NULL, &r, &err);
+    /* The cached decision is gone, and after a logout nothing is sent (§9 rule 9). */
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH,
+                          axiam_check_access(c, "read", "r-1", NULL, NULL, &r, &err));
     axiam_check_result_dispose(&r);
-    TEST_ASSERT_EQUAL_INT(after_logout + 1, g.request_count);
+    TEST_ASSERT_EQUAL_INT(after_logout, g.request_count);
     axiam_client_free(c);
 }
 

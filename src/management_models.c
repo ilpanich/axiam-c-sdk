@@ -1801,6 +1801,10 @@ axiam_mgmt_account_lock_report_t *axiam_mgmt_account_lock_report_parse(const cJS
     item = cJSON_GetObjectItemCaseSensitive(src, "previous_address_restored");
     if (cJSON_IsBool(item)) { out->previous_address_restored = cJSON_IsTrue(item) ? 1 : 0;
     }
+    item = cJSON_GetObjectItemCaseSensitive(src, "previous_status");
+    if (cJSON_IsString(item) && axiam_mgmt_user_status_from_wire(item->valuestring, &out->previous_status) == 0) {
+        out->has_previous_status = 1;
+    }
     item = cJSON_GetObjectItemCaseSensitive(src, "reported_at");
     if (cJSON_IsString(item)) out->reported_at = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "resolution_note");
@@ -1851,6 +1855,9 @@ cJSON *axiam_mgmt_account_lock_report_build(const axiam_mgmt_account_lock_report
     if (1) {
         cJSON_AddBoolToObject(obj, "previous_address_restored", value->previous_address_restored);
     }
+    if (value->has_previous_status) {
+        cJSON_AddStringToObject(obj, "previous_status", axiam_mgmt_user_status_to_wire(value->previous_status));
+    }
     if (value->reported_at) {
         cJSON_AddStringToObject(obj, "reported_at", value->reported_at);
     }
@@ -1892,7 +1899,7 @@ axiam_mgmt_acs_endpoint_t *axiam_mgmt_acs_endpoint_parse(const cJSON *src) {
         (void) 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "index");
-    if (cJSON_IsNumber(item)) { out->index = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->index = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "is_default");
     if (cJSON_IsBool(item)) { out->is_default = cJSON_IsTrue(item) ? 1 : 0;
@@ -2586,10 +2593,10 @@ axiam_mgmt_certificate_policy_t *axiam_mgmt_certificate_policy_parse(const cJSON
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "default_cert_validity_days");
-    if (cJSON_IsNumber(item)) { out->default_cert_validity_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->default_cert_validity_days = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_cert_validity_days");
-    if (cJSON_IsNumber(item)) { out->max_cert_validity_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_cert_validity_days = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "server_cert_allowed_names");
     if (cJSON_IsArray(item)) {
@@ -2652,13 +2659,13 @@ axiam_mgmt_cimd_policy_t *axiam_mgmt_cimd_policy_parse(const cJSON *src) {
     if (cJSON_IsBool(item)) { out->enabled = cJSON_IsTrue(item) ? 1 : 0;
         out->has_enabled = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_cache_secs");
-    if (cJSON_IsNumber(item)) { out->max_cache_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_cache_secs = axiam_long_from_number(item->valuedouble);
         out->has_max_cache_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_metadata_bytes");
-    if (cJSON_IsNumber(item)) { out->max_metadata_bytes = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_metadata_bytes = axiam_long_from_number(item->valuedouble);
         out->has_max_metadata_bytes = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "min_cache_secs");
-    if (cJSON_IsNumber(item)) { out->min_cache_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->min_cache_secs = axiam_long_from_number(item->valuedouble);
         out->has_min_cache_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "restrict_same_domain");
     if (cJSON_IsBool(item)) { out->restrict_same_domain = cJSON_IsTrue(item) ? 1 : 0;
@@ -2850,7 +2857,7 @@ axiam_mgmt_create_ca_certificate_request_t *axiam_mgmt_create_ca_certificate_req
     item = cJSON_GetObjectItemCaseSensitive(src, "intermediate_subject");
     if (cJSON_IsString(item)) out->intermediate_subject = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "intermediate_validity_days");
-    if (cJSON_IsNumber(item)) { out->intermediate_validity_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->intermediate_validity_days = axiam_long_from_number(item->valuedouble);
         out->has_intermediate_validity_days = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "issue_from_root");
     if (cJSON_IsBool(item)) { out->issue_from_root = cJSON_IsTrue(item) ? 1 : 0;
@@ -2862,7 +2869,7 @@ axiam_mgmt_create_ca_certificate_request_t *axiam_mgmt_create_ca_certificate_req
     item = cJSON_GetObjectItemCaseSensitive(src, "subject");
     if (cJSON_IsString(item)) out->subject = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "validity_days");
-    if (cJSON_IsNumber(item)) { out->validity_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->validity_days = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -2939,7 +2946,7 @@ axiam_mgmt_create_certificate_request_t *axiam_mgmt_create_certificate_request_p
     item = cJSON_GetObjectItemCaseSensitive(src, "user_id");
     if (cJSON_IsString(item)) out->user_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "validity_days");
-    if (cJSON_IsNumber(item)) { out->validity_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->validity_days = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -3067,6 +3074,9 @@ axiam_mgmt_create_federation_config_request_t *axiam_mgmt_create_federation_conf
     if (cJSON_IsString(item)) out->idp_metadata_signing_cert_pem = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "idp_signing_cert_pem");
     if (cJSON_IsString(item)) out->idp_signing_cert_pem = axiam_strdup0(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "manages_accounts");
+    if (cJSON_IsBool(item)) { out->manages_accounts = cJSON_IsTrue(item) ? 1 : 0;
+        out->has_manages_accounts = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "metadata_url");
     if (cJSON_IsString(item)) out->metadata_url = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "native_login");
@@ -3149,6 +3159,9 @@ cJSON *axiam_mgmt_create_federation_config_request_build(const axiam_mgmt_create
     }
     if (value->idp_signing_cert_pem) {
         cJSON_AddStringToObject(obj, "idp_signing_cert_pem", value->idp_signing_cert_pem);
+    }
+    if (value->has_manages_accounts) {
+        cJSON_AddBoolToObject(obj, "manages_accounts", value->manages_accounts);
     }
     if (value->metadata_url) {
         cJSON_AddStringToObject(obj, "metadata_url", value->metadata_url);
@@ -3279,7 +3292,7 @@ axiam_mgmt_create_intermediate_ca_request_t *axiam_mgmt_create_intermediate_ca_r
     item = cJSON_GetObjectItemCaseSensitive(src, "subject");
     if (cJSON_IsString(item)) out->subject = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "validity_days");
-    if (cJSON_IsNumber(item)) { out->validity_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->validity_days = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -3321,7 +3334,7 @@ axiam_mgmt_create_network_reply_profile_request_t *axiam_mgmt_create_network_rep
     item = cJSON_GetObjectItemCaseSensitive(src, "segment_id");
     if (cJSON_IsString(item)) out->segment_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "segment_version");
-    if (cJSON_IsNumber(item)) { out->segment_version = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->segment_version = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -3381,12 +3394,12 @@ axiam_mgmt_create_network_segment_request_t *axiam_mgmt_create_network_segment_r
     item = cJSON_GetObjectItemCaseSensitive(src, "name");
     if (cJSON_IsString(item)) out->name = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "rank");
-    if (cJSON_IsNumber(item)) { out->rank = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->rank = axiam_long_from_number(item->valuedouble);
         out->has_rank = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "site_key");
     if (cJSON_IsString(item)) out->site_key = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "vlan_id");
-    if (cJSON_IsNumber(item)) { out->vlan_id = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->vlan_id = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -3457,7 +3470,7 @@ axiam_mgmt_create_notification_rule_request_t *axiam_mgmt_create_notification_ru
         out->recipient_emails_count = n;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "window_minutes");
-    if (cJSON_IsNumber(item)) { out->window_minutes = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->window_minutes = axiam_long_from_number(item->valuedouble);
         out->has_window_minutes = 1; }
     return out;
 }
@@ -3875,10 +3888,10 @@ axiam_mgmt_create_reactor_request_t *axiam_mgmt_create_reactor_request_parse(con
     item = cJSON_GetObjectItemCaseSensitive(src, "name");
     if (cJSON_IsString(item)) out->name = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "priority");
-    if (cJSON_IsNumber(item)) { out->priority = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->priority = axiam_long_from_number(item->valuedouble);
         out->has_priority = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "timeout_ms");
-    if (cJSON_IsNumber(item)) { out->timeout_ms = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->timeout_ms = axiam_long_from_number(item->valuedouble);
         out->has_timeout_ms = 1; }
     return out;
 }
@@ -3929,7 +3942,7 @@ axiam_mgmt_create_registration_token_request_t *axiam_mgmt_create_registration_t
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "expires_in_hours");
-    if (cJSON_IsNumber(item)) { out->expires_in_hours = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->expires_in_hours = axiam_long_from_number(item->valuedouble);
         out->has_expires_in_hours = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "name");
     if (cJSON_IsString(item)) out->name = axiam_strdup0(item->valuestring);
@@ -4082,7 +4095,7 @@ axiam_mgmt_create_scim_token_request_t *axiam_mgmt_create_scim_token_request_par
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "expires_in_days");
-    if (cJSON_IsNumber(item)) { out->expires_in_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->expires_in_days = axiam_long_from_number(item->valuedouble);
         out->has_expires_in_days = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "name");
     if (cJSON_IsString(item)) out->name = axiam_strdup0(item->valuestring);
@@ -4472,7 +4485,7 @@ axiam_mgmt_directory_config_t *axiam_mgmt_directory_config_parse(const cJSON *sr
     item = cJSON_GetObjectItemCaseSensitive(src, "group_member_attribute");
     if (cJSON_IsString(item)) out->group_member_attribute = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "group_nesting_depth");
-    if (cJSON_IsNumber(item)) { out->group_nesting_depth = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->group_nesting_depth = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "id");
     if (cJSON_IsString(item)) out->id = axiam_strdup0(item->valuestring);
@@ -4487,7 +4500,7 @@ axiam_mgmt_directory_config_t *axiam_mgmt_directory_config_parse(const cJSON *sr
     if (cJSON_IsBool(item)) { out->start_tls = cJSON_IsTrue(item) ? 1 : 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "sync_interval_secs");
-    if (cJSON_IsNumber(item)) { out->sync_interval_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->sync_interval_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "tenant_id");
     if (cJSON_IsString(item)) out->tenant_id = axiam_strdup0(item->valuestring);
@@ -4601,7 +4614,7 @@ axiam_mgmt_directory_link_result_t *axiam_mgmt_directory_link_result_parse(const
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "certificates_revoked");
-    if (cJSON_IsNumber(item)) { out->certificates_revoked = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->certificates_revoked = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "directory_external_id");
     if (cJSON_IsString(item)) out->directory_external_id = axiam_strdup0(item->valuestring);
@@ -4611,7 +4624,7 @@ axiam_mgmt_directory_link_result_t *axiam_mgmt_directory_link_result_parse(const
     if (cJSON_IsBool(item)) { out->was_already_linked = cJSON_IsTrue(item) ? 1 : 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "webauthn_credentials_deleted");
-    if (cJSON_IsNumber(item)) { out->webauthn_credentials_deleted = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->webauthn_credentials_deleted = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -4875,7 +4888,7 @@ axiam_mgmt_email_verification_policy_t *axiam_mgmt_email_verification_policy_par
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "email_verification_grace_period_hours");
-    if (cJSON_IsNumber(item)) { out->email_verification_grace_period_hours = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->email_verification_grace_period_hours = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "email_verification_required");
     if (cJSON_IsBool(item)) { out->email_verification_required = cJSON_IsTrue(item) ? 1 : 0;
@@ -5066,6 +5079,9 @@ axiam_mgmt_federation_config_response_t *axiam_mgmt_federation_config_response_p
     if (cJSON_IsString(item)) out->id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "idp_metadata_signing_cert_pem");
     if (cJSON_IsString(item)) out->idp_metadata_signing_cert_pem = axiam_strdup0(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "manages_accounts");
+    if (cJSON_IsBool(item)) { out->manages_accounts = cJSON_IsTrue(item) ? 1 : 0;
+    }
     item = cJSON_GetObjectItemCaseSensitive(src, "metadata_url");
     if (cJSON_IsString(item)) out->metadata_url = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "mints_client_secret");
@@ -5166,6 +5182,9 @@ cJSON *axiam_mgmt_federation_config_response_build(const axiam_mgmt_federation_c
     }
     if (value->idp_metadata_signing_cert_pem) {
         cJSON_AddStringToObject(obj, "idp_metadata_signing_cert_pem", value->idp_metadata_signing_cert_pem);
+    }
+    if (1) {
+        cJSON_AddBoolToObject(obj, "manages_accounts", value->manages_accounts);
     }
     if (value->metadata_url) {
         cJSON_AddStringToObject(obj, "metadata_url", value->metadata_url);
@@ -6008,7 +6027,7 @@ axiam_mgmt_issue_saml_idp_credential_t *axiam_mgmt_issue_saml_idp_credential_par
         (void) 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "validity_days");
-    if (cJSON_IsNumber(item)) { out->validity_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->validity_days = axiam_long_from_number(item->valuedouble);
         out->has_validity_days = 1; }
     return out;
 }
@@ -6068,16 +6087,16 @@ axiam_mgmt_lockout_policy_t *axiam_mgmt_lockout_policy_parse(const cJSON *src) {
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "lockout_backoff_multiplier");
-    if (cJSON_IsNumber(item)) { out->lockout_backoff_multiplier = (double) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->lockout_backoff_multiplier = item->valuedouble;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "lockout_duration_secs");
-    if (cJSON_IsNumber(item)) { out->lockout_duration_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->lockout_duration_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_failed_login_attempts");
-    if (cJSON_IsNumber(item)) { out->max_failed_login_attempts = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_failed_login_attempts = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_lockout_duration_secs");
-    if (cJSON_IsNumber(item)) { out->max_lockout_duration_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_lockout_duration_secs = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -6158,14 +6177,14 @@ axiam_mgmt_mds_status_response_t *axiam_mgmt_mds_status_response_parse(const cJS
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "entry_count");
-    if (cJSON_IsNumber(item)) { out->entry_count = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->entry_count = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "last_refreshed_at");
     if (cJSON_IsString(item)) out->last_refreshed_at = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "next_update");
     if (cJSON_IsString(item)) out->next_update = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "no");
-    if (cJSON_IsNumber(item)) { out->no = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->no = axiam_long_from_number(item->valuedouble);
         out->has_no = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "stale");
     if (cJSON_IsBool(item)) { out->stale = cJSON_IsTrue(item) ? 1 : 0;
@@ -6259,7 +6278,7 @@ axiam_mgmt_mfa_policy_t *axiam_mgmt_mfa_policy_parse(const cJSON *src) {
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "mfa_challenge_lifetime_secs");
-    if (cJSON_IsNumber(item)) { out->mfa_challenge_lifetime_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->mfa_challenge_lifetime_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "mfa_enforced");
     if (cJSON_IsBool(item)) { out->mfa_enforced = cJSON_IsTrue(item) ? 1 : 0;
@@ -6349,7 +6368,7 @@ axiam_mgmt_mtls_trust_anchor_response_t *axiam_mgmt_mtls_trust_anchor_response_p
     if (cJSON_IsBool(item)) { out->restart_required = cJSON_IsTrue(item) ? 1 : 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "trusted_anchors");
-    if (cJSON_IsNumber(item)) { out->trusted_anchors = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->trusted_anchors = axiam_long_from_number(item->valuedouble);
         out->has_trusted_anchors = 1; }
     return out;
 }
@@ -6406,7 +6425,7 @@ axiam_mgmt_native_login_trust_request_t *axiam_mgmt_native_login_trust_request_p
     if (cJSON_IsBool(item)) { out->enabled = cJSON_IsTrue(item) ? 1 : 0;
         out->has_enabled = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_token_age_secs");
-    if (cJSON_IsNumber(item)) { out->max_token_age_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_token_age_secs = axiam_long_from_number(item->valuedouble);
         out->has_max_token_age_secs = 1; }
     return out;
 }
@@ -6459,7 +6478,7 @@ axiam_mgmt_native_login_trust_response_t *axiam_mgmt_native_login_trust_response
     if (cJSON_IsBool(item)) { out->enabled = cJSON_IsTrue(item) ? 1 : 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_token_age_secs");
-    if (cJSON_IsNumber(item)) { out->max_token_age_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_token_age_secs = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -6497,7 +6516,7 @@ axiam_mgmt_network_policy_response_t *axiam_mgmt_network_policy_response_parse(c
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "session_timeout_max_secs");
-    if (cJSON_IsNumber(item)) { out->session_timeout_max_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->session_timeout_max_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "tenant_id");
     if (cJSON_IsString(item)) out->tenant_id = axiam_strdup0(item->valuestring);
@@ -6506,7 +6525,7 @@ axiam_mgmt_network_policy_response_t *axiam_mgmt_network_policy_response_parse(c
     item = cJSON_GetObjectItemCaseSensitive(src, "updated_by");
     if (cJSON_IsString(item)) out->updated_by = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "version");
-    if (cJSON_IsNumber(item)) { out->version = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->version = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -6561,7 +6580,7 @@ axiam_mgmt_network_reply_profile_t *axiam_mgmt_network_reply_profile_parse(const
     item = cJSON_GetObjectItemCaseSensitive(src, "filter_id");
     if (cJSON_IsString(item)) out->filter_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "idle_timeout_secs");
-    if (cJSON_IsNumber(item)) { out->idle_timeout_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->idle_timeout_secs = axiam_long_from_number(item->valuedouble);
         out->has_idle_timeout_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "segment_id");
     if (cJSON_IsString(item)) out->segment_id = axiam_strdup0(item->valuestring);
@@ -6573,7 +6592,7 @@ axiam_mgmt_network_reply_profile_t *axiam_mgmt_network_reply_profile_parse(const
     if (cJSON_IsBool(item)) { out->session_timeout_clamped = cJSON_IsTrue(item) ? 1 : 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "session_timeout_secs");
-    if (cJSON_IsNumber(item)) { out->session_timeout_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->session_timeout_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "tenant_id");
     if (cJSON_IsString(item)) out->tenant_id = axiam_strdup0(item->valuestring);
@@ -6586,7 +6605,7 @@ axiam_mgmt_network_reply_profile_t *axiam_mgmt_network_reply_profile_parse(const
     item = cJSON_GetObjectItemCaseSensitive(src, "updated_by");
     if (cJSON_IsString(item)) out->updated_by = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "version");
-    if (cJSON_IsNumber(item)) { out->version = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->version = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -6658,14 +6677,14 @@ axiam_mgmt_network_reply_profile_input_t *axiam_mgmt_network_reply_profile_input
     item = cJSON_GetObjectItemCaseSensitive(src, "filter_id");
     if (cJSON_IsString(item)) out->filter_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "idle_timeout_secs");
-    if (cJSON_IsNumber(item)) { out->idle_timeout_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->idle_timeout_secs = axiam_long_from_number(item->valuedouble);
         out->has_idle_timeout_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "service_type");
     if (cJSON_IsString(item) && axiam_mgmt_radius_service_type_from_wire(item->valuestring, &out->service_type) == 0) {
         out->has_service_type = 1;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "session_timeout_secs");
-    if (cJSON_IsNumber(item)) { out->session_timeout_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->session_timeout_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "termination_action");
     if (cJSON_IsString(item) && axiam_mgmt_radius_termination_action_from_wire(item->valuestring, &out->termination_action) == 0) {
@@ -6752,7 +6771,7 @@ axiam_mgmt_network_segment_response_t *axiam_mgmt_network_segment_response_parse
     item = cJSON_GetObjectItemCaseSensitive(src, "path");
     if (cJSON_IsString(item)) out->path = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "rank");
-    if (cJSON_IsNumber(item)) { out->rank = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->rank = axiam_long_from_number(item->valuedouble);
         out->has_rank = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "site_key");
     if (cJSON_IsString(item)) out->site_key = axiam_strdup0(item->valuestring);
@@ -6763,10 +6782,10 @@ axiam_mgmt_network_segment_response_t *axiam_mgmt_network_segment_response_parse
     item = cJSON_GetObjectItemCaseSensitive(src, "updated_by");
     if (cJSON_IsString(item)) out->updated_by = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "version");
-    if (cJSON_IsNumber(item)) { out->version = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->version = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "vlan_id");
-    if (cJSON_IsNumber(item)) { out->vlan_id = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->vlan_id = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -6903,7 +6922,7 @@ axiam_mgmt_notification_rule_response_t *axiam_mgmt_notification_rule_response_p
     item = cJSON_GetObjectItemCaseSensitive(src, "updated_at");
     if (cJSON_IsString(item)) out->updated_at = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "window_minutes");
-    if (cJSON_IsNumber(item)) { out->window_minutes = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->window_minutes = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -7608,10 +7627,10 @@ axiam_mgmt_oidc_policy_t *axiam_mgmt_oidc_policy_parse(const cJSON *src) {
         out->dcr_allowed_scopes_count = n;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "dcr_max_clients");
-    if (cJSON_IsNumber(item)) { out->dcr_max_clients = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->dcr_max_clients = axiam_long_from_number(item->valuedouble);
         out->has_dcr_max_clients = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "dcr_unused_client_ttl_days");
-    if (cJSON_IsNumber(item)) { out->dcr_unused_client_ttl_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->dcr_unused_client_ttl_days = axiam_long_from_number(item->valuedouble);
         out->has_dcr_unused_client_ttl_days = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "default_locale");
     if (cJSON_IsString(item)) out->default_locale = axiam_strdup0(item->valuestring);
@@ -7870,10 +7889,10 @@ axiam_mgmt_password_policy_t *axiam_mgmt_password_policy_parse(const cJSON *src)
     if (cJSON_IsBool(item)) { out->hibp_check_enabled = cJSON_IsTrue(item) ? 1 : 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "min_length");
-    if (cJSON_IsNumber(item)) { out->min_length = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->min_length = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "password_history_count");
-    if (cJSON_IsNumber(item)) { out->password_history_count = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->password_history_count = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "require_digits");
     if (cJSON_IsBool(item)) { out->require_digits = cJSON_IsTrue(item) ? 1 : 0;
@@ -8166,7 +8185,7 @@ axiam_mgmt_privacy_policy_t *axiam_mgmt_privacy_policy_parse(const cJSON *src) {
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "deletion_grace_period_days");
-    if (cJSON_IsNumber(item)) { out->deletion_grace_period_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->deletion_grace_period_days = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -8352,18 +8371,18 @@ axiam_mgmt_reactor_response_t *axiam_mgmt_reactor_response_parse(const cJSON *sr
     item = cJSON_GetObjectItemCaseSensitive(src, "name");
     if (cJSON_IsString(item)) out->name = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "priority");
-    if (cJSON_IsNumber(item)) { out->priority = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->priority = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "recent_timeout_count");
-    if (cJSON_IsNumber(item)) { out->recent_timeout_count = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->recent_timeout_count = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "recent_veto_count");
-    if (cJSON_IsNumber(item)) { out->recent_veto_count = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->recent_veto_count = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "tenant_id");
     if (cJSON_IsString(item)) out->tenant_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "timeout_ms");
-    if (cJSON_IsNumber(item)) { out->timeout_ms = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->timeout_ms = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "updated_at");
     if (cJSON_IsString(item)) out->updated_at = axiam_strdup0(item->valuestring);
@@ -8464,6 +8483,7 @@ void axiam_mgmt_registration_token_response_free(axiam_mgmt_registration_token_r
     free(value->expires_at);
     free(value->id);
     free(value->name);
+    free(value->revoked_at);
     free(value->tenant_id);
     free(value->used_at);
     free(value->used_by_client_id);
@@ -8486,6 +8506,8 @@ axiam_mgmt_registration_token_response_t *axiam_mgmt_registration_token_response
     if (cJSON_IsString(item)) out->id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "name");
     if (cJSON_IsString(item)) out->name = axiam_strdup0(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "revoked_at");
+    if (cJSON_IsString(item)) out->revoked_at = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "tenant_id");
     if (cJSON_IsString(item)) out->tenant_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "used_at");
@@ -8514,6 +8536,9 @@ cJSON *axiam_mgmt_registration_token_response_build(const axiam_mgmt_registratio
     if (value->name) {
         cJSON_AddStringToObject(obj, "name", value->name);
     }
+    if (value->revoked_at) {
+        cJSON_AddStringToObject(obj, "revoked_at", value->revoked_at);
+    }
     if (value->tenant_id) {
         cJSON_AddStringToObject(obj, "tenant_id", value->tenant_id);
     }
@@ -8538,10 +8563,10 @@ axiam_mgmt_replace_network_policy_request_t *axiam_mgmt_replace_network_policy_r
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "session_timeout_max_secs");
-    if (cJSON_IsNumber(item)) { out->session_timeout_max_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->session_timeout_max_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "version");
-    if (cJSON_IsNumber(item)) { out->version = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->version = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -8574,10 +8599,10 @@ axiam_mgmt_replace_network_reply_profile_request_t *axiam_mgmt_replace_network_r
     item = cJSON_GetObjectItemCaseSensitive(src, "profile");
     if (cJSON_IsObject(item)) out->profile = axiam_mgmt_network_reply_profile_input_parse(item);
     item = cJSON_GetObjectItemCaseSensitive(src, "segment_version");
-    if (cJSON_IsNumber(item)) { out->segment_version = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->segment_version = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "version");
-    if (cJSON_IsNumber(item)) { out->version = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->version = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -8629,13 +8654,13 @@ axiam_mgmt_replace_network_segment_request_t *axiam_mgmt_replace_network_segment
         out->filter_ids_count = n;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "rank");
-    if (cJSON_IsNumber(item)) { out->rank = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->rank = axiam_long_from_number(item->valuedouble);
         out->has_rank = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "version");
-    if (cJSON_IsNumber(item)) { out->version = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->version = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "vlan_id");
-    if (cJSON_IsNumber(item)) { out->vlan_id = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->vlan_id = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -8829,13 +8854,13 @@ axiam_mgmt_retry_policy_t *axiam_mgmt_retry_policy_parse(const cJSON *src) {
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "backoff_multiplier");
-    if (cJSON_IsNumber(item)) { out->backoff_multiplier = (double) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->backoff_multiplier = item->valuedouble;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "initial_delay_secs");
-    if (cJSON_IsNumber(item)) { out->initial_delay_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->initial_delay_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_retries");
-    if (cJSON_IsNumber(item)) { out->max_retries = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_retries = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -9903,10 +9928,10 @@ axiam_mgmt_scim_target_delivery_state_t *axiam_mgmt_scim_target_delivery_state_p
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "consecutive_failures");
-    if (cJSON_IsNumber(item)) { out->consecutive_failures = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->consecutive_failures = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "dead_lettered_total");
-    if (cJSON_IsNumber(item)) { out->dead_lettered_total = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->dead_lettered_total = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "last_failure_at");
     if (cJSON_IsString(item)) out->last_failure_at = axiam_strdup0(item->valuestring);
@@ -10666,10 +10691,10 @@ axiam_mgmt_session_response_t *axiam_mgmt_session_response_parse(const cJSON *sr
     item = cJSON_GetObjectItemCaseSensitive(src, "refresh_replay_at");
     if (cJSON_IsString(item)) out->refresh_replay_at = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "refresh_replay_grace_accepted");
-    if (cJSON_IsNumber(item)) { out->refresh_replay_grace_accepted = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->refresh_replay_grace_accepted = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "refresh_replay_refused");
-    if (cJSON_IsNumber(item)) { out->refresh_replay_refused = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->refresh_replay_refused = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "refresh_replay_verdict");
     if (cJSON_IsString(item)) out->refresh_replay_verdict = axiam_strdup0(item->valuestring);
@@ -10775,7 +10800,7 @@ axiam_mgmt_set_directory_config_t *axiam_mgmt_set_directory_config_parse(const c
     item = cJSON_GetObjectItemCaseSensitive(src, "group_member_attribute");
     if (cJSON_IsString(item)) out->group_member_attribute = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "group_nesting_depth");
-    if (cJSON_IsNumber(item)) { out->group_nesting_depth = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->group_nesting_depth = axiam_long_from_number(item->valuedouble);
         out->has_group_nesting_depth = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "jit_provisioning");
     if (cJSON_IsBool(item)) { out->jit_provisioning = cJSON_IsTrue(item) ? 1 : 0;
@@ -10788,7 +10813,7 @@ axiam_mgmt_set_directory_config_t *axiam_mgmt_set_directory_config_parse(const c
     if (cJSON_IsBool(item)) { out->start_tls = cJSON_IsTrue(item) ? 1 : 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "sync_interval_secs");
-    if (cJSON_IsNumber(item)) { out->sync_interval_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->sync_interval_secs = axiam_long_from_number(item->valuedouble);
         out->has_sync_interval_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "trust_anchors_pem");
     if (cJSON_IsArray(item)) {
@@ -10989,7 +11014,7 @@ axiam_mgmt_set_org_settings_t *axiam_mgmt_set_org_settings_parse(const cJSON *sr
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "access_token_lifetime_secs");
-    if (cJSON_IsNumber(item)) { out->access_token_lifetime_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->access_token_lifetime_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "admin_notifications_enabled");
     if (cJSON_IsBool(item)) { out->admin_notifications_enabled = cJSON_IsTrue(item) ? 1 : 0;
@@ -11019,23 +11044,23 @@ axiam_mgmt_set_org_settings_t *axiam_mgmt_set_org_settings_parse(const cJSON *sr
         out->dcr_allowed_scopes_count = n;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "dcr_max_clients");
-    if (cJSON_IsNumber(item)) { out->dcr_max_clients = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->dcr_max_clients = axiam_long_from_number(item->valuedouble);
         out->has_dcr_max_clients = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "dcr_unused_client_ttl_days");
-    if (cJSON_IsNumber(item)) { out->dcr_unused_client_ttl_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->dcr_unused_client_ttl_days = axiam_long_from_number(item->valuedouble);
         out->has_dcr_unused_client_ttl_days = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "default_cert_validity_days");
-    if (cJSON_IsNumber(item)) { out->default_cert_validity_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->default_cert_validity_days = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "default_locale");
     if (cJSON_IsString(item)) out->default_locale = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "deletion_grace_period_days");
-    if (cJSON_IsNumber(item)) { out->deletion_grace_period_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->deletion_grace_period_days = axiam_long_from_number(item->valuedouble);
         out->has_deletion_grace_period_days = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "dynamic_registration");
     if (cJSON_IsString(item)) out->dynamic_registration = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "email_verification_grace_period_hours");
-    if (cJSON_IsNumber(item)) { out->email_verification_grace_period_hours = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->email_verification_grace_period_hours = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "email_verification_required");
     if (cJSON_IsBool(item)) { out->email_verification_required = cJSON_IsTrue(item) ? 1 : 0;
@@ -11055,28 +11080,28 @@ axiam_mgmt_set_org_settings_t *axiam_mgmt_set_org_settings_parse(const cJSON *sr
     if (cJSON_IsBool(item)) { out->hibp_check_enabled = cJSON_IsTrue(item) ? 1 : 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "lockout_backoff_multiplier");
-    if (cJSON_IsNumber(item)) { out->lockout_backoff_multiplier = (double) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->lockout_backoff_multiplier = item->valuedouble;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "lockout_duration_secs");
-    if (cJSON_IsNumber(item)) { out->lockout_duration_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->lockout_duration_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_cert_validity_days");
-    if (cJSON_IsNumber(item)) { out->max_cert_validity_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_cert_validity_days = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_failed_login_attempts");
-    if (cJSON_IsNumber(item)) { out->max_failed_login_attempts = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_failed_login_attempts = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_lockout_duration_secs");
-    if (cJSON_IsNumber(item)) { out->max_lockout_duration_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_lockout_duration_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "mfa_challenge_lifetime_secs");
-    if (cJSON_IsNumber(item)) { out->mfa_challenge_lifetime_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->mfa_challenge_lifetime_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "mfa_enforced");
     if (cJSON_IsBool(item)) { out->mfa_enforced = cJSON_IsTrue(item) ? 1 : 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "min_length");
-    if (cJSON_IsNumber(item)) { out->min_length = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->min_length = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "opaque_ksf");
     if (cJSON_IsString(item)) out->opaque_ksf = axiam_strdup0(item->valuestring);
@@ -11085,14 +11110,14 @@ axiam_mgmt_set_org_settings_t *axiam_mgmt_set_org_settings_parse(const cJSON *sr
     item = cJSON_GetObjectItemCaseSensitive(src, "opaque_suite");
     if (cJSON_IsString(item)) out->opaque_suite = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "password_history_count");
-    if (cJSON_IsNumber(item)) { out->password_history_count = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->password_history_count = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "refresh_reuse_response");
     if (cJSON_IsString(item) && axiam_mgmt_refresh_reuse_response_from_wire(item->valuestring, &out->refresh_reuse_response) == 0) {
         out->has_refresh_reuse_response = 1;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "refresh_token_lifetime_secs");
-    if (cJSON_IsNumber(item)) { out->refresh_token_lifetime_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->refresh_token_lifetime_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "require_digits");
     if (cJSON_IsBool(item)) { out->require_digits = cJSON_IsTrue(item) ? 1 : 0;
@@ -11345,7 +11370,7 @@ axiam_mgmt_sign_certificate_csr_request_t *axiam_mgmt_sign_certificate_csr_reque
     item = cJSON_GetObjectItemCaseSensitive(src, "user_id");
     if (cJSON_IsString(item)) out->user_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "validity_days");
-    if (cJSON_IsNumber(item)) { out->validity_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->validity_days = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -11401,7 +11426,7 @@ axiam_mgmt_sign_intermediate_csr_request_t *axiam_mgmt_sign_intermediate_csr_req
     item = cJSON_GetObjectItemCaseSensitive(src, "parent_ca_id");
     if (cJSON_IsString(item)) out->parent_ca_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "validity_days");
-    if (cJSON_IsNumber(item)) { out->validity_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->validity_days = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -11509,7 +11534,7 @@ axiam_mgmt_smtp_config_t *axiam_mgmt_smtp_config_parse(const cJSON *src) {
     item = cJSON_GetObjectItemCaseSensitive(src, "host");
     if (cJSON_IsString(item)) out->host = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "port");
-    if (cJSON_IsNumber(item)) { out->port = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->port = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "starttls");
     if (cJSON_IsBool(item)) { out->starttls = cJSON_IsTrue(item) ? 1 : 0;
@@ -11966,7 +11991,7 @@ axiam_mgmt_tenant_settings_override_t *axiam_mgmt_tenant_settings_override_parse
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "access_token_lifetime_secs");
-    if (cJSON_IsNumber(item)) { out->access_token_lifetime_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->access_token_lifetime_secs = axiam_long_from_number(item->valuedouble);
         out->has_access_token_lifetime_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "admin_notifications_enabled");
     if (cJSON_IsBool(item)) { out->admin_notifications_enabled = cJSON_IsTrue(item) ? 1 : 0;
@@ -11996,23 +12021,23 @@ axiam_mgmt_tenant_settings_override_t *axiam_mgmt_tenant_settings_override_parse
         out->dcr_allowed_scopes_count = n;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "dcr_max_clients");
-    if (cJSON_IsNumber(item)) { out->dcr_max_clients = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->dcr_max_clients = axiam_long_from_number(item->valuedouble);
         out->has_dcr_max_clients = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "dcr_unused_client_ttl_days");
-    if (cJSON_IsNumber(item)) { out->dcr_unused_client_ttl_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->dcr_unused_client_ttl_days = axiam_long_from_number(item->valuedouble);
         out->has_dcr_unused_client_ttl_days = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "default_cert_validity_days");
-    if (cJSON_IsNumber(item)) { out->default_cert_validity_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->default_cert_validity_days = axiam_long_from_number(item->valuedouble);
         out->has_default_cert_validity_days = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "default_locale");
     if (cJSON_IsString(item)) out->default_locale = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "deletion_grace_period_days");
-    if (cJSON_IsNumber(item)) { out->deletion_grace_period_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->deletion_grace_period_days = axiam_long_from_number(item->valuedouble);
         out->has_deletion_grace_period_days = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "dynamic_registration");
     if (cJSON_IsString(item)) out->dynamic_registration = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "email_verification_grace_period_hours");
-    if (cJSON_IsNumber(item)) { out->email_verification_grace_period_hours = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->email_verification_grace_period_hours = axiam_long_from_number(item->valuedouble);
         out->has_email_verification_grace_period_hours = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "email_verification_required");
     if (cJSON_IsBool(item)) { out->email_verification_required = cJSON_IsTrue(item) ? 1 : 0;
@@ -12032,28 +12057,28 @@ axiam_mgmt_tenant_settings_override_t *axiam_mgmt_tenant_settings_override_parse
     if (cJSON_IsBool(item)) { out->hibp_check_enabled = cJSON_IsTrue(item) ? 1 : 0;
         out->has_hibp_check_enabled = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "lockout_backoff_multiplier");
-    if (cJSON_IsNumber(item)) { out->lockout_backoff_multiplier = (double) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->lockout_backoff_multiplier = item->valuedouble;
         out->has_lockout_backoff_multiplier = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "lockout_duration_secs");
-    if (cJSON_IsNumber(item)) { out->lockout_duration_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->lockout_duration_secs = axiam_long_from_number(item->valuedouble);
         out->has_lockout_duration_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_cert_validity_days");
-    if (cJSON_IsNumber(item)) { out->max_cert_validity_days = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_cert_validity_days = axiam_long_from_number(item->valuedouble);
         out->has_max_cert_validity_days = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_failed_login_attempts");
-    if (cJSON_IsNumber(item)) { out->max_failed_login_attempts = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_failed_login_attempts = axiam_long_from_number(item->valuedouble);
         out->has_max_failed_login_attempts = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_lockout_duration_secs");
-    if (cJSON_IsNumber(item)) { out->max_lockout_duration_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_lockout_duration_secs = axiam_long_from_number(item->valuedouble);
         out->has_max_lockout_duration_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "mfa_challenge_lifetime_secs");
-    if (cJSON_IsNumber(item)) { out->mfa_challenge_lifetime_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->mfa_challenge_lifetime_secs = axiam_long_from_number(item->valuedouble);
         out->has_mfa_challenge_lifetime_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "mfa_enforced");
     if (cJSON_IsBool(item)) { out->mfa_enforced = cJSON_IsTrue(item) ? 1 : 0;
         out->has_mfa_enforced = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "min_length");
-    if (cJSON_IsNumber(item)) { out->min_length = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->min_length = axiam_long_from_number(item->valuedouble);
         out->has_min_length = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "opaque_ksf");
     if (cJSON_IsString(item)) out->opaque_ksf = axiam_strdup0(item->valuestring);
@@ -12062,14 +12087,14 @@ axiam_mgmt_tenant_settings_override_t *axiam_mgmt_tenant_settings_override_parse
     item = cJSON_GetObjectItemCaseSensitive(src, "opaque_suite");
     if (cJSON_IsString(item)) out->opaque_suite = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "password_history_count");
-    if (cJSON_IsNumber(item)) { out->password_history_count = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->password_history_count = axiam_long_from_number(item->valuedouble);
         out->has_password_history_count = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "refresh_reuse_response");
     if (cJSON_IsString(item) && axiam_mgmt_refresh_reuse_response_from_wire(item->valuestring, &out->refresh_reuse_response) == 0) {
         out->has_refresh_reuse_response = 1;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "refresh_token_lifetime_secs");
-    if (cJSON_IsNumber(item)) { out->refresh_token_lifetime_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->refresh_token_lifetime_secs = axiam_long_from_number(item->valuedouble);
         out->has_refresh_token_lifetime_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "require_digits");
     if (cJSON_IsBool(item)) { out->require_digits = cJSON_IsTrue(item) ? 1 : 0;
@@ -12244,6 +12269,10 @@ void axiam_mgmt_token_exchange_trust_request_free(axiam_mgmt_token_exchange_trus
         for (size_t i = 0; i < value->accepted_audiences_count; i++) free(value->accepted_audiences[i]);
         free(value->accepted_audiences);
     }
+    if (value->allowed_client_ids) {
+        for (size_t i = 0; i < value->allowed_client_ids_count; i++) free(value->allowed_client_ids[i]);
+        free(value->allowed_client_ids);
+    }
     free(value->scope_map);
     free(value->subject_mapping);
     free(value);
@@ -12266,17 +12295,31 @@ axiam_mgmt_token_exchange_trust_request_t *axiam_mgmt_token_exchange_trust_reque
         }
         out->accepted_audiences_count = n;
     }
+    item = cJSON_GetObjectItemCaseSensitive(src, "allowed_client_ids");
+    if (cJSON_IsArray(item)) {
+        size_t n = (size_t) cJSON_GetArraySize(item);
+        out->allowed_client_ids = (char **) calloc(n ? n : 1, sizeof(char *));
+        if (!out->allowed_client_ids) { axiam_mgmt_token_exchange_trust_request_free(out); return NULL; }
+        for (size_t i = 0; i < n; i++) {
+            const cJSON *e = cJSON_GetArrayItem(item, (int) i);
+            if (cJSON_IsString(e)) out->allowed_client_ids[i] = axiam_strdup0(e->valuestring);
+        }
+        out->allowed_client_ids_count = n;
+    }
     item = cJSON_GetObjectItemCaseSensitive(src, "enabled");
     if (cJSON_IsBool(item)) { out->enabled = cJSON_IsTrue(item) ? 1 : 0;
         out->has_enabled = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_lifetime_secs");
-    if (cJSON_IsNumber(item)) { out->max_lifetime_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_lifetime_secs = axiam_long_from_number(item->valuedouble);
         out->has_max_lifetime_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_token_age_secs");
-    if (cJSON_IsNumber(item)) { out->max_token_age_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_token_age_secs = axiam_long_from_number(item->valuedouble);
         out->has_max_token_age_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "scope_map");
     if (item) out->scope_map = cJSON_PrintUnformatted(item);
+    item = cJSON_GetObjectItemCaseSensitive(src, "single_use");
+    if (cJSON_IsBool(item)) { out->single_use = cJSON_IsTrue(item) ? 1 : 0;
+        out->has_single_use = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "subject_mapping");
     if (cJSON_IsString(item)) out->subject_mapping = axiam_strdup0(item->valuestring);
     return out;
@@ -12291,6 +12334,11 @@ cJSON *axiam_mgmt_token_exchange_trust_request_build(const axiam_mgmt_token_exch
         for (size_t i = 0; arr && i < value->accepted_audiences_count; i++)
             cJSON_AddItemToArray(arr, cJSON_CreateString(value->accepted_audiences[i]));
     }
+    if (value->allowed_client_ids) {
+        cJSON *arr = cJSON_AddArrayToObject(obj, "allowed_client_ids");
+        for (size_t i = 0; arr && i < value->allowed_client_ids_count; i++)
+            cJSON_AddItemToArray(arr, cJSON_CreateString(value->allowed_client_ids[i]));
+    }
     if (value->has_enabled) {
         cJSON_AddBoolToObject(obj, "enabled", value->enabled);
     }
@@ -12304,6 +12352,9 @@ cJSON *axiam_mgmt_token_exchange_trust_request_build(const axiam_mgmt_token_exch
         cJSON *sub = cJSON_Parse(value->scope_map);
         if (sub && !cJSON_AddItemToObject(obj, "scope_map", sub)) cJSON_Delete(sub);
     }
+    if (value->has_single_use) {
+        cJSON_AddBoolToObject(obj, "single_use", value->single_use);
+    }
     if (value->subject_mapping) {
         cJSON_AddStringToObject(obj, "subject_mapping", value->subject_mapping);
     }
@@ -12315,6 +12366,10 @@ void axiam_mgmt_token_exchange_trust_response_free(axiam_mgmt_token_exchange_tru
     if (value->accepted_audiences) {
         for (size_t i = 0; i < value->accepted_audiences_count; i++) free(value->accepted_audiences[i]);
         free(value->accepted_audiences);
+    }
+    if (value->allowed_client_ids) {
+        for (size_t i = 0; i < value->allowed_client_ids_count; i++) free(value->allowed_client_ids[i]);
+        free(value->allowed_client_ids);
     }
     free(value->scope_map);
     free(value->subject_mapping);
@@ -12338,17 +12393,31 @@ axiam_mgmt_token_exchange_trust_response_t *axiam_mgmt_token_exchange_trust_resp
         }
         out->accepted_audiences_count = n;
     }
+    item = cJSON_GetObjectItemCaseSensitive(src, "allowed_client_ids");
+    if (cJSON_IsArray(item)) {
+        size_t n = (size_t) cJSON_GetArraySize(item);
+        out->allowed_client_ids = (char **) calloc(n ? n : 1, sizeof(char *));
+        if (!out->allowed_client_ids) { axiam_mgmt_token_exchange_trust_response_free(out); return NULL; }
+        for (size_t i = 0; i < n; i++) {
+            const cJSON *e = cJSON_GetArrayItem(item, (int) i);
+            if (cJSON_IsString(e)) out->allowed_client_ids[i] = axiam_strdup0(e->valuestring);
+        }
+        out->allowed_client_ids_count = n;
+    }
     item = cJSON_GetObjectItemCaseSensitive(src, "enabled");
     if (cJSON_IsBool(item)) { out->enabled = cJSON_IsTrue(item) ? 1 : 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_lifetime_secs");
-    if (cJSON_IsNumber(item)) { out->max_lifetime_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_lifetime_secs = axiam_long_from_number(item->valuedouble);
         out->has_max_lifetime_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "max_token_age_secs");
-    if (cJSON_IsNumber(item)) { out->max_token_age_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->max_token_age_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "scope_map");
     if (item) out->scope_map = cJSON_PrintUnformatted(item);
+    item = cJSON_GetObjectItemCaseSensitive(src, "single_use");
+    if (cJSON_IsBool(item)) { out->single_use = cJSON_IsTrue(item) ? 1 : 0;
+    }
     item = cJSON_GetObjectItemCaseSensitive(src, "subject_mapping");
     if (cJSON_IsString(item)) out->subject_mapping = axiam_strdup0(item->valuestring);
     return out;
@@ -12363,6 +12432,11 @@ cJSON *axiam_mgmt_token_exchange_trust_response_build(const axiam_mgmt_token_exc
         for (size_t i = 0; arr && i < value->accepted_audiences_count; i++)
             cJSON_AddItemToArray(arr, cJSON_CreateString(value->accepted_audiences[i]));
     }
+    if (value->allowed_client_ids) {
+        cJSON *arr = cJSON_AddArrayToObject(obj, "allowed_client_ids");
+        for (size_t i = 0; arr && i < value->allowed_client_ids_count; i++)
+            cJSON_AddItemToArray(arr, cJSON_CreateString(value->allowed_client_ids[i]));
+    }
     if (1) {
         cJSON_AddBoolToObject(obj, "enabled", value->enabled);
     }
@@ -12375,6 +12449,9 @@ cJSON *axiam_mgmt_token_exchange_trust_response_build(const axiam_mgmt_token_exc
     if (value->scope_map) {
         cJSON *sub = cJSON_Parse(value->scope_map);
         if (sub && !cJSON_AddItemToObject(obj, "scope_map", sub)) cJSON_Delete(sub);
+    }
+    if (1) {
+        cJSON_AddBoolToObject(obj, "single_use", value->single_use);
     }
     if (value->subject_mapping) {
         cJSON_AddStringToObject(obj, "subject_mapping", value->subject_mapping);
@@ -12394,10 +12471,10 @@ axiam_mgmt_token_policy_t *axiam_mgmt_token_policy_parse(const cJSON *src) {
     const cJSON *item;
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "access_token_lifetime_secs");
-    if (cJSON_IsNumber(item)) { out->access_token_lifetime_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->access_token_lifetime_secs = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "refresh_token_lifetime_secs");
-    if (cJSON_IsNumber(item)) { out->refresh_token_lifetime_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->refresh_token_lifetime_secs = axiam_long_from_number(item->valuedouble);
     }
     return out;
 }
@@ -12547,7 +12624,7 @@ axiam_mgmt_update_directory_config_t *axiam_mgmt_update_directory_config_parse(c
     item = cJSON_GetObjectItemCaseSensitive(src, "group_member_attribute");
     if (cJSON_IsString(item)) out->group_member_attribute = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "group_nesting_depth");
-    if (cJSON_IsNumber(item)) { out->group_nesting_depth = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->group_nesting_depth = axiam_long_from_number(item->valuedouble);
         out->has_group_nesting_depth = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "jit_provisioning");
     if (cJSON_IsBool(item)) { out->jit_provisioning = cJSON_IsTrue(item) ? 1 : 0;
@@ -12560,7 +12637,7 @@ axiam_mgmt_update_directory_config_t *axiam_mgmt_update_directory_config_parse(c
     if (cJSON_IsBool(item)) { out->start_tls = cJSON_IsTrue(item) ? 1 : 0;
         out->has_start_tls = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "sync_interval_secs");
-    if (cJSON_IsNumber(item)) { out->sync_interval_secs = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->sync_interval_secs = axiam_long_from_number(item->valuedouble);
         out->has_sync_interval_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "trust_anchors_pem");
     if (cJSON_IsArray(item)) {
@@ -12745,6 +12822,9 @@ axiam_mgmt_update_federation_config_request_t *axiam_mgmt_update_federation_conf
     item = cJSON_GetObjectItemCaseSensitive(src, "idp_signing_cert_pem");
     if (cJSON_IsString(item)) { out->idp_signing_cert_pem = axiam_strdup0(item->valuestring); out->has_idp_signing_cert_pem = 1; }
     else if (cJSON_IsNull(item)) out->has_idp_signing_cert_pem = 1;
+    item = cJSON_GetObjectItemCaseSensitive(src, "manages_accounts");
+    if (cJSON_IsBool(item)) { out->manages_accounts = cJSON_IsTrue(item) ? 1 : 0;
+        out->has_manages_accounts = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "metadata_url");
     if (cJSON_IsString(item)) { out->metadata_url = axiam_strdup0(item->valuestring); out->has_metadata_url = 1; }
     else if (cJSON_IsNull(item)) out->has_metadata_url = 1;
@@ -12842,6 +12922,9 @@ cJSON *axiam_mgmt_update_federation_config_request_build(const axiam_mgmt_update
         cJSON_AddStringToObject(obj, "idp_signing_cert_pem", value->idp_signing_cert_pem);
     } else if (value->has_idp_signing_cert_pem) {
         cJSON_AddNullToObject(obj, "idp_signing_cert_pem");
+    }
+    if (value->has_manages_accounts) {
+        cJSON_AddBoolToObject(obj, "manages_accounts", value->manages_accounts);
     }
     if (value->metadata_url) {
         cJSON_AddStringToObject(obj, "metadata_url", value->metadata_url);
@@ -12964,7 +13047,7 @@ axiam_mgmt_update_notification_rule_request_t *axiam_mgmt_update_notification_ru
         out->recipient_emails_count = n;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "window_minutes");
-    if (cJSON_IsNumber(item)) { out->window_minutes = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->window_minutes = axiam_long_from_number(item->valuedouble);
         out->has_window_minutes = 1; }
     return out;
 }
@@ -13378,10 +13461,10 @@ axiam_mgmt_update_reactor_request_t *axiam_mgmt_update_reactor_request_parse(con
     item = cJSON_GetObjectItemCaseSensitive(src, "name");
     if (cJSON_IsString(item)) out->name = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "priority");
-    if (cJSON_IsNumber(item)) { out->priority = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->priority = axiam_long_from_number(item->valuedouble);
         out->has_priority = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "timeout_ms");
-    if (cJSON_IsNumber(item)) { out->timeout_ms = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->timeout_ms = axiam_long_from_number(item->valuedouble);
         out->has_timeout_ms = 1; }
     return out;
 }
@@ -13713,6 +13796,9 @@ axiam_mgmt_update_webhook_request_t *axiam_mgmt_update_webhook_request_parse(con
     if (cJSON_IsObject(item)) out->retry_policy = axiam_mgmt_retry_policy_parse(item);
     item = cJSON_GetObjectItemCaseSensitive(src, "secret");
     if (cJSON_IsString(item)) out->secret = axiam_sensitive_new(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "secret_grace_secs");
+    if (cJSON_IsNumber(item)) { out->secret_grace_secs = axiam_long_from_number(item->valuedouble);
+        out->has_secret_grace_secs = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "url");
     if (cJSON_IsString(item)) out->url = axiam_strdup0(item->valuestring);
     return out;
@@ -13736,6 +13822,9 @@ cJSON *axiam_mgmt_update_webhook_request_build(const axiam_mgmt_update_webhook_r
     }
     if (value->secret) {
         cJSON_AddStringToObject(obj, "secret", axiam_sensitive_reveal(value->secret));
+    }
+    if (value->has_secret_grace_secs) {
+        cJSON_AddNumberToObject(obj, "secret_grace_secs", (double) value->secret_grace_secs);
     }
     if (value->url) {
         cJSON_AddStringToObject(obj, "url", value->url);
@@ -13815,7 +13904,7 @@ axiam_mgmt_user_response_t *axiam_mgmt_user_response_parse(const cJSON *src) {
     if (cJSON_IsBool(item)) { out->email_verified = cJSON_IsTrue(item) ? 1 : 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "failed_login_attempts");
-    if (cJSON_IsNumber(item)) { out->failed_login_attempts = (long) item->valuedouble;
+    if (cJSON_IsNumber(item)) { out->failed_login_attempts = axiam_long_from_number(item->valuedouble);
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "id");
     if (cJSON_IsString(item)) out->id = axiam_strdup0(item->valuestring);
@@ -14097,6 +14186,7 @@ void axiam_mgmt_webhook_response_free(axiam_mgmt_webhook_response_t *value) {
         free(value->events);
     }
     free(value->id);
+    free(value->previous_secret_expires_at);
     axiam_mgmt_retry_policy_free(value->retry_policy);
     free(value->tenant_id);
     free(value->updated_at);
@@ -14128,6 +14218,8 @@ axiam_mgmt_webhook_response_t *axiam_mgmt_webhook_response_parse(const cJSON *sr
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "id");
     if (cJSON_IsString(item)) out->id = axiam_strdup0(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "previous_secret_expires_at");
+    if (cJSON_IsString(item)) out->previous_secret_expires_at = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "retry_policy");
     if (cJSON_IsObject(item)) out->retry_policy = axiam_mgmt_retry_policy_parse(item);
     item = cJSON_GetObjectItemCaseSensitive(src, "tenant_id");
@@ -14156,6 +14248,9 @@ cJSON *axiam_mgmt_webhook_response_build(const axiam_mgmt_webhook_response_t *va
     }
     if (value->id) {
         cJSON_AddStringToObject(obj, "id", value->id);
+    }
+    if (value->previous_secret_expires_at) {
+        cJSON_AddStringToObject(obj, "previous_secret_expires_at", value->previous_secret_expires_at);
     }
     if (value->retry_policy) {
         cJSON *sub = axiam_mgmt_retry_policy_build(value->retry_policy);

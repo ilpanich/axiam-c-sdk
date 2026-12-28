@@ -42,7 +42,9 @@ static axiam_client_t *make_client(void) {
     axiam_client_config_set_tenant_id(cfg, AXIAM_TEST_TENANT_ID);
     axiam_client_config_set_transport(cfg, fake_transport, &g);
     axiam_error_t err;
+    axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
     axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_guard_init(c, NULL);
     axiam_client_config_free(cfg);
     return c;
 }

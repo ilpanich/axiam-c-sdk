@@ -252,12 +252,12 @@ static void test_list_streams_pages_with_search(void) {
     c = mgmt_signed_in_client();
     mgmt_mount(200, "{\"items\":[" STREAM_BODY "," STREAM_BODY "],\"total\":3,\"offset\":0,\"limit\":2}");
     mgmt_mount(200, "{\"items\":[" STREAM_BODY "],\"total\":3,\"offset\":2,\"limit\":2}");
-    mgmt_mount(200, "{\"items\":[],\"total\":3,\"offset\":4,\"limit\":2}");
+    mgmt_mount(200, "{\"items\":[],\"total\":3,\"offset\":3,\"limit\":2}");
     int before = mgmt_request_count();
     axiam_mgmt_page_req_t first = {0, 2, "rp.example"};
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_ssf_list_streams_all(c, NULL, &first, &page, &err));
     TEST_ASSERT_EQUAL_INT(3, mgmt_request_count() - before);
-    static const char *const offsets[] = {"offset=0", "offset=2", "offset=4"};
+    static const char *const offsets[] = {"offset=0", "offset=2", "offset=3"};
     for (int i = 0; i < 3; i++) {
         TEST_ASSERT_NOT_NULL(strstr(mgmt_url_at(before + i), "search=rp.example"));
         TEST_ASSERT_NOT_NULL(strstr(mgmt_url_at(before + i), offsets[i]));
@@ -312,6 +312,8 @@ static void test_errors_map_per_section_2(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTHZ, axiam_ssf_get_stream(c, NULL, STREAM_ID, NULL, &err));
     TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_ERR_NOT_FOUND, axiam_mgmt_error_class(&err));
     mgmt_mount(401, "{\"error\":\"unauthorized\"}");
+    mgmt_mount_next(200, "{}"); /* the one refresh */
+    mgmt_mount_next(401, "{\"error\":\"unauthorized\"}"); /* the one replay */
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, axiam_ssf_get_stream(c, NULL, STREAM_ID, NULL, &err));
     axiam_client_free(c);
 }

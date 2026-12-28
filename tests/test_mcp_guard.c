@@ -77,6 +77,7 @@ static axiam_client_t *make_mcp_client(void) {
     axiam_client_config_set_resource_metadata_url(cfg, METADATA_URL);
     axiam_error_t err;
     axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_guard_init(c, NULL);
     axiam_client_config_free(cfg);
     return c;
 }
@@ -90,6 +91,7 @@ static axiam_client_t *make_plain_client(void) {
     axiam_client_config_set_expected_audience(cfg, EXPECTED_AUDIENCE);
     axiam_error_t err;
     axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_guard_init(c, NULL);
     axiam_client_config_free(cfg);
     return c;
 }
@@ -328,7 +330,9 @@ static void test_refuses_at_construction_with_no_expected_audience(void) {
     axiam_client_config_set_resource_metadata_url(cfg, METADATA_URL);
 
     axiam_error_t err;
+    axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
     axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_guard_init(c, NULL);
     TEST_ASSERT_NULL(c);
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, err.kind);
     TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_metadata_url"));

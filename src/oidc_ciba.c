@@ -444,8 +444,9 @@ axiam_error_kind_t axiam_ciba_initiate(axiam_client_t *c, const axiam_ciba_initi
     out->auth_req_id = axiam_sensitive_new(id->valuestring);
     /* The response carried the id in a heap string: scrub it before it is freed. */
     axiam_secure_zero(id->valuestring, strlen(id->valuestring));
-    out->expires_in = (long)expires->valuedouble;
-    out->interval = cJSON_IsNumber(interval) ? (long)interval->valuedouble : 0;
+    out->expires_in = axiam_lifetime_from_number(expires->valuedouble);
+    out->interval =
+        cJSON_IsNumber(interval) ? axiam_interval_from_number(interval->valuedouble) : 0;
     if (out->interval <= 0) out->interval = AXIAM_CIBA_DEFAULT_INTERVAL_S;
     out->received_at = c->clock_fn(c->clock_ctx);
     cJSON_Delete(root);
@@ -509,6 +510,8 @@ static axiam_error_kind_t ciba_poll_with(axiam_client_t *c, const axiam_oidc_con
     }
 
     int budget = c->retry_enabled ? AXIAM_RETRY_MAX_ATTEMPTS : 1;
+    unsigned long started_under = axiam_client_session_mark(c);
+    int abandoned = 0;
     axiam_http_response_t resp = {0};
     int rc = -1;
     for (int attempt = 1; attempt <= budget; attempt++) {
@@ -532,11 +535,17 @@ static axiam_error_kind_t ciba_poll_with(axiam_client_t *c, const axiam_oidc_con
         axiam_http_response_dispose(&resp);
         if (clk_injected) clk->sleep(clk->ctx, wait_s);
         else c->sleep_fn(c->sleep_ctx, delay);
+        if (axiam_client_session_mark(c) != started_under) {
+            abandoned = 1;
+            break;
+        }
     }
     free(url);
     oidc_form_dispose(&form);
 
-    if (rc != 0 || resp.status == 0) {
+    if (abandoned || axiam_client_session_mark(c) != started_under) {
+        kind = axiam_client_abandoned("ciba_poll", err);
+    } else if (rc != 0 || resp.status == 0) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
                         resp.transport_msg ? resp.transport_msg : "network failure");
         *transient = 1;
@@ -644,6 +653,7 @@ axiam_error_kind_t axiam_ciba_await(axiam_client_t *c, const axiam_ciba_initiate
     long interval = initiated->interval > 0 ? initiated->interval : AXIAM_CIBA_DEFAULT_INTERVAL_S;
     time_t deadline = initiated->received_at + (time_t)initiated->expires_in;
 
+    unsigned long started_under = axiam_client_session_mark(c);
     for (;;) {
         /* §33.7 rule 4: the NEXT poll must fall before the deadline. */
         if (clk->now(clk->ctx) + (time_t)interval >= deadline) {
@@ -656,12 +666,22 @@ axiam_error_kind_t axiam_ciba_await(axiam_client_t *c, const axiam_ciba_initiate
         }
         /* §33.7 rule 2: the first poll waits too. */
         clk->sleep(clk->ctx, interval);
+        /* §16, §18.1: the poll belongs to the session it started under. */
+        if (axiam_client_session_mark(c) != started_under) {
+            kind = axiam_client_abandoned("ciba_await", err);
+            break;
+        }
 
         axiam_error_t poll_err;
         axiam_error_reset(&poll_err);
         int transient = 0;
         kind = ciba_poll_with(c, use, raw, client_id, secret, tenant, clk, clock_injected, deadline, out, &transient,
                               &poll_err);
+        if (axiam_client_session_mark(c) != started_under) {
+            axiam_oidc_token_set_dispose(out);
+            kind = axiam_client_abandoned("ciba_await", err);
+            break;
+        }
         if (kind == AXIAM_OK) break;
         if (transient || strcmp(poll_err.oauth_error, "authorization_pending") == 0) continue;
         if (strcmp(poll_err.oauth_error, "slow_down") == 0) {

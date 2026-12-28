@@ -26,10 +26,28 @@ axiam_mgmt_error_class_t axiam_mgmt_error_class(const axiam_error_t *err) {
     }
 }
 
+/* Whether the last `404` this thread classified carried AXIAM's own body. Kept beside the
+ * error, not in it: axiam_error_t is caller-allocated, so a new member would break the ABI. */
+static _Thread_local int not_found_from_axiam;
+
+void axiam_mgmt_not_found_reset(void) { not_found_from_axiam = 0; }
+
+int axiam_mgmt_not_found_was_axiam(void) { return not_found_from_axiam; }
+
+static int is_axiam_not_found(const char *body) {
+    cJSON *root = body ? cJSON_Parse(body) : NULL;
+    const cJSON *code = cJSON_GetObjectItemCaseSensitive(root, "error");
+    int is = cJSON_IsObject(root) && cJSON_IsString(code) &&
+             strcmp(code->valuestring, "not_found") == 0;
+    cJSON_Delete(root);
+    return is;
+}
+
 void axiam_mgmt_classify(axiam_error_t *err, long status, const char *operation,
                          const char *body) {
     axiam_error_kind_t kind;
     const char *what;
+    if (status == 404) not_found_from_axiam = is_axiam_not_found(body);
 
     /* Rule 7's parent column. This deliberately diverges from
      * axiam_error_kind_from_http_status() on 404 and 422 — see management.h. */
@@ -142,7 +160,7 @@ long axiam_mgmt_page_total(const cJSON *envelope, long item_count) {
         /* §27.4 rule 4: `total` is the SERVER's count across every page. Falling back to
          * the item count when the server sent none is the only honest default -- but the
          * two are never conflated when the server DID say. */
-        if (cJSON_IsNumber(t)) return (long) t->valuedouble;
+        if (cJSON_IsNumber(t)) return axiam_long_from_number(t->valuedouble);
     }
     return item_count;
 }
@@ -361,6 +379,19 @@ static void mgmt_retry_wait(axiam_client_t *c, const char *operation, int attemp
     c->sleep_fn(c->sleep_ctx, delay);
 }
 
+static _Thread_local axiam_mgmt_pin_t mgmt_pin;
+
+axiam_mgmt_pin_t axiam_mgmt_pin_begin(axiam_client_t *c) {
+    axiam_mgmt_pin_t previous = mgmt_pin;
+    if (c && mgmt_pin.client != c) {
+        mgmt_pin.client = c;
+        mgmt_pin.generation = axiam_client_generation(c);
+    }
+    return previous;
+}
+
+void axiam_mgmt_pin_end(axiam_mgmt_pin_t previous) { mgmt_pin = previous; }
+
 axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
                                    const char *operation,
                                    const char *method,
@@ -413,7 +444,19 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
         discard_body = 1;
     }
 
+    unsigned long sent_under = axiam_client_generation(c);
+    unsigned long made_under = axiam_client_epoch(c);
+    if (mgmt_pin.client == c) sent_under = mgmt_pin.generation;
+    /* §5.2 rule 4: a password or single-use proof is never sent twice, and its 401 starts no
+     * refresh (as if the one replay were already spent). */
+    int replayed = axiam_client_carries_proof(path_template, body_json);
     for (int attempt = 1; attempt <= attempts; attempt++) {
+        /* §9 rules 8 and 10: not sent under another session. */
+        if ((attempt > 1 || mgmt_pin.client == c) && axiam_client_generation(c) != sent_under) {
+            axiam_error_set(err, AXIAM_ERR_AUTH, 0,
+                            "the session changed under this call (login, logout or close)");
+            return AXIAM_ERR_AUTH;
+        }
         /* Rule 11: the TEMPLATE, never the substituted path. A metrics label carrying a
          * user id is an unbounded-cardinality series and, on this surface, a slow
          * identifier leak into whatever consumes the telemetry. */
@@ -422,7 +465,8 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
                                       path_template, attempt);
 
         axiam_http_response_t resp;
-        int rc = axiam_client_send_raw_capped(c, method, path, body_json, max_response,
+        unsigned long mark = axiam_client_refresh_mark(c);
+        int rc = axiam_client_send_raw_capped(c, made_under, method, path, body_json, max_response,
                                               discard_body, &resp);
         long status = (rc == 0) ? resp.status : 0;
 
@@ -461,6 +505,21 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
             axiam_http_response_dispose(&resp);
             axiam_error_reset(err);
             return AXIAM_OK;
+        }
+
+        /* §9, §27: refresh once and send once more, outside the §16 budget. */
+        if (status == 401 && !replayed) {
+            int again = axiam_client_after_401(c, made_under, sent_under, mark, err);
+            if (again < 0) {
+                axiam_http_response_dispose(&resp);
+                return err ? err->kind : AXIAM_ERR_AUTH;
+            }
+            if (again) {
+                axiam_http_response_dispose(&resp);
+                replayed = 1;
+                attempts = attempt + 1;
+                continue;
+            }
         }
 
         axiam_mgmt_classify(err, status, operation, resp.body);

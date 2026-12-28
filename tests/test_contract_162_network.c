@@ -103,7 +103,7 @@ static void test_the_registry_has_twelve_network_operations_and_no_decision_rout
     cJSON *reg = cJSON_Parse(text);
     free(text);
     TEST_ASSERT_NOT_NULL(reg);
-    TEST_ASSERT_EQUAL_INT(206, (int) cJSON_GetObjectItemCaseSensitive(reg, "operation_count")->valuedouble);
+    TEST_ASSERT_EQUAL_INT(207, (int) cJSON_GetObjectItemCaseSensitive(reg, "operation_count")->valuedouble);
     TEST_ASSERT_EQUAL_INT(29, (int) cJSON_GetObjectItemCaseSensitive(reg, "namespace_count")->valuedouble);
     const cJSON *ns = cJSON_GetObjectItemCaseSensitive(reg, "namespaces");
     const cJSON *net = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(ns, "network"), "operations");
@@ -627,7 +627,7 @@ static void test_both_lists_return_a_page_with_a_total_and_the_pager_carries_sea
     }
     TEST_ASSERT_TRUE(has_substr(mgmt_url_at(1), "offset=0"));
     TEST_ASSERT_TRUE(has_substr(mgmt_url_at(2), "offset=2"));
-    TEST_ASSERT_TRUE(has_substr(mgmt_url_at(3), "offset=4"));
+    TEST_ASSERT_TRUE(has_substr(mgmt_url_at(3), "offset=3"));
     axiam_mgmt_network_segment_response_page_free(page);
     axiam_client_free(c);
 }

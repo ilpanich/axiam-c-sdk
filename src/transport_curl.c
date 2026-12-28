@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 
 #include "internal.h"
 
@@ -19,13 +20,15 @@ typedef struct {
     unsigned char *key_pem;       /* copy for CURLOPT_SSLKEY_BLOB (§7 material) */
     size_t key_len;
     long timeout_ms;
+    long auth_deadline_ms;
     long connect_timeout_ms;
     /* CONTRACT.md §6.2: the group list this handle offers (one of PQ_GROUP_LISTS, set with
      * CURLOPT_SSL_EC_CURVES on every request), or NULL when the stack in use cannot offer
      * X25519MLKEM768 and libcurl's default groups are left alone. */
     const char *pq_groups;
     /* §6.2 rule 5: the group the most recent TLS handshake on this handle negotiated, as its
-     * NamedGroup name ("X25519MLKEM768", "x25519"); empty until one completes. Guarded by mtx. */
+     * NamedGroup name ("X25519MLKEM768", "x25519") or "unknown"; empty until one completes.
+     * Guarded by mtx. */
     char kex_group[64];
 } curl_ctx_t;
 
@@ -107,32 +110,51 @@ static size_t header_cb(char *buffer, size_t size, size_t nitems, void *userdata
 }
 
 /*
- * CONTRACT.md §6.2 (contract 1.70): post-quantum key exchange.
+ * CONTRACT.md §6.2 (contracts 1.70 and 1.75): post-quantum key exchange.
  *
- * AXIAM's listeners take the first group IN THE CLIENT'S ORDER, so a session is post-quantum
- * only if this transport asks for X25519MLKEM768 first. The list is applied per easy handle
- * with CURLOPT_SSL_EC_CURVES, which libcurl hands to SSL_CTX_set1_groups_list() on the
- * SSL_CTX it creates for this handle's connections -- never to a process-global setting
- * (rule 3: no OPENSSL_CONF, no default-context or config-file change).
+ * The list is applied per easy handle with CURLOPT_SSL_EC_CURVES, which libcurl hands to
+ * SSL_CTX_set1_groups_list() on the SSL_CTX it creates for this handle's connections --
+ * never to a process-global setting (rule 3). It replaces OpenSSL's whole default list, so
+ * that list's classical groups are named too. No pure ML-KEM group is ever named (rule 7).
+ * The '*' syntax asks for a key share: an X25519 share goes beside the hybrid one, so a
+ * classical-only server answers without a HelloRetryRequest, and none goes for the two
+ * further hybrid groups.
  *
- * The first list is OpenSSL >= 3.5 syntax: '*' asks for a key share, so an X25519 share is
- * sent beside the hybrid one and a classical-only server answers without a
- * HelloRetryRequest (rule 1's SHOULD). The second is the plain form, for an OpenSSL that
- * knows the group (through a provider) but not the '*' syntax. X25519 stays offered as the
- * fallback, then P-256, P-384 and P-521. Below OpenSSL 3.5 both lists are refused, nothing
- * is set, and the handshake uses OpenSSL's default (classical) groups exactly as before.
+ * Which lists an OpenSSL accepts is asked of it at run time, best first. Below 3.5 they are
+ * all refused (unless a provider supplies the group), nothing is set, and the handshake uses
+ * OpenSSL's default classical groups exactly as before.
  */
+#define CLASSICAL_GROUPS "secp256r1:secp384r1:secp521r1:x448:ffdhe2048:ffdhe3072"
+
+/* axiam_client_config_set_prefer_strongest_kex() (rule 8), tried first when it is on. */
+static const char *const STRONGEST_GROUP_LISTS[] = {
+    "*SecP384r1MLKEM1024:*X25519MLKEM768:SecP256r1MLKEM768:*X25519:" CLASSICAL_GROUPS,
+};
+
 static const char *const PQ_GROUP_LISTS[] = {
+    /* OpenSSL 3.5+ (rule 7). */
+    "*X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:*X25519:" CLASSICAL_GROUPS,
+    /* An OpenSSL that has X25519MLKEM768 but not the two further groups, or not the '*'
+     * syntax (a provider). */
     "*X25519MLKEM768:*X25519:secp256r1:secp384r1:secp521r1",
     "X25519MLKEM768:X25519:secp256r1:secp384r1:secp521r1",
 };
+
+#define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 
 /* Length of the leading version token of `s` ("3.5.1" of "3.5.1 1 Jul 2025"). */
 static size_t version_token_len(const char *s) {
     return strspn(s, "0123456789.");
 }
 
-const char *axiam_curl_pq_group_list(void) {
+/* The first of `lists` this SSL_CTX accepts, else NULL. */
+static const char *accepted_list(SSL_CTX *probe, const char *const *lists, size_t n) {
+    for (size_t i = 0; i < n; i++)
+        if (SSL_CTX_set1_groups_list(probe, lists[i]) == 1) return lists[i];
+    return NULL;
+}
+
+const char *axiam_curl_pq_group_list(int strongest) {
     /* libcurl >= 7.73.0 has CURLOPT_SSL_EC_CURVES. */
     const curl_version_info_data *vi = curl_version_info(CURLVERSION_NOW);
     if (!vi || vi->version_num < 0x074900 || !vi->ssl_version) return NULL;
@@ -153,16 +175,16 @@ const char *axiam_curl_pq_group_list(void) {
     if (!probe) return NULL;
     const char *chosen = NULL;
     ERR_set_mark();
-    for (size_t i = 0; i < sizeof(PQ_GROUP_LISTS) / sizeof(PQ_GROUP_LISTS[0]); i++) {
-        if (SSL_CTX_set1_groups_list(probe, PQ_GROUP_LISTS[i]) == 1) {
-            chosen = PQ_GROUP_LISTS[i];
-            break;
-        }
-    }
+    if (strongest)
+        chosen = accepted_list(probe, STRONGEST_GROUP_LISTS, COUNT(STRONGEST_GROUP_LISTS));
+    if (!chosen) chosen = accepted_list(probe, PQ_GROUP_LISTS, COUNT(PQ_GROUP_LISTS));
     ERR_pop_to_mark();
     SSL_CTX_free(probe);
     return chosen;
 }
+
+/* §6.2 rule 5: what the group reads after a connection whose TLS stack does not name it. */
+#define KEX_GROUP_UNKNOWN "unknown"
 
 /* §6.2 rule 5: read the negotiated group off the connection this transfer is about to use.
  * Called from CURLOPT_PREREQFUNCTION, i.e. after the handshake (or on the reused connection)
@@ -181,7 +203,7 @@ static void record_kex_group(curl_ctx_t *ctx) {
     int nid = SSL_get_negotiated_group(ssl);
     if (nid != 0) name = SSL_group_to_name(ssl, nid);
 #endif
-    if (name) snprintf(ctx->kex_group, sizeof(ctx->kex_group), "%s", name);
+    snprintf(ctx->kex_group, sizeof(ctx->kex_group), "%s", name ? name : KEX_GROUP_UNKNOWN);
 }
 
 #if LIBCURL_VERSION_NUM >= 0x075000 /* 7.80.0: CURLOPT_PREREQFUNCTION */
@@ -218,6 +240,7 @@ void *axiam_curl_ctx_new(const axiam_client_config_t *cfg) {
     ctx->curl = curl_easy_init();
     if (!ctx->curl) { free(ctx); return NULL; }
     pthread_mutex_init(&ctx->mtx, NULL);
+    ctx->auth_deadline_ms = AXIAM_AUTH_DEADLINE_MS;
     if (cfg) {
         ctx->ca_pem = axiam_strdup0(cfg->custom_ca_pem);
         ctx->cert_pem = axiam_strdup0(cfg->client_cert_pem);
@@ -235,10 +258,10 @@ void *axiam_curl_ctx_new(const axiam_client_config_t *cfg) {
     }
     /* §4: enable the per-handle in-memory cookie engine. */
     curl_easy_setopt(ctx->curl, CURLOPT_COOKIEFILE, "");
-    /* §6.2: offer X25519MLKEM768 first where this stack can. The setopt is tried here once so
+    /* §6.2: offer hybrid groups where this stack can. The setopt is tried here once so
      * that a libcurl refusing the option makes the capability query answer `false` rather
      * than every request fail; the per-request setopt below then cannot be refused. */
-    const char *groups = axiam_curl_pq_group_list();
+    const char *groups = axiam_curl_pq_group_list(cfg ? cfg->prefer_strongest_kex : 0);
     if (groups && curl_easy_setopt(ctx->curl, CURLOPT_SSL_EC_CURVES, groups) == CURLE_OK)
         ctx->pq_groups = groups;
     return ctx;
@@ -258,12 +281,145 @@ void axiam_curl_ctx_free(void *vctx) {
     free(ctx);
 }
 
+void axiam_curl_ctx_set_auth_deadline(void *vctx, long ms) {
+    curl_ctx_t *ctx = vctx;
+    ctx->auth_deadline_ms = ms;
+}
+
+void axiam_curl_ctx_lock(void *vctx) { pthread_mutex_lock(&((curl_ctx_t *)vctx)->mtx); }
+
+void axiam_curl_ctx_unlock(void *vctx) { pthread_mutex_unlock(&((curl_ctx_t *)vctx)->mtx); }
+
+/* A Netscape-format line: domain, flag, path, secure, expiry, name, value. Returns the field. */
+static const char *cookie_field(const char *line, int index, size_t *len) {
+    for (int i = 0; i < index && line; i++) {
+        line = strchr(line, '\t');
+        if (line) line++;
+    }
+    *len = line ? strcspn(line, "\t") : 0;
+    return line ? line : "";
+}
+
+static int cookie_named(const char *line, const char *name) {
+    size_t n;
+    const char *got = cookie_field(line, 5, &n);
+    return n == strlen(name) && memcmp(got, name, n) == 0;
+}
+
+int axiam_cookie_live(const struct curl_slist *list, const char *name) {
+    for (; list; list = list->next) {
+        if (!cookie_named(list->data, name)) continue;
+        size_t n;
+        long long expiry = atoll(cookie_field(list->data, 4, &n));
+        if (expiry == 0 || expiry > (long long)time(NULL)) return 1;
+    }
+    return 0;
+}
+
+static struct curl_slist *jar_list(CURL *c) {
+    struct curl_slist *list = NULL;
+    curl_easy_getinfo(c, CURLINFO_COOKIELIST, &list);
+    return list;
+}
+
+static void jar_add(CURL *c, const struct curl_slist *list) {
+    for (; list; list = list->next) curl_easy_setopt(c, CURLOPT_COOKIELIST, list->data);
+}
+
+static void jar_load(CURL *c, const struct curl_slist *list) {
+    curl_easy_setopt(c, CURLOPT_COOKIELIST, "ALL");
+    jar_add(c, list);
+}
+
+static int answer_sets(const axiam_kv_t *headers, const char *line) {
+    size_t n;
+    const char *name = cookie_field(line, 5, &n);
+    for (; headers; headers = headers->next)
+        if (axiam_str_ieq(headers->key, "Set-Cookie") && strncmp(headers->value, name, n) == 0 &&
+            headers->value[n] == '=')
+            return 1;
+    return 0;
+}
+
+/* What one answer set: what `after` holds that `before` did not, and what the answer names. */
+static struct curl_slist *jar_new_entries(const struct curl_slist *after,
+                                          const struct curl_slist *before,
+                                          const axiam_kv_t *headers) {
+    struct curl_slist *out = NULL;
+    for (; after; after = after->next) {
+        const struct curl_slist *b = before;
+        while (b && strcmp(b->data, after->data) != 0) b = b->next;
+        if (b && !answer_sets(headers, after->data)) continue;
+        struct curl_slist *grown = curl_slist_append(out, after->data);
+        if (grown) out = grown;
+    }
+    return out;
+}
+
+/* A cookie or header list holds credentials: zeroed before it is freed. */
+void axiam_curl_slist_wipe_free(struct curl_slist *list) {
+    for (struct curl_slist *p = list; p; p = p->next)
+        if (p->data) axiam_secure_zero(p->data, strlen(p->data));
+    curl_slist_free_all(list);
+}
+
+/* The three cookies of a session. Not the federation binding cookie, under either name: it
+ * belongs to a federated sign-in still to be completed (§12.1 rule 12b). */
+static int session_cookie(const char *line) {
+    static const char *const SESSION[] = {"axiam_access", "axiam_refresh", "axiam_csrf"};
+    for (size_t i = 0; i < COUNT(SESSION); i++)
+        if (cookie_named(line, SESSION[i])) return 1;
+    return 0;
+}
+
+/* Loads `list` into the jar without the session's own cookies. */
+static void jar_load_without_session(CURL *c, const struct curl_slist *list) {
+    curl_easy_setopt(c, CURLOPT_COOKIELIST, "ALL");
+    for (; list; list = list->next)
+        if (!session_cookie(list->data)) curl_easy_setopt(c, CURLOPT_COOKIELIST, list->data);
+}
+
+struct curl_slist *axiam_curl_ctx_take_cookies(void *vctx) {
+    curl_ctx_t *ctx = vctx;
+    pthread_mutex_lock(&ctx->mtx);
+    struct curl_slist *list = jar_list(ctx->curl);
+    curl_easy_setopt(ctx->curl, CURLOPT_COOKIELIST, "ALL");
+    pthread_mutex_unlock(&ctx->mtx);
+    return list;
+}
+
+void axiam_curl_ctx_adopt_locked(void *vctx, const struct curl_slist *staged) {
+    /* A logout clears the binding cookie with everything else; a sign-in keeps it. */
+    curl_ctx_t *ctx = vctx;
+    struct curl_slist *held = jar_list(ctx->curl);
+    jar_load_without_session(ctx->curl, held);
+    axiam_curl_slist_wipe_free(held);
+    jar_add(ctx->curl, staged);
+}
+
+void axiam_curl_ctx_clear_cookies(void *vctx) {
+    curl_ctx_t *ctx = vctx;
+    if (!ctx || !ctx->curl) return;
+    pthread_mutex_lock(&ctx->mtx);
+    curl_easy_setopt(ctx->curl, CURLOPT_COOKIELIST, "ALL");
+    pthread_mutex_unlock(&ctx->mtx);
+}
+
 int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
                          axiam_http_response_t *resp) {
     curl_ctx_t *ctx = vctx;
     if (!ctx || !ctx->curl || !req || !resp) return 1;
 
     pthread_mutex_lock(&ctx->mtx);
+
+    /* §9 rule 8: asked with the handle held, after any wait for it. */
+    axiam_send_t *send = axiam_sending;
+    if (send && !axiam_client_may_send(send)) {
+        pthread_mutex_unlock(&ctx->mtx);
+        send->refused = 1;
+        resp->status = 401;
+        return 0;
+    }
 
     CURL *c = ctx->curl;
     curl_easy_reset(c);
@@ -289,7 +445,7 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
      * offers only TLS 1.2 or older fails the handshake. */
     curl_easy_setopt(c, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_3);
 
-    /* §6.2: hybrid group first, on this handle only. Never required (rule 2): a server that
+    /* §6.2: hybrid groups, on this handle only. Never required (rule 2): a server that
      * picks X25519 or P-256 is answered as before. */
     if (ctx->pq_groups) curl_easy_setopt(c, CURLOPT_SSL_EC_CURVES, ctx->pq_groups);
     ctx->kex_group[0] = '\0';
@@ -298,8 +454,11 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     curl_easy_setopt(c, CURLOPT_PREREQDATA, ctx);
 #endif
 
+    /* §9 rule 10: a login, refresh or logout always ends, the body included. */
     if (ctx->timeout_ms > 0)
         curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, ctx->timeout_ms);
+    else if (send && send->bounded)
+        curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, ctx->auth_deadline_ms);
     if (ctx->connect_timeout_ms > 0)
         curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, ctx->connect_timeout_ms);
 
@@ -391,16 +550,21 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
         if (!line) continue;
         snprintf(line, n, "%s: %s", kv->key, kv->value);
         struct curl_slist *nh = curl_slist_append(hdrs, line);
+        axiam_secure_zero(line, n);
         free(line);
         if (nh) hdrs = nh;
     }
     if (hdrs) curl_easy_setopt(c, CURLOPT_HTTPHEADER, hdrs);
 
+    /* A sign-in's answer is set aside until the session takes it; a detached request runs on
+     * the cookies it was given. Either way the jar ends up as it was. */
+    axiam_signin_t *signin = send ? send->signin : NULL;
+    struct curl_slist **detached = send ? send->detached : NULL;
     struct curl_slist *saved_cookies = NULL;
-    if (withhold_cookies) {
-        curl_easy_getinfo(c, CURLINFO_COOKIELIST, &saved_cookies);
-        curl_easy_setopt(c, CURLOPT_COOKIELIST, "ALL");
-    }
+    if (withhold_cookies || signin || detached) saved_cookies = jar_list(c);
+    if (detached) jar_load(c, *detached);
+    else if (withhold_cookies) curl_easy_setopt(c, CURLOPT_COOKIELIST, "ALL");
+    else if (signin) jar_load_without_session(c, saved_cookies); /* §9 rule 10 */
 
     /* §6.3 rule 3: a refused handshake names the protocol version where OpenSSL reports it
      * ("tlsv1 alert protocol version", "unsupported protocol"), which curl_easy_strerror()
@@ -410,12 +574,25 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     curl_easy_setopt(c, CURLOPT_ERRORBUFFER, errbuf);
     CURLcode rc = curl_easy_perform(c);
     curl_easy_setopt(c, CURLOPT_ERRORBUFFER, NULL);
+    /* A libcurl before 7.80.0, or one on another TLS library, gave prereq_cb nothing to read. */
+    if (rc == CURLE_OK && !ctx->kex_group[0] && strncasecmp(req->url, "https://", 8) == 0)
+        snprintf(ctx->kex_group, sizeof(ctx->kex_group), "%s", KEX_GROUP_UNKNOWN);
 
-    if (withhold_cookies) {
-        for (struct curl_slist *p = saved_cookies; p; p = p->next)
-            curl_easy_setopt(c, CURLOPT_COOKIELIST, p->data);
-        curl_slist_free_all(saved_cookies);
+    if (detached) {
+        axiam_curl_slist_wipe_free(*detached);
+        *detached = jar_list(c);
+        jar_load(c, saved_cookies);
+    } else if (signin) {
+        struct curl_slist *after = jar_list(c);
+        axiam_curl_slist_wipe_free(signin->staged);
+        signin->staged = jar_new_entries(after, withhold_cookies ? NULL : saved_cookies,
+                                         resp->headers);
+        axiam_curl_slist_wipe_free(after);
+        jar_load(c, saved_cookies);
+    } else if (withhold_cookies) {
+        jar_add(c, saved_cookies);
     }
+    axiam_curl_slist_wipe_free(saved_cookies);
 
     int ret = 0;
     if (rc != CURLE_OK) {
@@ -453,7 +630,8 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
         ret = 0;
     }
 
-    if (hdrs) curl_slist_free_all(hdrs);
+    axiam_curl_slist_wipe_free(hdrs);
+    if (send) axiam_client_sent(send);
     pthread_mutex_unlock(&ctx->mtx);
     return ret;
 }

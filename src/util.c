@@ -1,9 +1,18 @@
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
 #include "internal.h"
+
+long axiam_long_clamped(double d, long lo, long hi) {
+    /* "Convert only if inside": converting a double outside the target type's range is
+     * undefined behaviour. (double)LONG_MAX rounds up to 2^63, hence >= and not >. */
+    if (d >= (double)hi) return hi;
+    if (d <= (double)lo) return lo;
+    return isnan(d) ? 0 : (long)d; /* JSON cannot spell NaN */
+}
 
 char *axiam_strdup0(const char *s) {
     if (!s) return NULL;
@@ -185,6 +194,8 @@ void axiam_kv_free(axiam_kv_t *head) {
     while (head) {
         axiam_kv_t *next = head->next;
         free(head->key);
+        /* A value may be a token or a cookie (§7). */
+        if (head->value) axiam_secure_zero(head->value, strlen(head->value));
         free(head->value);
         free(head);
         head = next;

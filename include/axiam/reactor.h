@@ -251,7 +251,8 @@ typedef struct axiam_reactor_config {
     /**
      * The tenant's HKDF-derived AMQP subkey (§8.1) as RAW BYTES — the same key in
      * both directions. §22.12 makes it a credential: it MUST NOT be logged at any
-     * level, and MUST NOT appear in a reconnect diagnostic.
+     * level, and MUST NOT appear in a reconnect diagnostic. An empty key is refused, like
+     * a NULL one, here and by the verify and reply functions below (contract 1.75).
      */
     const axiam_sensitive_t *signing_key;
 
@@ -261,7 +262,8 @@ typedef struct axiam_reactor_config {
      * through a reimplementation of the thing under test. Leave both NULL in
      * production, where they default to the real clock and a CSPRNG.
      */
-    long (*clock_fn)(void *ctx);      /**< Unix seconds. */
+    long (*clock_fn)(void *ctx);      /**< Unix seconds: freshness and timestamps only; the
+                                       *   `timeout_ms` budget runs on a monotonic clock. */
     void *clock_ctx;
     /** Writes a NUL-terminated nonce into `out` (at least 64 bytes). */
     void (*nonce_fn)(void *ctx, char *out, size_t n);

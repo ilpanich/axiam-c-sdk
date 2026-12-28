@@ -104,6 +104,9 @@ axiam_error_kind_t axiam_token_exchange(axiam_client_t *client,
     }
     oidc_form_add(&form, "audience", params->audience);
     oidc_form_add(&form, "resource", params->resource);
+    /* §15.2 rule 11: the caller's statement, sent only when given (oidc_form_add omits
+     * NULL and empty). Never derived from a header. */
+    oidc_form_add(&form, "axiam_client_ip", params->client_ip);
     oidc_form_add(&form, "client_id", client_id);
     oidc_form_add(&form, "client_secret", secret);
 
@@ -146,7 +149,8 @@ axiam_error_kind_t axiam_token_exchange(axiam_client_t *client,
     out->issued_token_type = axiam_strdup0(cJSON_IsString(issued) ? issued->valuestring
                                                                   : AXIAM_TOKEN_TYPE_ACCESS_TOKEN);
     out->token_type = axiam_strdup0(cJSON_IsString(type) ? type->valuestring : "Bearer");
-    out->expires_in = cJSON_IsNumber(expires) ? (long)expires->valuedouble : 0;
+    out->expires_in =
+        cJSON_IsNumber(expires) ? axiam_lifetime_from_number(expires->valuedouble) : 0;
     /* §15.2 rule 7: the GRANTED set, which may be narrower than the requested
      * one even on success. */
     out->scope = (cJSON_IsString(scope) && scope->valuestring[0])

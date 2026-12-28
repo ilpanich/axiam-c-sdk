@@ -70,6 +70,42 @@ void axiam_client_config_set_expected_issuer(axiam_client_config_t *cfg, const c
 void axiam_client_config_set_expected_audience(axiam_client_config_t *cfg, const char *audience);
 
 /**
+ * §6.2 rule 8 (contract 1.75): offer `SecP384r1MLKEM1024` before `X25519MLKEM768` on this
+ * client's connections. Off by default. It is a preference: no handshake fails because of
+ * it, other clients are not touched, and axiam_post_quantum_kex_available() answers the
+ * same. The cost is a larger first flight (or, with an OpenSSL without the group, nothing:
+ * the default order is used). It is not a FIPS mode or a claim of FIPS compliance. It does
+ * not apply to a transport of your own.
+ */
+void axiam_client_config_set_prefer_strongest_kex(axiam_client_config_t *cfg, int prefer);
+
+/**
+ * The expected audience with several values (contract 1.75): a token passes when its `aud`
+ * contains at least one of them. A NULL or empty list, or a list with a NULL or blank member,
+ * clears it: it never means "any". Setting this and axiam_client_config_set_expected_audience()
+ * to different sets is refused by axiam_guard_init().
+ */
+void axiam_client_config_set_expected_audiences(axiam_client_config_t *cfg,
+                                                const char *const *audiences, size_t count);
+
+/**
+ * §10.1 "Rule 6 at start-up" (contract 1.75): the guard then admits an access token minted for
+ * any audience of this tenant, machine tokens (`axiam:m2m`) included; every other rule still
+ * applies. Off by default, and refused together with an expected audience or
+ * axiam_client_config_set_resource_metadata_url().
+ */
+void axiam_client_config_set_accept_any_tenant_audience(axiam_client_config_t *cfg, int accept);
+
+/**
+ * §10.1 rule 14 (contract 1.75): accept UMA permission tokens (RPTs), for a service that is
+ * itself a UMA resource server. Off by default: a token with a `permissions` member is then
+ * refused. With it on, only a well-formed claim is admitted; the claims returned by
+ * axiam_jwt_verify() carry the list, and axiam_require_access() admits such a token only for a
+ * pair the list names. A handler behind axiam_require_auth() alone must look at the list.
+ */
+void axiam_client_config_set_accept_permission_tokens(axiam_client_config_t *cfg, int accept);
+
+/**
  * CONTRACT.md §28.5 — the MCP resource-server metadata URL. OFF by default
  * (unset), and off means axiam_require_auth() / axiam_require_access() /
  * axiam_require_role() behave byte-for-byte as they do today: no
@@ -134,8 +170,9 @@ void axiam_client_config_set_oidc_client_id(axiam_client_config_t *cfg, const ch
  *
  * OPTIONAL. A public client omits it; `axiam_oidc_exchange` and
  * `axiam_oidc_refresh` then send no `client_secret` field at all rather than an
- * empty one. `axiam_introspect`, `axiam_revoke` and `axiam_token_exchange` are
- * confidential-only (§12.1 rule 4, §15.1) and refuse client-side without it.
+ * empty one, and so does `axiam_revoke`, which then sends `client_id` alone.
+ * `axiam_introspect` and `axiam_token_exchange` are confidential-only (§12.1
+ * rule 4, §15.1) and refuse client-side without it.
  */
 void axiam_client_config_set_oidc_client_secret(axiam_client_config_t *cfg, const char *client_secret);
 
@@ -155,7 +192,9 @@ void axiam_client_config_set_oidc_discovery_ttl(axiam_client_config_t *cfg, long
  */
 void axiam_client_config_set_oidc_clock_skew(axiam_client_config_t *cfg, long skew_seconds);
 
-/** Total request timeout in milliseconds (0 = library default). */
+/** Total request timeout in milliseconds, the response body included (0 = library default).
+ *  By default only login, refresh and logout have one: 30 s with the bundled transport. A
+ *  transport of your own sets its own deadlines. */
 void axiam_client_config_set_timeout_ms(axiam_client_config_t *cfg, long timeout_ms);
 /** Connection timeout in milliseconds (0 = library default). */
 void axiam_client_config_set_connect_timeout_ms(axiam_client_config_t *cfg, long connect_timeout_ms);

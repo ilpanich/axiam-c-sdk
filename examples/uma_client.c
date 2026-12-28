@@ -50,7 +50,7 @@ static int same_issuer(const char *a, const char *b) {
 int main(void) {
     axiam_client_config_t *cfg = axiam_client_config_new();
     axiam_client_config_set_base_url(cfg, env_or("AXIAM_BASE_URL", "https://localhost:8443"));
-    axiam_client_config_set_tenant_id(cfg, env_or("AXIAM_TENANT_ID", "acme"));
+    axiam_client_config_set_tenant_id(cfg, env_or("AXIAM_TENANT_ID", "11111111-1111-4111-8111-111111111111"));
 
     axiam_error_t err;
     axiam_client_t *client = axiam_client_new(cfg, &err);
@@ -158,7 +158,9 @@ int main(void) {
         } else {
             printf("got an RPT, valid for %lds\n", rpt.expires_in);
             /* Step 4 in a real program: send rpt.access_token as the bearer on
-             * the retried request. It is not printed here, for the reason above. */
+             * the retried request. It is not printed here, for the reason above.
+             * The resource server has to opt in to accept it (see
+             * axiam_client_config_set_accept_permission_tokens()). */
         }
         axiam_uma_rpt_dispose(&rpt);
         axiam_sensitive_free(client_secret);

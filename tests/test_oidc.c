@@ -206,7 +206,10 @@ void test_exchange_is_form_encoded_with_the_tenant_in_the_query(void) {
     axiam_sensitive_t *verifier = axiam_sensitive_new("the-verifier");
     axiam_oidc_exchange_params_t p = exchange_params(verifier);
     axiam_oidc_token_set_t set;
-    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_oidc_exchange(c, &p, &set, &err));
+    /* The answer carries no id_token, so it is refused; the request is what is checked here
+     * (test_oidc_idtoken covers the accepted answers). */
+    TEST_ASSERT_EQUAL(AXIAM_ERR_AUTH, axiam_oidc_exchange(c, &p, &set, &err));
+    TEST_ASSERT_EQUAL_STRING(AXIAM_OIDC_REASON_ID_TOKEN_MISSING, err.id_token_reason);
 
     int i = oidc_recorded_call("/oauth2/token");
     /* §12.1 rule 1: form-encoded, not JSON. An SDK that posts JSON here is
@@ -223,8 +226,7 @@ void test_exchange_is_form_encoded_with_the_tenant_in_the_query(void) {
     TEST_ASSERT_TRUE(oidc_body_has_field("/oauth2/token", "code_verifier"));
     TEST_ASSERT_NOT_NULL(strstr(g_oidc.bodies[i], "grant_type=authorization_code"));
 
-    TEST_ASSERT_EQUAL_STRING("at", axiam_sensitive_reveal(set.access_token));
-    axiam_oidc_token_set_dispose(&set);
+    TEST_ASSERT_NULL(set.access_token);
     axiam_sensitive_free(verifier);
     axiam_client_free(c);
 }
@@ -361,6 +363,22 @@ void test_introspect_refuses_a_public_client_with_no_wire_call(void) {
     axiam_client_free(c);
 }
 
+void test_revoke_sends_the_client_id_alone_for_a_public_client(void) {
+    /* §12.1 rule 4: revocation is open to a public client; introspection is not. */
+    g_oidc.revoke_answer = (oidc_answer_t){200, "", 0};
+    axiam_client_t *c = oidc_make_client_ex(OIDC_CLIENT_ID, NULL, AXIAM_TEST_TENANT_ID, NULL);
+    axiam_error_t err;
+    axiam_sensitive_t *token = axiam_sensitive_new("some-token");
+
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_revoke(c, token, NULL, NULL, &err));
+    TEST_ASSERT_EQUAL_INT(1, g_oidc.revoke_calls);
+    TEST_ASSERT_TRUE(oidc_body_has_field("/oauth2/revoke", "client_id"));
+    TEST_ASSERT_FALSE(oidc_body_has_field("/oauth2/revoke", "client_secret"));
+
+    axiam_sensitive_free(token);
+    axiam_client_free(c);
+}
+
 void test_introspect_surfaces_the_full_result(void) {
     g_oidc.introspect_answer = (oidc_answer_t){200,
         "{\"active\":true,\"sub\":\"user-1\",\"client_id\":\"rp-client\","
@@ -379,6 +397,21 @@ void test_introspect_surfaces_the_full_result(void) {
     TEST_ASSERT_EQUAL_STRING("jti-1", r.jwt_id);
     TEST_ASSERT_TRUE(oidc_body_has_field("/oauth2/introspect", "token_type_hint"));
 
+    axiam_introspection_result_dispose(&r);
+    axiam_sensitive_free(token);
+    axiam_client_free(c);
+}
+
+void test_introspect_reads_an_out_of_range_time_as_absent(void) {
+    g_oidc.introspect_answer = (oidc_answer_t){200,
+        "{\"active\":true,\"exp\":1e300,\"iat\":-1e400}", 0};
+    axiam_client_t *c = oidc_make_client();
+    axiam_error_t err;
+    axiam_sensitive_t *token = axiam_sensitive_new("some-token");
+    axiam_introspection_result_t r;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_introspect(c, token, NULL, NULL, &r, &err));
+    TEST_ASSERT_TRUE(r.expires_at == 0);
+    TEST_ASSERT_TRUE(r.issued_at == 0);
     axiam_introspection_result_dispose(&r);
     axiam_sensitive_free(token);
     axiam_client_free(c);
@@ -521,6 +554,26 @@ void test_no_operation_calls_the_userinfo_endpoint(void) {
     axiam_client_free(c);
 }
 
+/* A number from the server beyond the C type is clamped, never converted out of range. */
+void test_huge_federation_lifetimes_are_clamped(void) {
+    g_oidc.sso_start_answer = (oidc_answer_t){200,
+        "{\"authorize_url\":\"https://idp.test/a\",\"state\":\"s\",\"expires_in_secs\":1e300}", 0};
+    g_oidc.sso_complete_answer = (oidc_answer_t){200,
+        "{\"user_id\":\"u\",\"session_id\":\"s\",\"expires_in\":-1e300}", 0};
+    axiam_client_t *c = oidc_make_client_ex(OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, NULL, "acme");
+    axiam_error_t err;
+    axiam_sso_start_result_t start;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_sso_start(c, "fed-1", OIDC_REDIRECT_URI, &start, &err));
+    TEST_ASSERT_EQUAL_INT(2147483647, start.expires_in_secs);
+    axiam_sso_start_result_dispose(&start);
+    axiam_sso_complete_result_t done;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_sso_complete(c, "code", "s", &done, &err));
+    TEST_ASSERT_EQUAL_INT(0, done.expires_in);
+    axiam_sso_complete_result_dispose(&done);
+    axiam_client_free(c);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_discovery_reads_every_endpoint_from_the_document);
@@ -537,7 +590,9 @@ int main(void) {
     RUN_TEST(test_exchange_is_never_retried_because_the_code_is_single_use);
     RUN_TEST(test_client_credentials_omits_an_absent_scope_and_adopts_nothing);
     RUN_TEST(test_introspect_refuses_a_public_client_with_no_wire_call);
+    RUN_TEST(test_revoke_sends_the_client_id_alone_for_a_public_client);
     RUN_TEST(test_introspect_surfaces_the_full_result);
+    RUN_TEST(test_introspect_reads_an_out_of_range_time_as_absent);
     RUN_TEST(test_an_inactive_token_is_a_successful_answer_not_an_error);
     RUN_TEST(test_a_401_from_introspect_does_not_enter_the_refresh_guard);
     RUN_TEST(test_revoke_is_idempotent_for_a_token_the_server_never_issued);
@@ -545,5 +600,6 @@ int main(void) {
     RUN_TEST(test_sso_start_carries_slug_context_in_a_json_body);
     RUN_TEST(test_sso_complete_round_trips_state_and_returns_no_token_material);
     RUN_TEST(test_no_operation_calls_the_userinfo_endpoint);
+    RUN_TEST(test_huge_federation_lifetimes_are_clamped);
     return UNITY_END();
 }

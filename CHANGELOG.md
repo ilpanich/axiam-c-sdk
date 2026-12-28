@@ -6,7 +6,316 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed: a manifest plan never drops a tenant scope it cannot carry (CONTRACT §27.6.1)
+
+- When a role's existing assignment has an empty `tenant_scope`, or one with an item that is no
+  string, `axiam_mgmt_plan()` now refuses a plan that would carry it to a new assignment. Before,
+  an empty one was left out, which gives the role every tenant it reaches. An AXIAM server does not
+  store an empty scope, so no change is expected in practice.
+
+### Fixed: a key-exchange group the TLS library cannot name reads `"unknown"` (CONTRACT §6.2 rule 5)
+
+- **Upgrade note:** after a request over TLS, `axiam_client_negotiated_key_exchange_group()` now
+  returns 1 with `"unknown"` where it returned 0: when the TLS library cannot name the group, and
+  with a libcurl older than 7.80.0. It still returns 0 when there was no connection.
+
+### Fixed: what the last review found
+
+- A role manifest resource with a `description` no longer reports an update on every plan. The
+  server stores no description for a resource, so it is not compared.
+
+- With a transport of your own, a logout overtaken by a newer sign-in no longer sends the logout
+  request, which would have carried and ended the newer session; it reports an authentication error.
+- The guards wipe their copies of the access token and the CSRF cookie before freeing them.
+
+### Fixed: a sign-in sends nothing of the previous session (CONTRACT §9 rule 10)
+
+- A sign-in request, the start of an OPAQUE login included, no longer carries the previous session's
+  access cookie, CSRF cookie or header, or bearer. The bundled transport still sends the federation
+  binding cookie. The cookie store of a caller-supplied transport is that transport's own.
+
+### Fixed: an empty tenant scope is refused, not dropped (CONTRACT §5.2.3)
+
+- **Upgrade note:** `axiam_roles_assign_to_user()`, `..._to_group()` and `..._to_service_account()`
+  with a non-NULL `tenant_scope` of count `0` now return `AXIAM_ERR_NETWORK` (a local refusal) and
+  send nothing. Before, the member was left out, which assigns the role for every tenant it reaches.
+  Pass `NULL` for that. A list that is `NULL` with count `0` cannot be told from none, so check a
+  filtered list for emptiness before you pass it.
+
+### Fixed
+
+- Credentials a logout or a sign-in holds (cookie lists, header values, CSRF tokens) are zeroed
+  before they are freed.
+- When a refresh in flight fails during `axiam_logout()`, the logout request is sent only if an
+  access token is still held.
+- A webhook `t` with leading zeros is no longer refused for its length when the value fits.
+
+### Added: the rest of contract 1.75
+
+- **Upgrade note, rebuild required:** the SONAME is now `libaxiam.so.5`. Request structs the
+  caller allocates gained members (`manages_accounts` on the federation configuration requests,
+  `allowed_client_ids` and `single_use` on the token exchange trust, `secret_grace_secs` on a
+  webhook update), and so did `axiam_token_exchange_params_t`. Response structs grew as well (lock
+  reports, registration tokens, webhooks, federation configurations). Zero-initialise request
+  structs and recompile; no source change is needed for code that does. Members were inserted in
+  the middle of structs, so a **positional** initialiser (`{a, b, c}`) must be changed to
+  designated members.
+- `axiam_oauth2_clients_revoke_registration_token()` (H-063). A second revocation succeeds; an
+  unknown token is a `404` and a used one a `409`.
+- `axiam_token_exchange_params_t::client_ip`, sent as `axiam_client_ip` only when given
+  (§15.2 rule 11).
+- `previous_status` on a lock report, `revoked_at` on a registration token,
+  `previous_secret_expires_at` on a webhook, `manages_accounts` on a federation configuration.
+  A federation listing from a server up to 1.7.1 decodes, with the new members zero.
+
+### Changed: only a confirmed logout is success (CONTRACT §9 rule 9, contract 1.75)
+
+- **Upgrade note:** `axiam_logout()` now returns an error when the refresh it needs is refused with
+  `401` (before: `AXIAM_OK`), and for any answer of the logout other than `204`. The client is
+  cleared either way. After an error, do not tell the person that they are signed out.
+- A refresh already in flight that is answered `401` no longer ends the call: the logout is sent
+  once with the access token held.
+
+### Fixed: a sign-in keeps the federation binding cookie under both its names
+
+- With the bundled transport, a sign-in dropped `axiam_fed_bind` but kept `__Host-axiam_fed_bind`.
+  It now keeps both; a logout still clears every cookie.
+
+### Changed: webhook test vectors and the deduplication example (contract 1.75)
+
+- The 40 shared signature vectors are vendored. The README example answers `503` for a delivery
+  still in progress.
+
+### Fixed: a manifest apply treats a `404` on an unassign as removed
+
+- AXIAM 1.8.0 or later answers `404` when a role is unassigned on a scope the subject does not hold it on.
+  `axiam_mgmt_apply` counts that as removed, for a remove and for the first half of an `inherit`
+  change, and goes on; other errors are reported as before. Only AXIAM's own `404` (a JSON object
+  whose `error` is `not_found`) counts: a proxy's page, an empty body or a `404` from a session
+  refresh fails the step. If the assign then fails, the message says that the previous assignment was
+  already gone and the subject holds no such binding. A direct
+  `axiam_roles_unassign_from_*` call still reports the `404`.
+
+### Security: webhook signature v2 (CONTRACT §13, contract 1.75)
+
+- The `v2` signature covers the delivery id and the event type. `axiam_webhook_verify_headers` and
+  the new `axiam_webhook_verify_opts` check it; with a `v2` present and both headers given, a wrong
+  `v2` is refused whatever `v1` says.
+- New: `axiam_webhook_verify_headers_opts`, the header-list form with options, so that `require_v2`
+  can be demanded there too.
+- New: `axiam_webhook_verify_opts`, `axiam_webhook_options_t`, `AXIAM_WEBHOOK_OPTIONS_INIT`
+  (`require_v2`, off by default), `AXIAM_WEBHOOK_SIGNATURE_V1`/`_V2`. No struct layout or existing
+  signature changes. `axiam_webhook_verify` and `_verify_at` still check `v1` only.
+- **Behaviour changes:** `axiam_webhook_verify_headers` no longer returns unsigned header values:
+  after `v1` (every server older than AXIAM 1.8.0) `delivery_id` is `NULL` and `event_type` is the body's
+  `event` member, which **may be `NULL`** (AXIAM's user events have no such member; do not read
+  `X-Axiam-Event` instead, upgrade the server first). A stale delivery is now reported as stale before its signature is checked.
+- Deduplicate on webhook plus `delivery_id` from a `v2` result only: claim it atomically with a
+  short lease, extend to at least 24 hours after the work succeeded, release it on failure.
+- Upgrade order: the server, then the SDK, pass the two headers, then switch `require_v2` on.
+
+### Fixed: the reactor's dispatch budget is measured in milliseconds
+
+- A reply made within `timeout_ms` could be dropped when a new wall-clock second started while the
+  handler ran, and a late one sent when none did. The budget now runs from receipt on a monotonic
+  clock. An injected `clock_fn` still drives freshness and timestamps, no longer the budget.
+
+### Fixed: a public client can revoke a token
+
+- `axiam_revoke` no longer refuses a client without a secret: it sends `client_id` alone, which
+  the server accepts. With a secret nothing changes. `axiam_introspect` still requires one.
+
+### Security: a single-use proof is sent once
+
+- An MFA confirmation, a passkey registration and the federation callback are no longer refreshed
+  and sent a second time after a `401`, with or without a current password.
+
+### Changed: `logout` after a device-certificate sign-in sends nothing
+
+- The token names no session, and the server answered the request `401`: `axiam_logout` now drops
+  the token and returns `AXIAM_OK`.
+
+### Security: a code exchange without an `id_token` is refused
+
+- `axiam_oidc_exchange` returns an authentication error with `id_token_reason`
+  `id_token_missing` (`AXIAM_OIDC_REASON_ID_TOKEN_MISSING`, new) and hands out no token.
+
+### Changed: a device or CIBA poll is abandoned on any session change
+
+- A login, logout, close or acting-tenant switch abandons a waiting poll with an authentication
+  error, and a token answered after it is not handed out. A sign-in that fails does not.
+- **Upgrade note:** run a poll that must outlive sign-ins on its own client.
+
+### Fixed: logout tries the held access token when the running refresh fails
+
+- If the refresh a logout waits for fails with a `5xx` or no answer, the logout is still sent once.
+  It succeeds if the server accepts it; otherwise the refresh failure is reported as before.
+
+### Fixed: a sign-in answered without its session cookie fails
+
+- With the bundled transport, a `200` that sets no `axiam_access` cookie is an authentication error
+  and leaves the session held untouched. Before, it was reported as success.
+- A custom transport keeps its cookies where the SDK cannot look, so it is not checked.
+
+### Fixed: a `401` on a management or account call refreshes once and is replayed once
+
+- Management calls and the signed-in `mfa_enroll`, `mfa_confirm`, passkey registration and
+  `resend_own_verification` calls now react to a `401` as authorization checks do (§9, §27).
+- A request carrying `current_password` is not re-sent: a wrong password counts against the lockout.
+- A `401` for a token that was replaced meanwhile is replayed without a second refresh.
+- A decision asked while the acting tenant changes is no longer remembered under the other tenant.
+
+### Fixed: auto-paging skipped rows with a limit above 200
+
+- **Every `axiam_*_list_all()`** continues after the rows received. They stepped by the
+  requested `limit`, but the server puts at most 200 rows on a page. `axiam_mgmt_page_next()`
+  only sees the request and is unchanged: use it with limits up to 200.
+- A walk over a list that ignores the offset (`axiam_organizations_list_all()`) now ends.
+
+### Fixed: a manifest plan read only the first 200 of each kind
+
+- **Plan and apply read every page** of every list they look up, however small the pages the
+  server sends, so an object beyond the first is no longer planned as a create and an ambiguity
+  is seen. A failing page, or one that repeats what was read, fails the plan.
+
+### Fixed: a manifest matched resources by name alone (CONTRACT.md §27.6 rule 2)
+
+- **A resource is matched by its name AND its parent**, so an update or a role binding no longer
+  reaches a resource of the same name under another parent. The child of a parent that does not
+  exist yet is a create. Plan and apply refuse when the server holds two resources of one name
+  under the declared parent, and two specs of one name under one parent are refused before any
+  request.
+
+#### Upgrade note
+
+- A resource declared without `depends_on` is a root. If the server holds that name only under a
+  parent, the plan now shows a create: declare the parent to match it.
+
+### Fixed: sessions, second pass (CONTRACT.md §9, §16, §17, §18)
+
+- **A sign-in that a logout, or a later sign-in, overtakes now fails** with `AXIAM_ERR_AUTH` and
+  signs nothing in: password, OPAQUE, MFA verify and setup, passkey, federation and device
+  certificate. With the bundled transport its cookies never reach the jar; an adopted sign-in
+  replaces the session's cookies, CSRF token and ids in one step.
+- **A sign-in answered 2xx with a body that is not a JSON object is `AXIAM_ERR_NETWORK`** (it was
+  `AXIAM_OK`, not authenticated), and it, like an MFA challenge, leaves the session held as it was.
+- **`axiam_logout()` clears the client before it sends**, writes nothing when the answer arrives
+  (a late answer signed out the next user), waits for a refresh in flight, and with the bundled
+  transport refreshes an expired session once to be able to log it out. A logout that needs a
+  refresh and cannot get one reports the error; the client stays cleared.
+- **Login, refresh and logout have a total deadline** of 30 s in the bundled transport when no
+  timeout is configured.
+- **A listing (`*_list_all`), a manifest plan and an apply stop with `AXIAM_ERR_AUTH`** when a
+  login, logout or tenant switch happens between their requests.
+- **A decision asked during a login, or under an earlier session or tenant, is not memoized.**
+- **A device-grant or CIBA wait, and a retry, are abandoned** after a logout or close.
+
+#### Upgrade note
+
+- `axiam_logout()` can now block while a refresh is in flight, and can send a refresh before the
+  logout request. Code that treats a 2xx login with an unreadable body as success gets an error.
+
+### Fixed: a request queued behind a login
+
+- **The bundled transport no longer sends a waiting request with the next session's cookies.** A
+  request made while a login was on the wire waited for the transport's handle and then went out
+  with that login's cookies. It is now refused with `AXIAM_ERR_AUTH` and never sent (CONTRACT.md
+  §9 rule 8). Calls that themselves establish or end a session are unaffected.
+- `axiam_client_close()` and `axiam_client_free()` now document that they must not run while a call
+  on the client is in flight.
+
+### Fixed: guard and token checks
+
+- **`axiam_guard_init()` refuses a `resource_metadata_url` with several distinct audiences.**
+- **A logout token or security event token with a future `nbf` is refused** (beyond the clock
+  skew, and 300 s respectively).
+
+### Fixed: replay stores
+
+- **A reactor nonce is kept one second longer**, so it is not forgotten in the last second its
+  event is still accepted.
+
+### Fixed: sessions (CONTRACT.md §9 rules 8 and 9)
+
+- **A refresh that a login, logout or close overtakes is discarded**, with `AXIAM_ERR_AUTH` for
+  its callers; the session held is not touched. With a caller-supplied transport, what that
+  transport does with its own cookie jar is the caller's.
+- **A request is not refreshed for, or repeated, under another session or acting tenant.**
+- **`axiam_logout()` clears the client whatever the server answers**: the bundled cookie jar, the
+  CSRF token and any device credential. An authenticated call afterwards is `AXIAM_ERR_AUTH`
+  without a request.
+
+
+Security hardening and manifest changes for contract 1.75.
+
+### Upgrade notes
+
+- **Set an audience.** Every route guard and claim-checking `axiam_jwt_verify*` call now refuses
+  until the client states one: `axiam_client_config_set_expected_audience()` (or
+  `..._set_expected_audiences()`), normally `axiam:user`. To keep accepting any audience of the
+  tenant, call `axiam_client_config_set_accept_any_tenant_audience(cfg, 1)`. Call
+  `axiam_guard_init()` at start-up and handle `AXIAM_GUARD_MISCONFIGURED` (500).
+- **UMA resource servers** must call `axiam_client_config_set_accept_permission_tokens(cfg, 1)`;
+  otherwise permission tokens (RPTs) are refused.
+- **A reactor** with an empty signing key no longer starts, and a webhook receiver with an empty
+  secret rejects every delivery. Set the key.
+- **SSF receivers** need a synchronized clock, and a pluggable replay store is asked to keep
+  entries for the window plus 600 seconds.
+- **Manifests:** `apply` now **removes** assignments that a manifest does not list for a role it
+  names. Run `plan` and read `bindings` before applying. Moving a role needs AXIAM
+  1.8.0 or later.
+- An ID token whose `sub` is missing or not a non-empty string is refused (`invalid_signature`),
+  and so is a logout token carrying an empty or non-string `sid` or `sub`.
+- A manifest with two roles, groups or service accounts of one name under different keys is refused
+  before any request, as is one role bound twice to one resource name.
+
+### Security
+
+- A guard requires a stated audience and refuses permission tokens by default. A permission token,
+  when accepted, is bounded by its own unexpired entries; a role check refuses it.
+- Time claims outside a usable range are refused on every token path, and read as absent in the
+  userinfo and introspection results (a conversion that was undefined behaviour).
+- Only an Ed25519 JWK whose `alg` is absent or `EdDSA` verifies a token or a Security Event Token.
+- A Security Event Token must have `iat` within the replay window in the past and 300 seconds in
+  the future.
+- The reactor refuses an empty signing key.
+- `axiam_webhook_verify*` refuse an empty secret (`AXIAM_WEBHOOK_ERR_INVALID_ARGUMENT`). A MAC under
+  an empty key can be computed by anybody.
+- The route guards and the claim-checking `axiam_jwt_verify*` functions refuse a token whose `sub`
+  is missing or empty, so a guard's authorization check never falls back to the application's own
+  principal.
+- `axiam_client_config_clone()`, and so `axiam_client_new()`, fail when copying a setting runs out
+  of memory. The copy was left out before: no issuer check without `expected_issuer`, the system
+  roots without `custom_ca_pem`.
+- Time claims (contract 1.75): a logout token with an unusable `iat` or `nbf` is refused (it was
+  accepted, `iat` reported as 0), as is a SET with one; a fraction of `nbf` or `iat` rounds up; a
+  permission entry's `exp` may be any NumericDate, a fraction included.
+
+### Added
+
+- `axiam_client_config_set_expected_audiences()`,
+  `axiam_client_config_set_accept_any_tenant_audience()`,
+  `axiam_client_config_set_accept_permission_tokens()`, `axiam_guard_init()`,
+  `AXIAM_GUARD_MISCONFIGURED`.
+- `axiam_client_config_set_prefer_strongest_kex()`; `SecP256r1MLKEM768` and
+  `SecP384r1MLKEM1024` are offered where OpenSSL has them.
+- `AXIAM_MGMT_BINDING_REMOVE`, and one role on several resources in a manifest.
+
+### Changed
+
+- A blank expected audience now counts as unset.
+- A manifest move is a new assignment followed by a removal, not an `UPDATE`;
+  `AXIAM_MGMT_BINDING_UPDATE` is now an `inherit` change only.
+- These changes grow no public struct (the SOVERSION moves to 5 for the later ones above). A `switch` over
+  `axiam_guard_status_t` or `axiam_mgmt_binding_change_action_t` may now warn about the new value.
+
 ## [1.7.1] - 2026-12-22
+- A number from the server that the C type cannot hold is clamped (it was an undefined
+  conversion, `LONG_MIN` on x86-64): a lifetime to 0..2147483647 seconds, a poll interval to at
+  most 2000000 seconds, any other `long` (timestamps, management counts and fields) to
+  `LONG_MIN`..`LONG_MAX`. A negative lifetime now reads as 0.
+- A manifest plan treats a held `tenant_scope: []` as different from an absent one, as the Java and
+  Kotlin SDKs do.
 
 ### Changed
 

@@ -44,6 +44,11 @@ axiam_client_t *axiam_client_new(const axiam_client_config_t *cfg, axiam_error_t
  *   operation on a closed client returns AXIAM_ERR_NETWORK with a message
  *   naming the cause, rather than reconnecting or reading freed memory.
  *
+ * **Do not close while a call is in flight.** Closing releases the transport and its
+ * handle, which a request on another thread is still using: that is undefined
+ * behaviour, and so is calling close() concurrently with any other function on the
+ * same client. Let every call return (join the threads that use the client) first.
+ *
  * Safe on NULL.
  */
 void axiam_client_close(axiam_client_t *client);
@@ -52,6 +57,9 @@ void axiam_client_close(axiam_client_t *client);
  * Destroy a client and free the handle. Calls axiam_client_close() first if the
  * caller has not, so `free` alone remains a complete shutdown (§18.1 rule 1
  * names axiam_client_free as this SDK's canonical form). Safe on NULL.
+ *
+ * Like close(), and for the same reason, it must not run while a call on this
+ * client is in flight on another thread.
  */
 void axiam_client_free(axiam_client_t *client);
 
@@ -280,7 +288,25 @@ axiam_error_kind_t axiam_verify_mfa_sensitive(axiam_client_t *client,
 /** POST /api/v1/auth/refresh (also used internally by the single-flight guard). */
 axiam_error_kind_t axiam_refresh(axiam_client_t *client, axiam_error_t *err);
 
-/** POST /api/v1/auth/logout. Clears local session state on success. */
+/**
+ * POST /api/v1/auth/logout. The client's credentials and session state are cleared BEFORE the
+ * request is sent, whatever the server then answers, and the answer writes nothing back.
+ *
+ * A refresh already in flight is waited for. With the bundled transport, a session whose
+ * access cookie has expired (or whose logout is answered 401) is refreshed once, privately, and
+ * logged out once. A refresh already in flight that fails, with 401 too, still lets the logout
+ * be sent once with the token held. Only a 204 of the logout is AXIAM_OK: a refused refresh of
+ * its own is an error, because it does not prove that the session is over. After an error, do
+ * not tell the person that they are signed out.
+ *
+ * A logout ends only a session this client's own sign-in created. After
+ * axiam_authenticate_device() the token names no session at the server: it is dropped, nothing
+ * is sent and the result is AXIAM_OK. The client adopts no CIBA, device-grant or
+ * client-credentials token; end a CIBA or device grant with axiam_revoke() on its refresh token.
+ *
+ * Because it can wait for a refresh, do not call it from inside a transport of your own while
+ * that transport is carrying the refresh.
+ */
 axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err);
 
 /* ------------------------------------------------------------------ */
@@ -398,13 +424,12 @@ axiam_post_quantum_kex_t axiam_post_quantum_kex_available(const axiam_client_t *
  * CONTRACT.md §6.2 rule 5 (diagnostics): copy the key-exchange group the most recent
  * TLS handshake of this client's bundled transport negotiated, as its TLS NamedGroup
  * name -- `"X25519MLKEM768"`, `"x25519"`, `"secp256r1"`, ... -- into `buf`
- * (NUL-terminated). Not a secret.
+ * (NUL-terminated); `"unknown"` when the TLS stack does not name it. Not a secret.
  *
- * Returns 1 when a name was copied; 0 when none is known (no request has completed a
+ * Returns 1 when a name was copied; 0 when there is none (no request has completed a
  * handshake yet, the last one failed before its handshake finished, the client uses a
- * caller-supplied transport or is closed, the stack cannot report it) or `buf_len` is
- * too small (64 bytes always suffices). Updated on every request, including one that
- * reuses a pooled connection.
+ * caller-supplied transport or is closed) or `buf_len` is too small (64 bytes always
+ * suffices). Updated on every request, including one that reuses a pooled connection.
  */
 int axiam_client_negotiated_key_exchange_group(const axiam_client_t *client, char *buf,
                                                size_t buf_len);

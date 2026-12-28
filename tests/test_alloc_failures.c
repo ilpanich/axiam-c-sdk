@@ -183,6 +183,33 @@ static void test_config_clone_alloc_failure_sweep(void) {
     axiam_client_config_free(src);
 }
 
+/* A clone that lost the expected issuer would accept tokens of any issuer; one that lost the
+ * custom CA would trust the system's roots instead. */
+static void test_config_clone_never_drops_the_expected_issuer(void) {
+    axiam_client_config_t *src = axiam_client_config_new();
+    axiam_client_config_set_base_url(src, "https://iam.example.com");
+    axiam_client_config_set_tenant_slug(src, "acme");
+    axiam_client_config_set_expected_issuer(src, "https://issuer.example.com");
+    axiam_client_config_set_custom_ca(src,
+        "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n");
+    int complete = 0, refused = 0;
+    for (long i = 1; i <= 20; i++) {
+        alloc_fail_after(i);
+        axiam_client_config_t *c = axiam_client_config_clone(src);
+        alloc_fail_reset();
+        if (!c) {
+            refused++;
+            continue;
+        }
+        complete++;
+        TEST_ASSERT_NOT_NULL_MESSAGE(c->expected_issuer, "clone silently lost the issuer check");
+        TEST_ASSERT_NOT_NULL_MESSAGE(c->custom_ca_pem, "clone silently lost the custom CA");
+        axiam_client_config_free(c);
+    }
+    TEST_ASSERT_TRUE(refused > 0 && complete > 0);
+    axiam_client_config_free(src);
+}
+
 /* ------------------------------------------------------------------ */
 /* src/client.c — axiam_client_new()                                  */
 /* ------------------------------------------------------------------ */
@@ -1960,6 +1987,7 @@ int main(void) {
     RUN_TEST(test_config_new_calloc_failure);
     RUN_TEST(test_config_set_client_cert_client_key_alloc_failure_sweep);
     RUN_TEST(test_config_clone_alloc_failure_sweep);
+    RUN_TEST(test_config_clone_never_drops_the_expected_issuer);
     RUN_TEST(test_client_new_alloc_failure_sweep);
     RUN_TEST(test_oidc_form_init_malloc_failure);
     RUN_TEST(test_oidc_form_add_growth_realloc_failure);

@@ -342,11 +342,11 @@ static void test_unknown_arms_and_values_decode_and_the_pager_carries_search(voi
     mgmt_mount(200, body);
     mgmt_mount(200, "{\"items\":[{\"id\":\"" TARGET_ID "\",\"name\":\"o\",\"auth\":{\"type\":\"bearer\"},"
                     "\"scope\":{\"type\":\"all_users\"}}],\"total\":3,\"offset\":2,\"limit\":2}");
-    mgmt_mount(200, "{\"items\":[],\"total\":3,\"offset\":4,\"limit\":2}");
+    mgmt_mount(200, "{\"items\":[],\"total\":3,\"offset\":3,\"limit\":2}");
     int before = mgmt_request_count();
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_scim_targets_list_all(c, &req, &page, &err));
     TEST_ASSERT_EQUAL_INT(3, mgmt_request_count() - before);
-    static const char *const offsets[] = {"offset=0", "offset=2", "offset=4"};
+    static const char *const offsets[] = {"offset=0", "offset=2", "offset=3"};
     for (int i = 0; i < 3; i++) {
         TEST_ASSERT_NOT_NULL(strstr(mgmt_url_at(before + i), "search=downstream"));
         TEST_ASSERT_NOT_NULL(strstr(mgmt_url_at(before + i), offsets[i]));
@@ -522,6 +522,8 @@ static void test_errors_and_reconcile(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTHZ, axiam_scim_targets_get(c, TARGET_ID, NULL, &err));
     TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_ERR_NOT_FOUND, axiam_mgmt_error_class(&err));
     mgmt_mount(401, "{\"error\":\"unauthorized\"}");
+    mgmt_mount_next(200, "{}"); /* the one refresh */
+    mgmt_mount_next(401, "{\"error\":\"unauthorized\"}"); /* the one replay */
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, axiam_scim_targets_get(c, TARGET_ID, NULL, &err));
 
     mgmt_mount(202, "{\"target_id\":\"" TARGET_ID "\",\"status\":\"started\"}");

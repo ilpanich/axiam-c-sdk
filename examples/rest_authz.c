@@ -18,6 +18,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "example_print.h"
+
 static const char *getenv_or(const char *key, const char *fallback) {
     const char *v = getenv(key);
     return (v && v[0]) ? v : fallback;
@@ -64,16 +66,21 @@ int main(void) {
     axiam_client_config_set_org_slug(cfg, org_slug);       /* §5.1: required for login/refresh */
 
     axiam_error_t err;
+    /* §6.2: offer the NIST level 5 hybrid key exchange first, where the TLS
+     * library has it. Off by default: it costs a larger first flight. */
+    if (getenv("AXIAM_PREFER_STRONGEST_KEX"))
+        axiam_client_config_set_prefer_strongest_kex(cfg, 1);
+
     axiam_client_t *client = axiam_client_new(cfg, &err);
     axiam_client_config_free(cfg);
     if (!client) {
-        fprintf(stderr, "config error: %s\n", err.message);
+        fprintf(stderr, "config error: %s\n", ex_printable(err.message));
         return 1;
     }
 
     axiam_login_result_t login = {0};
     if (axiam_login(client, email, password, &login, &err) != AXIAM_OK) {
-        fprintf(stderr, "login failed: %s\n", err.message);
+        fprintf(stderr, "login failed: %s\n", ex_printable(err.message));
         axiam_login_result_dispose(&login);
         axiam_client_free(client);
         return 1;
@@ -90,12 +97,12 @@ int main(void) {
     axiam_check_result_t res = {0};
     if (axiam_check_access(client, "resource:read", resource_id, NULL, NULL, &res, &err) == AXIAM_OK) {
         printf("check_access -> allowed: %d, reason: %s\n",
-               res.allowed, res.reason ? res.reason : "(none)");
+               res.allowed, res.reason ? ex_printable(res.reason) : "(none)");
         /* §11 rule 9 — the machine-readable half of the decision. */
         printf("  reason_code: %s (%s)\n",
-               res.reason_code ? res.reason_code : "(absent)", explain(&res));
+               res.reason_code ? ex_printable(res.reason_code) : "(absent)", explain(&res));
     } else {
-        fprintf(stderr, "check_access error: %s\n", err.message);
+        fprintf(stderr, "check_access error: %s\n", ex_printable(err.message));
     }
     axiam_check_result_dispose(&res);
 
@@ -104,7 +111,7 @@ int main(void) {
     if (axiam_can(client, "resource:write", resource_id, NULL, &can, &err) == AXIAM_OK) {
         printf("can(resource:write) -> allowed: %d\n", can.allowed);
     } else {
-        fprintf(stderr, "can error: %s\n", err.message);
+        fprintf(stderr, "can error: %s\n", ex_printable(err.message));
     }
     axiam_check_result_dispose(&can);
 
@@ -119,11 +126,11 @@ int main(void) {
         for (size_t i = 0; i < count; i++) {
             printf("batch_check[%zu] -> allowed: %d, reason_code: %s (%s)\n",
                    i, batch[i].allowed,
-                   batch[i].reason_code ? batch[i].reason_code : "(absent)",
+                   batch[i].reason_code ? ex_printable(batch[i].reason_code) : "(absent)",
                    explain(&batch[i]));
         }
     } else {
-        fprintf(stderr, "batch_check error: %s\n", err.message);
+        fprintf(stderr, "batch_check error: %s\n", ex_printable(err.message));
     }
     for (size_t i = 0; i < count; i++) {
         axiam_check_result_dispose(&batch[i]);

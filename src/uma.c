@@ -213,7 +213,8 @@ static axiam_error_kind_t parse_uma_config(const char *json, axiam_uma_config_t 
     out->token_endpoint = axiam_strdup0(token->valuestring);
     out->permission_endpoint = axiam_strdup0(perm->valuestring);
     out->resource_registration_endpoint = axiam_strdup0(rreg->valuestring);
-    out->permission_ticket_lifetime = cJSON_IsNumber(ttl) ? (long)ttl->valuedouble : -1;
+    out->permission_ticket_lifetime =
+        cJSON_IsNumber(ttl) ? axiam_lifetime_from_number(ttl->valuedouble) : -1;
     cJSON_Delete(root);
 
     if (!out->token_endpoint || !out->permission_endpoint || !out->resource_registration_endpoint) {
@@ -830,7 +831,8 @@ axiam_error_kind_t axiam_uma_exchange_ticket(axiam_client_t *client,
     }
     out->access_token = axiam_sensitive_new(token->valuestring);
     out->token_type = axiam_strdup0(cJSON_IsString(type) ? type->valuestring : "Bearer");
-    out->expires_in = cJSON_IsNumber(expires) ? (long)expires->valuedouble : 0;
+    out->expires_in =
+        cJSON_IsNumber(expires) ? axiam_lifetime_from_number(expires->valuedouble) : 0;
     /* §20.2 rule 5: any refresh_token the server sent is ignored — there is no
      * member for it, and synthesising one would let an RPT outlive its ticket. */
     cJSON_Delete(root);

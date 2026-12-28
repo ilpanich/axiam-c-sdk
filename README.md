@@ -13,7 +13,7 @@ framework-agnostic route guard and declarative authorization helpers.
 
 **Platform documentation:** <https://ilpanich.github.io/axiam/> — getting started, the authorization model, the OAuth2/OIDC surface, and the operations guides. This README covers the SDK; the site covers the server it talks to.
 
-> **This SDK conforms to CONTRACT.md 1.74 §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
+> **This SDK conforms to CONTRACT.md 1.75 (§34.19) over §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
 >
 > Sections are named individually rather than folded into ranges: widening a
 > range silently turns a statement that was true when written into a different
@@ -32,13 +32,20 @@ framework-agnostic route guard and declarative authorization helpers.
 > A struct that grows bumps the shared library's `SOVERSION` (its ABI version), which moves
 > independently of the package's Semantic Version: a 1.1.x release is `libaxiam.so.1.1.x` and
 > ships SONAME `libaxiam.so.2`; the next release, the contract-1.65 one (the 1.2 line, D-N32), ships
-> `libaxiam.so.3`, and the contract-1.71 one ships `libaxiam.so.4` (an enum constant renumbered).
+> `libaxiam.so.3`, the contract-1.71 one ships `libaxiam.so.4` (an enum constant renumbered) and
+> the contract-1.75 one ships `libaxiam.so.5` (structs grew).
 > A binary built against 1.0.x keeps loading `libaxiam.so.1` and one built against
 > 1.1.x keeps loading `libaxiam.so.2`, and the loader refuses to run either against a library with a
 > newer SONAME until it is rebuilt.
 >
 > **Manifest pruning: not offered in any namespace** (§27.10; §27.6 rule 4 makes it a MAY).
 > Omission from a manifest is never deletion.
+>
+> **Contract 1.75** (§34.19). This SDK conforms to the clauses of §34.19 that bind a C SDK; one
+> operation is new, `axiam_oauth2_clients_revoke_registration_token()`. It is not bound by §38's
+> link operations or the `managed` member, and ignores the `link_offer` of a refused sign-in.
+> **Rebuild:** request structs the caller allocates gained members, and so did
+> `axiam_token_exchange_params_t` (`client_ip`, last), so the SONAME is `libaxiam.so.5`.
 >
 > **Contract 1.70** (§6.2, post-quantum key exchange; no new operation). This SDK conforms to
 > contract 1.70 §6.2 on the one TLS transport it ships, REST: the bundled libcurl transport offers
@@ -156,7 +163,7 @@ framework-agnostic route guard and declarative authorization helpers.
 >
 > **Contract 1.62** (§34.6, released with 1.0.1's fields as **1.1.0**; the section list above
 > now also names §36, which is management REST and part of §27). In this SDK: the `network`
-> management namespace — twelve operations, `axiam_network_*`, 206 operations in 29
+> management namespace — twelve operations, `axiam_network_*`, 207 operations in 29
 > namespaces in all — with `reason_code` on a `409` and `action` / `resource_id` on a `403`
 > as members of `axiam_error_t` (§36.4); `network` in a declarative manifest (§27.6.2); the
 > change-taking read-modify-write form `axiam_mgmt_ssf_stream_apply_changes()` and the three
@@ -386,6 +393,20 @@ int main(void) {
 }
 ```
 
+## Sessions
+
+- **A password or single-use proof is sent once.** A request carrying `current_password`, a TOTP
+  code, a WebAuthn `state_token` or a federation `code` is never repeated after a `401`, and starts
+  no refresh. Other management and account calls refresh once and are repeated once.
+- **`axiam_logout()` ends only a session this client's own sign-in created.** After
+  `axiam_authenticate_device()` there is no session at the server: the token is dropped, nothing is
+  sent and the call succeeds. An application that holds a refresh token from CIBA or the device
+  grant ends that grant with `axiam_revoke()`.
+- **Only a `204` of the logout is success.** A refused refresh is an error too: it does not prove
+  that the session is over. A refresh already in flight that fails still lets the logout be sent
+  once with the token held. **After a failed `axiam_logout()` do not tell the person that they are
+  signed out**: say that the sign-out could not be confirmed. The client holds nothing either way.
+
 ## TLS & mTLS
 
 Strict server verification is **always on** and cannot be disabled — there is no
@@ -459,12 +480,19 @@ SDK does: on the REST transport it ships, with or without a §6.1 client certifi
 | gRPC, AMQP | — | not shipped by this SDK | — |
 
 **How.** When the stack can, the bundled transport sets `CURLOPT_SSL_EC_CURVES` on **its own
-easy handle** to `*X25519MLKEM768:*X25519:secp256r1:secp384r1:secp521r1`: the hybrid group first,
-X25519 as the fallback (with its own key share, so a classical-only server answers without a
-`HelloRetryRequest`), then P-256, P-384 and P-521. OpenSSL 3.5 would put the hybrid group first
-by default too; the SDK sets it explicitly so the order does not depend on a distribution's
-`openssl.cnf`. Nothing process-global is touched (rule 3): no `OPENSSL_CONF`, no config file, no
-default library context, no `curl_global_*` setting.
+easy handle** to `*X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:*X25519:secp256r1:secp384r1:secp521r1:x448:ffdhe2048:ffdhe3072`:
+the hybrid groups first, then X25519 (with its own key share, so a classical-only server answers
+without a `HelloRetryRequest`), then the other classical groups. An OpenSSL that refuses that list
+is offered the shorter one with `X25519MLKEM768` alone, so no older version fails. The list
+replaces whatever a deployment's OpenSSL configuration would have offered. Nothing process-global
+is touched (rule 3): no `OPENSSL_CONF`, no config file, no default library context, no
+`curl_global_*` setting.
+
+**The strongest level first (opt-in).**
+`axiam_client_config_set_prefer_strongest_kex(cfg, 1)` puts `SecP384r1MLKEM1024` (NIST level 5)
+first, with key shares for it, `X25519MLKEM768` and `X25519`. The cost is a larger first flight,
+which is why it is off by default. It needs OpenSSL 3.5; on a stack without the group it changes
+nothing. It does not touch a caller-supplied transport.
 
 Whether the stack can is **probed, not assumed**: libcurl must run on OpenSSL (its
 `curl_version_info()` TLS backend), on the same OpenSSL this library links, and that OpenSSL must
@@ -494,8 +522,9 @@ if (axiam_client_negotiated_key_exchange_group(client, group, sizeof group))
   The same holds for §22 reactors, whose I/O is yours.
 - **The negotiated group** is read off the connection each request uses (through
   `CURLINFO_TLS_SSL_PTR` from a `CURLOPT_PREREQFUNCTION` callback, libcurl ≥ 7.80.0), so it is
-  also right for a request on a pooled connection. It reports 0 before any handshake, after one
-  that failed, on a closed client, and with a libcurl older than 7.80.0.
+  also right for a request on a pooled connection. It reads `"unknown"` when the TLS library cannot
+  name the group, and with a libcurl older than 7.80.0. It reports 0 before any handshake, after
+  one that failed, and on a closed client.
 
 Tested by `test_pq_kex` against real loopback TLS 1.3 servers: a hybrid-only server (asserted by
 the query: `rest` = 1 must succeed and read `X25519MLKEM768`, `rest` = 0 must fail the handshake),
@@ -519,6 +548,10 @@ OpenSSL's reason (`... tlsv1 alert protocol version`).
 `axiam_client_config_set_transport()` performs its HTTP through your function, and a §22 reactor
 runs over the AMQP connection you supply; the SDK builds neither TLS stack, so the TLS 1.3 floor
 there is enforced by the caller.
+
+**Session cookies and a caller's transport.** With the bundled transport, a sign-in answered
+without its `axiam_access` cookie fails and changes nothing. A transport of your own keeps the
+cookies itself, so the SDK cannot check this; your transport has to.
 
 Tested by `test_tls_server` against loopback OpenSSL servers trusted through
 `axiam_client_config_set_custom_ca()`: a server capped at TLS 1.2 is refused (with and without a
@@ -615,7 +648,7 @@ never use them.
 | §10  | `axiam_middleware`/guard: `axiam_require_auth` extracts + verifies session | `guard.h` |
 | §11  | `axiam_require_access/require_role` + `AXIAM_REQUIRE_*` macros; `axiam_require_access_uma` adds the §20.3 challenge on a denial | `guard.h` |
 | §11 r9 | `reason_code` on every decision (`AXIAM_REASON_CODE_*`); guard behaviour unchanged | `client.h` |
-| §13  | `axiam_webhook_verify` — HMAC-SHA256 signed-timestamp verification | `webhook.h` |
+| §13  | `axiam_webhook_verify_opts` — `v2` (HMAC-SHA-512) and `v1` signed-timestamp verification | `webhook.h` |
 | §16  | Bounded read-only retry: 3 attempts, 200 ms base, 5 s cap, full jitter, `Retry-After` as a floor; `axiam_client_config_set_retry_enabled` | `retry.c`, `client.c` |
 | §17  | Opt-in decision memo, off by default, TTL clamped to 5 s; `axiam_client_config_set_decision_memo_ttl` | `memo.c` |
 | §18  | `axiam_client_close` — idempotent, issues no request, use-after-close errors | `client.c` |
@@ -626,8 +659,9 @@ never use them.
 | §15  | RFC 8693 token exchange: `axiam_token_exchange`, delegation vs impersonation | `oidc.h`, `oidc_exchange.c` |
 | §20  | UMA 2.0: Protection API (`rreg` CRUD + `perm`), the ticket grant, and both halves of the `WWW-Authenticate: UMA` challenge | `uma.h`, `uma.c` |
 
-JWKS: `GET {base}/oauth2/jwks`, EdDSA/Ed25519 only, verified with OpenSSL
-`EVP_DigestVerify`. The cache TTL is the value from
+JWKS: `GET {base}/oauth2/jwks`, verified with OpenSSL `EVP_DigestVerify`. Only an Ed25519 key
+(`kty` `OKP`, `crv` `Ed25519`, `alg` absent or `EdDSA`) verifies anything, on access, ID,
+logout and security event tokens alike. The cache TTL is the value from
 `axiam_client_config_set_jwks_cache_ttl()` or else the response's
 `Cache-Control: max-age`, default 300 s and never more than 300 s (a larger value is clamped and
 reported once as a `config_clamped` event). Refreshes are conditional (`If-None-Match`; a `304`
@@ -699,30 +733,48 @@ alone does not mean the token belongs to your tenant:
 - `exp` is **required** and enforced (±`AXIAM_JWT_CLOCK_SKEW_SECS`, 60s);
 - `nbf` is enforced when present;
 - `tenant_id` must equal the client's configured tenant;
-- `iss` and `aud` are checked **when, and only when, you configure an expected
-  value** — `axiam_client_config_set_expected_issuer()` /
-  `axiam_client_config_set_expected_audience()`. Both default to unset; the SDK
-  never assumes an issuer. Once configured the claim becomes required, so a
-  token that carries no `iss`/`aud` at all is refused rather than waved through.
-  `aud` accepts both the bare-string and array-of-strings forms; a resource
-  server guarding a user-facing API should expect `axiam:user`;
+- the token must be **addressed to this application** (contract 1.75): a guard, and every
+  `axiam_jwt_verify*` call that checks claims, refuses until the client states which `aud` it
+  accepts — `axiam_client_config_set_expected_audience()`, or
+  `axiam_client_config_set_expected_audiences()` for a list — or opts out with
+  `axiam_client_config_set_accept_any_tenant_audience()`, which accepts a token minted for any
+  application of the tenant. `aud` accepts both the bare-string and array-of-strings forms; a
+  resource server guarding a user-facing API should expect `axiam:user`;
+- `iss` is checked when you configure `axiam_client_config_set_expected_issuer()`; once
+  configured the claim is required;
+- a UMA permission token (RPT, a token with a `permissions` claim) is **refused** unless the
+  client opts in with `axiam_client_config_set_accept_permission_tokens()`. With the opt-in,
+  `axiam_require_access*` allows only what an unexpired entry of the token names (resource and
+  action) before it asks the server, and `axiam_require_role*` refuses it;
+- `exp`, `nbf` and `iat` must be numbers in a usable range;
 - the token must be an **access token** (§10.1 rules 10-12, contract 1.68; 1.4.0): a
   JOSE `typ`, when present, must be `at+jwt` (case-insensitive, optional `application/`
   prefix), so a pre-1.67 server's `typ: JWT` token is refused until its holder refreshes;
   any `purpose` claim (an MFA-challenge or WebAuthn-state token) is refused whatever its
   value; and `kid` is **required**, with no "only key in the set" fallback. AXIAM signs
   its purpose tokens with the access-token key and gives them no `aud`, so each rule alone
-  refuses them even on a guard with no expected audience.
+  refuses them even on a guard that accepts any audience.
 
 Anything missing, wrong-typed or mismatched fails **closed**
 (`AXIAM_ERR_AUTH` / HTTP 401). This is CONTRACT §10.1's local-verification set
 (rules 1-12).
+
+Call `axiam_guard_init(client, &err)` at start-up: it fails when no audience is stated, or when
+the single and list forms disagree. A guard reached without a successful check answers
+`AXIAM_GUARD_MISCONFIGURED` (500), so a forgotten setting fails closed.
+
+```c
+axiam_client_config_set_expected_audience(cfg, "axiam:user");
+/* ... axiam_client_new() ... */
+if (axiam_guard_init(client, &err) != AXIAM_OK) { fputs(err.message, stderr); exit(1); }
+```
+
 Because the token's `tenant_id` claim is a UUID, a client used for route
 guarding must be configured with `axiam_client_config_set_tenant_id()` (a slug
 alone cannot be compared against it, and a slug-only client that has not logged
 in refuses every token). `axiam_jwt_verify_ex()` exposes the policy flags —
 `AXIAM_JWT_VERIFY_SIGNATURE_ONLY` reduces the check to the signature and must
-never be used to admit a request. The access-token rules 10-12 apply under **any**
+never be used to admit a request. The audience and access-token rules 10-12 apply under **any**
 policy other than `AXIAM_JWT_VERIFY_SIGNATURE_ONLY`, so a binary built against a 1.3.x
 header that passes the old `AXIAM_JWT_VERIFY_STRICT` value gets them from the 1.4.0
 library without a rebuild; `AXIAM_JWT_VERIFY_ACCESS_TOKEN` names them and is kept for
@@ -837,6 +889,12 @@ method and therefore **refuse any cookie-sourced credential with 403**; Bearer r
 before. If your application authenticates browsers by cookie, move to the `_ex` forms. A NULL method
 is treated as unknown and refused for a cookie credential.
 
+### The account behind the guards needs `authz:check_as`
+
+`axiam_require_access` and its variants ask about the request's verified user, not about the account
+your application signs in with. **That account therefore needs the `authz:check_as` permission**
+(§11.2 rule 13); without it every check is refused with `403`.
+
 ### Emitting a UMA challenge from the §11 guard (§20.3)
 
 `axiam_require_access_uma()` is `axiam_require_access()` plus one thing: on a denial, with a
@@ -871,18 +929,31 @@ Two properties are deliberate, and both are asserted by counting Protection API 
 The requested UMA scope is the AXIAM **action**, so the ticket asks for exactly the authority
 that was refused and the engine's deny rules keep applying to whatever RPT comes back.
 
+A resource server that expects RPTs back must also state its audience and opt in
+(`axiam_client_config_set_accept_permission_tokens()`).
+
 Both halves run in [`examples/uma_resource_server.c`](examples/uma_resource_server.c) and
 [`examples/uma_client.c`](examples/uma_client.c).
 
 ## Webhook signature verification (§13)
 
-AXIAM signs every webhook delivery with a Stripe-style signed timestamp
-(`X-Axiam-Signature: t=<unix>,v1=<hex>`, HMAC-SHA256 over `<t>.<raw_body>`).
-`axiam_webhook_verify()` checks it with a constant-time comparison over the
-decoded MAC bytes and a two-sided 300s freshness window.
+AXIAM signs every delivery:
+`X-Axiam-Signature: t=<unix_seconds>,v1=<hex>,v2=<hex>`, where
+`v1 = HMAC-SHA256(secret, "<t>.<raw_body>")` and
+`v2 = HMAC-SHA-512(secret, "axiam-webhook-v2\n<t>\n<X-Axiam-Delivery>\n<X-Axiam-Event>\n<raw_body>")`.
+`v2` covers the delivery id and the event type; `v1` covers neither. After a secret change the server
+signs with the new and the previous secret until the grace window ends.
+
+Pass the `X-Axiam-Delivery` and `X-Axiam-Event` headers. When your server is AXIAM 1.8.0 or later,
+switch on `require_v2`: without it, somebody who captured a delivery can strip the new signature and
+replay the body for up to five minutes under another delivery id.
 
 **Pass the raw request body bytes**, exactly as received. Re-serializing parsed
 JSON changes key order and whitespace and will break the MAC.
+
+> **Deduplicate atomically.** Claim the key with a short lease (set-if-absent), do the work, then
+> extend the claim to at least 24 hours; release it if the work failed. A separate "seen?" check
+> lets two concurrent deliveries both run.
 
 ```c
 #include <axiam/axiam.h>
@@ -890,24 +961,58 @@ JSON changes key order and whitespace and will break the MAC.
 /* `headers` is the request's header list; `body`/`body_len` the RAW bytes. */
 axiam_sensitive_t *secret = axiam_sensitive_new(getenv("AXIAM_WEBHOOK_SECRET"));
 
+axiam_webhook_options_t opts = AXIAM_WEBHOOK_OPTIONS_INIT;
+opts.delivery_id = axiam_kv_get(headers, "X-Axiam-Delivery");
+opts.event_type = axiam_kv_get(headers, "X-Axiam-Event");
+opts.require_v2 = 1; /* AXIAM 1.8.0 or later */
+
+const char *signature = axiam_kv_get(headers, "X-Axiam-Signature");
 axiam_webhook_event_t ev;
+int version = 0;
 axiam_webhook_status_t st =
-    axiam_webhook_verify_headers(secret, headers, body, body_len,
-                                 AXIAM_WEBHOOK_DEFAULT_TOLERANCE_SECS, &ev);
+    signature ? axiam_webhook_verify_opts(secret, signature, body, body_len, &opts, &ev, &version)
+              : AXIAM_WEBHOOK_ERR_MALFORMED_SIGNATURE;
 if (st != AXIAM_WEBHOOK_OK) {
     /* Reject with 400; the status string never contains the expected MAC. */
     fprintf(stderr, "webhook rejected: %s\n", axiam_webhook_status_str(st));
 } else {
-    /* Deliveries are at-least-once: de-duplicate on ev.delivery_id before
-     * acting on ev.event_type / ev.body. */
-    handle_event(ev.event_type, ev.body, ev.body_len);
+    /* Deduplicate on (this webhook, ev.delivery_id), from a v2 result only.
+     * store_claim/store_is_done/store_done/store_release stand for your own store;
+     * store_claim is a set-if-absent with an expiry. */
+    const char *key = version == AXIAM_WEBHOOK_SIGNATURE_V2 ? ev.delivery_id : NULL;
+    int http_status = 200;
+    if (key && !store_claim("orders-webhook", key, 30)) { /* short lease */
+        /* Done: 200, without doing the work again. Still in progress: 503. */
+        http_status = store_is_done("orders-webhook", key) ? 200 : 503;
+    } else if (handle_event(ev.event_type, ev.body, ev.body_len) == 0) {
+        if (key) store_done("orders-webhook", key, 24 * 60 * 60);
+    } else {
+        if (key) store_release("orders-webhook", key); /* let the retry run */
+        http_status = 500;
+    }
+    respond(http_status); /* your web framework */
     axiam_webhook_event_dispose(&ev);
 }
 axiam_sensitive_free(secret);
 ```
 
-`axiam_webhook_verify()` takes the `X-Axiam-Signature` value directly, and
-`axiam_webhook_verify_at()` injects `now` for deterministic tests.
+**Deduplication.** The SDK ships no store. The key is the webhook plus `ev.delivery_id`, only from a
+result verified with `v2`. A key that is **done** is answered `2xx` without doing the work again. One
+that is **in progress** is answered `503`, so that the sender tries again. A **new** one is claimed
+atomically with a short lease, then the work is done, then the key is marked done and kept at least
+as long as the webhook retries and never less than 24 hours; release it on failure. The server
+retries at most `retry_policy.max_retries` times (5 by default, possibly 0), so the lease must be
+shorter than the retry time that remains. Never key on the signature, `t` or the body. With a `v1`
+result there is no safe key. Give each webhook its own secret.
+
+After `v1`, `ev.delivery_id` is `NULL` and `ev.event_type` is the body's `event` member. **It may be
+`NULL`**: AXIAM's user events have no `event` member. Do not read `X-Axiam-Event` instead, which `v1`
+does not cover; upgrade the server first, then require `v2`.
+
+`axiam_webhook_verify_headers()` reads the four headers from the list itself and checks `v2` where it
+can; `axiam_webhook_verify_headers_opts()` does the same with `axiam_webhook_options_t`, so it can
+require `v2` (leave `delivery_id` and `event_type` in the options `NULL`). `axiam_webhook_verify()` and `axiam_webhook_verify_at()` take no delivery
+headers and check `v1` only. `opts.now_unix` injects the clock for deterministic tests.
 
 ## OPAQUE — RFC 9807 (§23)
 
@@ -2001,6 +2106,8 @@ config.signing_key = subkey;   /* the §8.1 derived AMQP subkey, RAW BYTES */
 axiam_reactor_serve(&config, &your_transport, axiam_reactor_router_handler(), router, &err);
 ```
 
+The signing key must not be empty: `axiam_reactor_serve()` refuses it before consuming anything.
+
 **The transport seam has exactly two capabilities** (§22.11 rule 1): take the
 next delivery, and publish a reply to a named destination. It is not wider than
 that on purpose — a struct that also exposed declare, bind or queue-name
@@ -2039,7 +2146,7 @@ Worked example, including a transport skeleton:
 
 ## §27 Management API
 
-206 administrative operations across 29 namespaces (190 across 28 before contract 1.62; 202 before contract 1.74), as **flat symbols** —
+207 administrative operations across 29 namespaces (190 across 28 before contract 1.62; 202 before contract 1.74; 206 before contract 1.75), as **flat symbols** —
 `axiam_<namespace>_<operation>()`, the exact shape CONTRACT.md **§27.3's** per-language
 table gives C (its row reads `axiam_service_accounts_rotate_secret(client, id, &out)`).
 C is the only SDK that takes it; every other language in that table, C++ included, gets a
@@ -2203,12 +2310,16 @@ The one place the SDK reveals one is on the way to the wire.
 ### Declarative manifests (§27.6, §27.7)
 
 ```c
-axiam_mgmt_manifest_entity_t entities[] = { /* ... */ };
+static const axiam_mgmt_role_binding_t auditor_on[] = {
+    { .role_key = "auditor", .resource_key = "payroll" },   /* one role, */
+    { .role_key = "auditor", .resource_key = "invoices" },  /* two scopes */
+};
+axiam_mgmt_manifest_entity_t entities[] = { /* ..., .roles = auditor_on, .roles_count = 2 */ };
 axiam_mgmt_manifest_t manifest = { entities, 5 };
 
 axiam_mgmt_plan_t *plan = NULL;
 axiam_mgmt_plan(c, &manifest, &plan, &err);   /* writes NOTHING */
-if (plan->pending) {
+if (plan->pending || plan->binding_pending) {   /* review plan->bindings first */
     axiam_mgmt_apply_report_t report;
     axiam_mgmt_apply(c, &manifest, &report, &err);
 }
@@ -2222,18 +2333,25 @@ axiam_mgmt_plan_free(plan);
   writes exactly when the server is saying something is wrong.
 - **Ordering is derived**, by kind then dependency then key. The tie-break on key is what
   makes a plan stable across runs.
-- **Omission is never deletion.** There is no delete action in the enum at all, so an
-  incomplete manifest cannot become a destructive one.
+- **Omission is never deletion, with one exception.** For a role a subject's `roles[]` names,
+  that list is complete: `apply` **removes** an assignment of the role on a resource (or
+  tenant-wide) that the manifest does not list (`AXIAM_MGMT_BINDING_REMOVE`). Run `plan` first
+  and read it. No entity is ever deleted, and a role `roles[]` does not name is left alone.
+- **A move assigns first, then removes**, so it needs AXIAM 1.8.0 or later.
+  An older one answers `409` to the assignment; `apply` stops and nothing is removed.
+- A new assignment of a role the subject already holds carries that role's `tenant_scope`; if
+  its assignments carry different ones, `plan` fails. A role the subject does not hold yet is
+  assigned without one, which in an organization-level tenant reaches every tenant.
 
 An incoherent manifest — a dangling reference, a cycle, a duplicate key, one role bound
-twice to one subject, or `inherit: false` with no resource or on a role the manifest
+twice to one subject on the same scope, or `inherit: false` with no resource or on a role the manifest
 itself declares `is_global: true` — is refused *before* the first request.
 
 #### What this manifest covers, and what it declines (§27.10, flat-entity tier)
 
 | Kind | Covered | Notes |
 |---|---|---|
-| `resources` | yes, nested (`depends_on` names the parent, sent as `parent_id`) | `metadata` (contract 1.51, §27.6.1 item 1): JSON value equality of the whole object, never a key-by-key merge |
+| `resources` | yes, nested (`depends_on` names the parent, sent as `parent_id`); matched by name **and** parent | `metadata` (contract 1.51, §27.6.1 item 1): JSON value equality of the whole object, never a key-by-key merge |
 | `permissions` | yes | |
 | `roles` | yes | |
 | `groups` | yes | `roles[]` bindings (contract 1.51, §27.6.1 item 2): both shapes — a bare role key, or `{role_key, resource_key, inherit_false}` |
@@ -2284,16 +2402,19 @@ manifest.network_policy = &cap;
 - **No pruning.** As for every namespace of this port, omission is never deletion; there is no
   delete action for a segment or a profile, and the policy has no delete.
 
-**A failed rebind (`AXIAM_MGMT_BINDING_UPDATE`) leaves the subject in one of two
-states, reported as data, not only a message.** The wire form of a changed
-binding is unassign-then-assign; when the assign half fails after the unassign
-already landed, `apply()` attempts to restore the previous binding and reports
-the outcome on `axiam_mgmt_apply_report_t`: `restore_attempted` is `1` once that
-restore was tried, and, of those, `restore_succeeded` is `1` again if it worked.
-Both are `0` when no rebind failed this way. Either the restore succeeded (the
-subject holds the previous binding) or both calls failed (the subject holds
-neither) — the report tells you which, rather than leaving you to re-`plan()`
-to find out.
+**A failed `inherit` change (`AXIAM_MGMT_BINDING_UPDATE`) leaves the subject in one of two
+states, reported as data.** One scope holds one assignment, so the change is
+unassign-then-assign; when the assign half fails, `apply()` attempts to restore the previous
+assignment and sets `restore_attempted` and `restore_succeeded` on the report.
+
+A `404` on an unassign means the assignment is already gone (AXIAM 1.8.0 or later answers it for a scope
+the subject does not hold the role on): `axiam_mgmt_apply()` counts the step as done and goes on, and
+restores nothing it did not remove. The response does not tell an unknown role or subject apart from
+that, and none of them leaves anything to remove. Every other error is reported as before, and a
+direct `axiam_roles_unassign_from_*` call still reports the `404`.
+
+If the process ends between the two calls, the subject holds neither assignment until the next
+`apply()`. While a role carrying a deny is missing, the subject's access is wider than before.
 
 See `examples/management_basics.c`, `examples/management_manifest.c` and
 `examples/device_mtls_provisioning.c` — the last a full operator/device split that mints
@@ -2522,7 +2643,8 @@ char *path     = axiam_protected_resource_metadata_path(&opts, &err);
 char *url      = axiam_protected_resource_metadata_url(&opts, &err);
 axiam_client_config_set_expected_audience(cfg, opts.resource);
 axiam_client_config_set_resource_metadata_url(cfg, url);
-/* axiam_mcp_check_resource_metadata(cfg, &opts, &err) here, per above */
+/* axiam_mcp_check_resource_metadata(cfg, &opts, &err) here, per above, then
+ * axiam_client_new() and axiam_guard_init(client, &err) */
 
 mcp_metadata_ctx_t ctx = { document, strlen(document), path };
 mg_set_request_handler(mg_ctx, path, serve_metadata, &ctx);
@@ -2798,7 +2920,10 @@ a JWKS outage is one fetch a minute, not one per SET.
 `invalid_request`, since they are not RFC 8935 codes.
 
 **A verified SET is recorded** in the replay store (in-memory by default, pluggable,
-seven days minimum — a shorter window is refused at construction). The default store is
+seven days minimum — a shorter window is refused at construction).
+A SET's `iat` must be within the window in the past and five minutes in the future, so keep the
+receiver's clock synchronized. The store is asked to keep each `jti` ten minutes longer than the
+window; use a persistent, shared store when the receiver restarts or runs more than once. The default store is
 bounded in time, not in count: it holds every `jti` of the window and drops expired ones
 as it goes (§32.7 step 9, P4). A pluggable store that cannot answer returns a negative
 value, and the SET is not accepted — the store fails closed. Verifying it again is
@@ -2919,6 +3044,29 @@ Out of scope for v1.0, tracked as follow-ups:
   usable without one and the store is a MAY; a C reference implementation with
   the mandated 10-minute TTL, single-use `consume`, and lazy (never
   timer-driven) expiry is a follow-up.
+
+## Server behaviour to know (AXIAM 1.8.0 or later)
+
+- **`prompt` and `max_age=0`.** For a client registered to honour them, an authorization request
+  can end in `login_required`. Do not retry it automatically, and never send `axiam_login_hop` or
+  `axiam_consent_hop`.
+- **OPAQUE and the password sign-in.** If you fall back from a failed OPAQUE exchange to a password
+  sign-in, one mistyped password counts as **two** failed attempts.
+- **Apple sign-in settings.** Setting or clearing `apple_team_id` / `apple_key_id` on a federation
+  configuration needs `client_secret` in the same request, else `400`.
+- **Lock reports.** While a report is open, a `users.update` that sets `status` to `Active` or
+  `PendingVerification` answers `409`, as `users.unlock` does. After an unlock do not assume that
+  the account is `Active`: read `account_status` of the answer.
+
+- **The end user's address on a token exchange.** `axiam_token_exchange_params_t::client_ip` is
+  sent as `axiam_client_ip` when set. It is your statement and the server records it as such, not
+  as evidence. Set it only from an address your own service observed; the SDK never takes it from
+  a request header.
+- **Directory accounts.** The attribute mapped to `user_attribute_map.external_id` binds an account
+  to its directory entry, so it must be one users cannot write on their own entry. Keep the
+  default, `entryUUID` or `objectGUID`.
+- **Trust anchors.** `restart_required` can be `true` beside a `trusted_anchors` number (another
+  listener could not be reloaded), so do not derive one from the other; `message` explains.
 
 ## License
 

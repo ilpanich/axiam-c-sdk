@@ -659,6 +659,22 @@ static void test_failed_sso_complete_leaves_the_gate_unchanged(void) {
     axiam_client_free(c);
 }
 
+/* CONTRACT §38.3 (1.75): the C SDK is not bound to the link offer of a refused sign-in, but
+ * it must tolerate it, and the offer is a secret that stays out of the error. */
+static void test_a_409_with_a_link_offer_is_an_ordinary_refusal(void) {
+    axiam_client_t *c = make_client_restricted_to_other_tenant();
+    g_fake.next_status = 409;
+    g_fake.next_body = "{\"error\":\"conflict\",\"message\":\"m\",\"link_offer\":\"s3cr3t-offer\"}";
+    axiam_sso_complete_result_t r;
+    axiam_error_t err;
+    int before = g_fake.request_count;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTHZ, axiam_sso_complete(c, "code", "state", &r, &err));
+    TEST_ASSERT_EQUAL_INT(409, (int) err.transport_cause);
+    TEST_ASSERT_EQUAL_INT(before + 1, g_fake.request_count);
+    TEST_ASSERT_NULL(strstr(err.message, "s3cr3t-offer"));
+    axiam_client_free(c);
+}
+
 static void test_sso_complete_oauth2_resets_a_stale_restrictive_gate(void) {
     axiam_client_t *c = make_client_restricted_to_other_tenant();
     assert_refused_for_unreachable_tenant(c, "refused before the oauth2 completion");
@@ -743,6 +759,7 @@ int main(void) {
     RUN_TEST(test_memo_key_includes_acting_tenant);
     RUN_TEST(test_sso_complete_resets_a_stale_restrictive_gate);
     RUN_TEST(test_failed_sso_complete_leaves_the_gate_unchanged);
+    RUN_TEST(test_a_409_with_a_link_offer_is_an_ordinary_refusal);
     RUN_TEST(test_sso_complete_oauth2_resets_a_stale_restrictive_gate);
     RUN_TEST(test_failed_sso_complete_oauth2_leaves_the_gate_unchanged);
     RUN_TEST(test_sso_complete_handoff_resets_a_stale_restrictive_gate);

@@ -339,7 +339,10 @@ static axiam_error_kind_t webauthn_start(axiam_client_t *client, const char *pat
                                          axiam_webauthn_challenge_t *out,
                                          axiam_error_t *err) {
     axiam_http_response_t resp;
-    int rc = axiam_client_send_raw(client, "POST", path, body, &resp);
+    int rc = 0;
+    axiam_error_kind_t guard =
+        axiam_client_send_session(client, "POST", path, body, &rc, &resp, err);
+    if (guard != AXIAM_OK) return guard;
     if (rc != 0 || resp.status == 0) {
         axiam_error_kind_t kind = transport_failed(&resp, err);
         axiam_http_response_dispose(&resp);
@@ -384,6 +387,10 @@ static axiam_error_kind_t webauthn_start(axiam_client_t *client, const char *pat
 }
 
 /** The shared tail of both authentication ceremonies. */
+static axiam_error_kind_t finish_login(axiam_client_t *client, const char *path, char *body,
+                                       const char *operation, axiam_webauthn_login_t *out,
+                                       axiam_error_t *err);
+
 static axiam_error_kind_t webauthn_finish_login(axiam_client_t *client, const char *path,
                                                 const axiam_sensitive_t *state_token,
                                                 const char *response, const char *operation,
@@ -405,6 +412,16 @@ static axiam_error_kind_t webauthn_finish_login(axiam_client_t *client, const ch
      * exactly as login() does it. */
     axiam_client_drop_memo(client);
 
+    axiam_signin_t signin;
+    axiam_signin_begin(client, &signin);
+    axiam_error_kind_t kind = finish_login(client, path, body, operation, out, err);
+    axiam_signin_end(&signin);
+    return kind;
+}
+
+static axiam_error_kind_t finish_login(axiam_client_t *client, const char *path, char *body,
+                                       const char *operation, axiam_webauthn_login_t *out,
+                                       axiam_error_t *err) {
     axiam_http_response_t resp;
     int rc = axiam_client_send_raw(client, "POST", path, body, &resp);
     free(body);
@@ -422,7 +439,8 @@ static axiam_error_kind_t webauthn_finish_login(axiam_client_t *client, const ch
     }
 
     cJSON *root = resp.body ? cJSON_Parse(resp.body) : NULL;
-    if (!root) {
+    if (!cJSON_IsObject(root)) {
+        cJSON_Delete(root);
         /* A 200 whose body did not parse is not a ceremony that half-succeeded.
          * Returning AXIAM_OK with an empty result would tell the caller they
          * are signed in while handing them no tokens to prove it. */
@@ -442,7 +460,8 @@ static axiam_error_kind_t webauthn_finish_login(axiam_client_t *client, const ch
             cJSON_IsString(refresh) && refresh->valuestring ? refresh->valuestring : "");
         out->session_id = axiam_strdup0(
             cJSON_IsString(session) && session->valuestring ? session->valuestring : "");
-        out->expires_in = cJSON_IsNumber(expires) ? (long)expires->valuedouble : 0L;
+        out->expires_in =
+            cJSON_IsNumber(expires) ? axiam_lifetime_from_number(expires->valuedouble) : 0L;
 
         /* All-or-nothing, and the session is NOT adopted on this path. The
          * ceremony did succeed server-side, but a caller holding a result whose
@@ -461,8 +480,12 @@ static axiam_error_kind_t webauthn_finish_login(axiam_client_t *client, const ch
 
     /* §24.3: the cookie triple arrived on this response and the transport stored
      * it; this is the in-memory half. */
-    axiam_client_adopt_session(client, &resp);
+    int adopted = axiam_client_adopt_session(client, &resp);
     axiam_http_response_dispose(&resp);
+    if (adopted != 1) {
+        if (out) axiam_webauthn_login_dispose(out);
+        return axiam_client_not_adopted(adopted, err);
+    }
     return AXIAM_OK;
 }
 
@@ -568,9 +591,12 @@ axiam_error_kind_t axiam_webauthn_register_finish(axiam_client_t *client,
     if (!body) return err && err->kind != AXIAM_OK ? err->kind : AXIAM_ERR_AUTH;
 
     axiam_http_response_t resp;
-    int rc = axiam_client_send_raw(client, "POST", PATH_REGISTER_FINISH, body, &resp);
+    int rc = 0;
+    axiam_error_kind_t guard =
+        axiam_client_send_session(client, "POST", PATH_REGISTER_FINISH, body, &rc, &resp, err);
     axiam_secure_zero(body, strlen(body)); /* the body may carry the step-up password */
     free(body);
+    if (guard != AXIAM_OK) return guard;
     if (rc != 0 || resp.status == 0) {
         axiam_error_kind_t kind = transport_failed(&resp, err);
         axiam_http_response_dispose(&resp);
@@ -774,6 +800,8 @@ axiam_error_kind_t axiam_webauthn_setup_register_finish(axiam_client_t *client,
      * caller's INTENT, before the wire, not gated on success. */
     axiam_client_drop_memo(client);
 
+    axiam_signin_t signin;
+    axiam_signin_begin(client, &signin);
     axiam_http_response_t resp;
     int rc = axiam_client_send_raw(client, "POST", PATH_SETUP_REGISTER_FINISH, body, &resp);
     axiam_secure_zero(body, strlen(body)); /* §7: the body carried the setup token. */
@@ -782,6 +810,7 @@ axiam_error_kind_t axiam_webauthn_setup_register_finish(axiam_client_t *client,
     if (rc != 0 || resp.status == 0) {
         axiam_error_kind_t kind = transport_failed(&resp, err);
         axiam_http_response_dispose(&resp);
+        axiam_signin_end(&signin);
         return kind;
     }
 
@@ -807,6 +836,7 @@ axiam_error_kind_t axiam_webauthn_setup_register_finish(axiam_client_t *client,
         }
         axiam_error_kind_t kind = map_status(&resp, context, err);
         axiam_http_response_dispose(&resp);
+        axiam_signin_end(&signin);
         return kind;
     }
 
@@ -814,5 +844,6 @@ axiam_error_kind_t axiam_webauthn_setup_register_finish(axiam_client_t *client,
      * second one that could drift on what "adopted" means (§24.3, §25.2 rule 2). */
     axiam_error_kind_t kind = axiam_client_parse_login(client, &resp, out, err);
     axiam_http_response_dispose(&resp);
+    axiam_signin_end(&signin);
     return kind;
 }

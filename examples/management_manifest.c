@@ -16,6 +16,7 @@
 
 #include "axiam/axiam.h"
 #include "axiam/management_manifest.h"
+#include "example_print.h"
 
 static const char *env_or(const char *key, const char *fallback) {
     const char *v = getenv(key);
@@ -31,6 +32,16 @@ static const char *action_name(axiam_mgmt_change_action_t a) {
     return "?";
 }
 
+static const char *binding_action_name(axiam_mgmt_binding_change_action_t a) {
+    switch (a) {
+        case AXIAM_MGMT_BINDING_CREATE:   return "assign";
+        case AXIAM_MGMT_BINDING_UPDATE:   return "reassign";
+        case AXIAM_MGMT_BINDING_REMOVE:   return "REMOVE";
+        case AXIAM_MGMT_BINDING_NOCHANGE: return "unchanged";
+    }
+    return "?";
+}
+
 int main(void) {
     /*
      * The desired shape of the tenant. Nothing here contacts a server: this is a
@@ -40,12 +51,30 @@ int main(void) {
      * it is: resources (parents before children), then permissions, then roles, then
      * groups. Group these however reads best.
      */
+    /*
+     * One role on several scopes: the auditors hold `auditor` on two folders. The list is
+     * complete for each role it names, so an assignment of `auditor` to the group on any
+     * other resource, or tenant-wide, is planned as a REMOVE. Read the plan first. Moving
+     * a role this way needs AXIAM 1.8.0 or later.
+     */
+    static const axiam_mgmt_role_binding_t auditor_bindings[] = {
+        { .role_key = "auditor", .resource_key = "payroll" },
+        { .role_key = "auditor", .resource_key = "invoices" },
+    };
+    /* A resource takes no description: the server stores none. */
     axiam_mgmt_manifest_entity_t entities[] = {
-        { AXIAM_MGMT_MANIFEST_GROUP,      "auditors", "auditors",       "Internal audit",   NULL,     NULL,             0, "auditor" },
-        { AXIAM_MGMT_MANIFEST_ROLE,       "auditor",  "auditor",        "Read-only audit",  NULL,     NULL,             0, "docs.read" },
-        { AXIAM_MGMT_MANIFEST_PERMISSION, "docs.read", "documents:read", "Read documents",  NULL,     "documents:read", 0, NULL },
-        { AXIAM_MGMT_MANIFEST_RESOURCE,   "payroll",  "payroll",        "Payroll folder",   "folder", NULL,             0, "root" },
-        { AXIAM_MGMT_MANIFEST_RESOURCE,   "root",     "acme",           "Org root",         "organization", NULL,       0, NULL },
+        { .kind = AXIAM_MGMT_MANIFEST_GROUP, .key = "auditors", .name = "auditors",
+          .description = "Internal audit", .roles = auditor_bindings, .roles_count = 2 },
+        { .kind = AXIAM_MGMT_MANIFEST_ROLE, .key = "auditor", .name = "auditor",
+          .description = "Read-only audit", .depends_on = "docs.read" },
+        { .kind = AXIAM_MGMT_MANIFEST_PERMISSION, .key = "docs.read", .name = "documents:read",
+          .description = "Read documents", .action = "documents:read" },
+        { .kind = AXIAM_MGMT_MANIFEST_RESOURCE, .key = "payroll", .name = "payroll",
+          .resource_type = "folder", .depends_on = "root" },
+        { .kind = AXIAM_MGMT_MANIFEST_RESOURCE, .key = "invoices", .name = "invoices",
+          .resource_type = "folder", .depends_on = "root" },
+        { .kind = AXIAM_MGMT_MANIFEST_RESOURCE, .key = "root", .name = "acme",
+          .resource_type = "organization" },
     };
     axiam_mgmt_manifest_t manifest = { entities, sizeof entities / sizeof entities[0] };
 
@@ -56,7 +85,7 @@ int main(void) {
      */
     axiam_error_t err;
     if (axiam_mgmt_manifest_validate(&manifest, &err) != AXIAM_OK) {
-        fprintf(stderr, "manifest is not applicable: %s\n", err.message);
+        fprintf(stderr, "manifest is not applicable: %s\n", ex_printable(err.message));
         return 2;
     }
 
@@ -67,12 +96,12 @@ int main(void) {
 
     axiam_client_t *c = axiam_client_new(cfg, &err);
     axiam_client_config_free(cfg);
-    if (!c) { fprintf(stderr, "client: %s\n", err.message); return 1; }
+    if (!c) { fprintf(stderr, "client: %s\n", ex_printable(err.message)); return 1; }
 
     axiam_login_result_t login;
     if (axiam_login(c, env_or("AXIAM_ADMIN", "admin@example.com"),
                     env_or("AXIAM_PASSWORD", "secret"), &login, &err) != AXIAM_OK) {
-        fprintf(stderr, "login: %s\n", err.message);
+        fprintf(stderr, "login: %s\n", ex_printable(err.message));
         axiam_client_free(c);
         return 1;
     }
@@ -86,12 +115,12 @@ int main(void) {
      */
     axiam_mgmt_plan_t *plan = NULL;
     if (axiam_mgmt_plan(c, &manifest, &plan, &err) != AXIAM_OK) {
-        fprintf(stderr, "plan: %s\n", err.message);
+        fprintf(stderr, "plan: %s\n", ex_printable(err.message));
         axiam_client_free(c);
         return 2;
     }
 
-    if (plan->pending == 0) {
+    if (plan->pending == 0 && plan->binding_pending == 0) {
         printf("tenant already matches the manifest; nothing to do\n");
         axiam_mgmt_plan_free(plan);
         axiam_client_free(c);
@@ -102,6 +131,16 @@ int main(void) {
     for (size_t i = 0; i < plan->count; i++) {
         if (plan->changes[i].action == AXIAM_MGMT_CHANGE_UNCHANGED) continue;
         printf("  %-9s %s\n", action_name(plan->changes[i].action), plan->changes[i].entity->key);
+    }
+    for (size_t i = 0; i < plan->binding_count; i++) {
+        const axiam_mgmt_planned_binding_t *b = &plan->bindings[i];
+        if (b->action == AXIAM_MGMT_BINDING_NOCHANGE) continue;
+        /* A REMOVE may name a resource the manifest does not declare: print its id. */
+        const char *where = b->binding->resource_key ? b->binding->resource_key
+                          : b->old_resource_id       ? b->old_resource_id
+                                                     : "(tenant-wide)";
+        printf("  %-9s %s: %s on %s\n", binding_action_name(b->action), b->subject->key,
+               b->binding->role_key, where);
     }
     axiam_mgmt_plan_free(plan);
 
@@ -125,13 +164,19 @@ int main(void) {
     axiam_mgmt_apply_report_t report;
     axiam_error_kind_t rc = axiam_mgmt_apply(c, &manifest, &report, &err);
 
-    printf("\napplied %zu change(s)\n", report.applied);
+    printf("\napplied %zu change(s) and %zu binding change(s)\n", report.applied,
+           report.bindings_applied);
     if (rc != AXIAM_OK) {
-        printf("FAILED at change %ld: %s\n", report.failed, err.message);
-        printf("%zu change(s) never attempted\n", report.remaining);
+        /* -1 in one of the two indexes: the failure was in the other phase. */
+        printf("FAILED at change %ld, binding %ld: %s\n", report.failed, report.failed_binding,
+               ex_printable(err.message));
+        printf("%zu change(s) and %zu binding change(s) never attempted\n", report.remaining,
+               report.bindings_remaining);
+        axiam_mgmt_apply_report_dispose(&report);
         axiam_client_free(c);
         return 1;
     }
+    axiam_mgmt_apply_report_dispose(&report);
 
     axiam_client_free(c);
     return 0;

@@ -34,11 +34,11 @@ axiam_error_kind_t axiam_device_authorize(axiam_client_t *client, const char *sc
                                           axiam_device_authorization_t *out,
                                           axiam_error_t *err) {
     axiam_error_reset(err);
-    if (!out) {
+    if (out) memset(out, 0, sizeof(*out));
+    if (!client || !out) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
         return AXIAM_ERR_NETWORK;
     }
-    memset(out, 0, sizeof(*out));
     if (oidc_client_unusable(client, err)) return AXIAM_ERR_NETWORK;
 
     const char *client_id = oidc_require_client_id(client, "device_authorize", err);
@@ -147,11 +147,13 @@ axiam_error_kind_t axiam_device_authorize(axiam_client_t *client, const char *sc
     out->verification_uri_complete =
         (cJSON_IsString(complete) && complete->valuestring[0])
             ? axiam_strdup0(complete->valuestring) : NULL;
-    out->expires_in = cJSON_IsNumber(expires) ? (long)expires->valuedouble : 0;
+    out->expires_in =
+        cJSON_IsNumber(expires) ? axiam_lifetime_from_number(expires->valuedouble) : 0;
     /* §14.2 rule 2: from the RESPONSE, with RFC 8628 §3.2's 5 s as the only
      * fallback. No faster floor. */
-    out->interval = cJSON_IsNumber(interval) ? (long)interval->valuedouble
-                                             : AXIAM_DEVICE_DEFAULT_INTERVAL_S;
+    out->interval = cJSON_IsNumber(interval)
+                        ? axiam_interval_from_number(interval->valuedouble)
+                        : AXIAM_DEVICE_DEFAULT_INTERVAL_S;
     if (out->interval <= 0) out->interval = AXIAM_DEVICE_DEFAULT_INTERVAL_S;
     cJSON_Delete(root);
 
@@ -193,6 +195,7 @@ static axiam_error_kind_t device_poll_with(axiam_client_t *client,
     oidc_form_add(&form, "client_secret", axiam_sensitive_reveal(client->cfg->oidc_client_secret));
 
     char *body = NULL;
+    unsigned long started_under = axiam_client_session_mark(client);
     /*
      * retryable=1, and this is the ONE token-endpoint call §16.2 allows it for:
      * a 5xx or transport failure mid-poll is not terminal, because a server
@@ -220,6 +223,10 @@ static axiam_error_kind_t device_poll_with(axiam_client_t *client,
         kind = oidc_parse_token_set(client, body, config, NULL, out, err);
     }
     free(body);
+    if (axiam_client_session_mark(client) != started_under) {
+        axiam_oidc_token_set_dispose(out);
+        kind = axiam_client_abandoned("device_poll", err);
+    }
     return kind;
 }
 
@@ -265,6 +272,8 @@ axiam_error_kind_t axiam_device_login(axiam_client_t *client, const char *scope,
     memset(out, 0, sizeof(*out));
     if (oidc_client_unusable(client, err)) return AXIAM_ERR_NETWORK;
 
+    /* §16, §18.1: the poll belongs to the session in effect now. */
+    unsigned long started_under = client ? axiam_client_session_mark(client) : 0;
     axiam_device_authorization_t authorization;
     axiam_error_kind_t kind =
         axiam_device_authorize(client, scope, tenant_id, &authorization, err);
@@ -311,12 +320,21 @@ axiam_error_kind_t axiam_device_login(axiam_client_t *client, const char *scope,
         }
         client->sleep_fn(client->sleep_ctx, wait_ms);
         wait_ms = interval * 1000L;
+        if (axiam_client_session_mark(client) != started_under) {
+            kind = axiam_client_abandoned("device_login", err);
+            break;
+        }
 
         axiam_error_t poll_err;
         axiam_error_reset(&poll_err);
         long retry_after_ms = -1;
         kind = device_poll_with(client, &config, device_code, client_id, tenant, out,
                                 &retry_after_ms, deadline, &poll_err);
+        /* Whatever it answered, a token included: an abandoned poll hands out nothing. */
+        if (axiam_client_session_mark(client) != started_under) {
+            kind = axiam_client_abandoned("device_login", err);
+            break;
+        }
         if (kind == AXIAM_OK) break;
 
         const char *code = poll_err.oauth_error;

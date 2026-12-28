@@ -6,6 +6,9 @@
  * surface and that no per-operation test would catch.
  */
 
+#include <limits.h>
+#include "management_internal.h"
+#include "cJSON.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -248,10 +251,10 @@ static void test_page_total_is_not_the_item_count(void) {
 static void test_the_auto_pager_walks_to_exhaustion(void) {
     char first[1024], second[1024];
     snprintf(first, sizeof first, "{\"items\":[%s,%s],\"total\":3,\"offset\":0,\"limit\":50}", ROLE_JSON, ROLE_JSON);
-    snprintf(second, sizeof second, "{\"items\":[%s],\"total\":3,\"offset\":50,\"limit\":50}", ROLE_JSON);
+    snprintf(second, sizeof second, "{\"items\":[%s],\"total\":3,\"offset\":2,\"limit\":50}", ROLE_JSON);
     mgmt_mount(200, first);
     mgmt_mount_next(200, second);
-    mgmt_mount_next(200, "{\"items\":[],\"total\":3,\"offset\":100,\"limit\":50}");
+    mgmt_mount_next(200, "{\"items\":[],\"total\":3,\"offset\":3,\"limit\":50}");
     axiam_client_t *c = mgmt_signed_in_client();
     axiam_error_t err;
     axiam_mgmt_role_page_t *all = NULL;
@@ -259,7 +262,8 @@ static void test_the_auto_pager_walks_to_exhaustion(void) {
     /* NULL: from the first page at the server's default size. */
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_roles_list_all(c, NULL, &all, &err));
     TEST_ASSERT_EQUAL_INT(4, mgmt_request_count()); /* sign-in + three pages */
-    static const char *const offsets[] = {"offset=0", "offset=50", "offset=100"};
+    /* Each page starts after the rows received so far. */
+    static const char *const offsets[] = {"offset=0", "offset=2", "offset=3"};
     for (int i = 0; i < 3; i++) {
         TEST_ASSERT_NOT_NULL(strstr(mgmt_url_at(1 + i), offsets[i]));
         TEST_ASSERT_NOT_NULL(strstr(mgmt_url_at(1 + i), "limit=50"));
@@ -1119,6 +1123,31 @@ static void test_a_capped_download_export_is_sent_once_and_reported_as_the_size_
     axiam_client_free(c);
 }
 
+/* A number from the server beyond the C type is clamped, never converted out of range. */
+/* Generated, and declared only where it is used (as test_management_models_generated.c does). */
+axiam_mgmt_certificate_policy_t *axiam_mgmt_certificate_policy_parse(const cJSON *src);
+
+static void test_huge_management_numbers_are_clamped(void) {
+    mgmt_mount(200, "{\"items\":[],\"total\":1e300}");
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_mgmt_ca_certificate_page_t *page = NULL;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_ca_certificates_list(c, NULL, NULL, &page, &err));
+    TEST_ASSERT_TRUE(page->total == LONG_MAX);
+    axiam_mgmt_ca_certificate_page_free(page);
+    axiam_client_free(c);
+
+    cJSON *src = cJSON_Parse("{\"default_cert_validity_days\":1e300,"
+                             "\"max_cert_validity_days\":-1e300}");
+    axiam_mgmt_certificate_policy_t *p = axiam_mgmt_certificate_policy_parse(src);
+    TEST_ASSERT_NOT_NULL(p);
+    TEST_ASSERT_TRUE(p->default_cert_validity_days == LONG_MAX);
+    TEST_ASSERT_TRUE(p->max_cert_validity_days == LONG_MIN);
+    axiam_mgmt_certificate_policy_free(p);
+    cJSON_Delete(src);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_without_a_session_nothing_is_sent);
@@ -1171,5 +1200,6 @@ int main(void) {
     RUN_TEST(test_export_operations_ask_for_the_export_size_bound);
     RUN_TEST(test_a_capped_download_export_is_sent_once_and_reported_as_the_size_cap);
     RUN_TEST(test_frees_tolerate_null);
+    RUN_TEST(test_huge_management_numbers_are_clamped);
     return UNITY_END();
 }

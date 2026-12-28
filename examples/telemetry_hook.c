@@ -94,7 +94,7 @@ int main(void) {
 
     axiam_check_result_t result;
     axiam_error_kind_t kind =
-        axiam_check_access(client, "read", "doc-1", NULL, NULL, &result, &err);
+        axiam_check_access(client, "read", "44444444-4444-4444-4444-444444444444", NULL, NULL, &result, &err);
     if (kind == AXIAM_OK) {
         printf("allowed=%d reason_code=%s\n", result.allowed,
                result.reason_code ? result.reason_code : "(absent)");

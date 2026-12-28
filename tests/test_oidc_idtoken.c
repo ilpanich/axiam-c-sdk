@@ -401,6 +401,28 @@ void test_rule_4_multiple_audiences_with_a_correct_azp_are_accepted(void) {
 /* Rule 5 — time (one code for four distinct failures)                */
 /* ------------------------------------------------------------------ */
 
+void test_rule_1_a_key_with_a_null_alg_verifies_nothing(void) {
+    char payload[512];
+    mint(good_claims(payload, sizeof(payload), NULL));
+    /* Same length, so the edit is in place. */
+    char *alg = strstr(g_jwks, "\"alg\":\"EdDSA\"");
+    TEST_ASSERT_NOT_NULL(alg);
+    memcpy(alg, "\"alg\":null   ", 13);
+
+    char body[8192];
+    snprintf(body, sizeof(body),
+             "{\"access_token\":\"at\",\"token_type\":\"Bearer\",\"expires_in\":900,"
+             "\"id_token\":\"%s\"}", g_token);
+    g_oidc.token_script[0] = (oidc_answer_t){200, body, 0};
+    g_oidc.token_script_len = 1;
+    axiam_client_t *c = oidc_make_client();
+    axiam_error_t err;
+    axiam_oidc_token_set_t set;
+    TEST_ASSERT_EQUAL(AXIAM_ERR_AUTH,
+                      axiam_login_client_credentials(c, NULL, NULL, &set, &err));
+    axiam_client_free(c);
+}
+
 void test_rule_5_every_time_failure_reports_token_expired(void) {
     /*
      * The closed-vocabulary consequence, spelled out in §12.3 rule 3: a past
@@ -432,6 +454,24 @@ void test_rule_5_every_time_failure_reports_token_expired(void) {
              "\"exp\":%lld,\"iat\":%lld,\"nbf\":%lld,\"nonce\":\"the-nonce\"}",
              now + 900, now - 5, now + 600);
     assert_rejected(payload, AXIAM_OIDC_REASON_TOKEN_EXPIRED, "the-nonce");
+}
+
+void test_rule_5_time_claims_out_of_range_are_rejected(void) {
+    /* Contract 1.75: judged as numbers, never converted to an integer first. */
+    static const char *const values[] = {"9223372036854775807", "1e300", "1e400", "-1e400"};
+    static const char *const names[] = {"exp", "iat", "nbf"};
+    long long now = (long long)time(NULL);
+    for (size_t n = 0; n < 3; n++) {
+        for (size_t v = 0; v < 4; v++) {
+            char payload[512], extra[80];
+            /* The member under test comes first, so it is the one read. */
+            snprintf(extra, sizeof(extra), "\"%s\":%s", names[n], values[v]);
+            snprintf(payload, sizeof(payload),
+                     "{%s,\"iss\":\"" OIDC_ISSUER "\",\"aud\":\"" OIDC_CLIENT_ID "\",\"sub\":\"u\","
+                     "\"exp\":%lld,\"iat\":%lld,\"nonce\":\"the-nonce\"}", extra, now + 900, now - 5);
+            assert_rejected(payload, AXIAM_OIDC_REASON_TOKEN_EXPIRED, "the-nonce");
+        }
+    }
 }
 
 void test_rule_5_an_id_token_issued_in_the_future_is_rejected(void) {
@@ -540,6 +580,51 @@ void test_rule_6_is_skipped_for_a_refresh_issued_id_token(void) {
     axiam_client_free(c);
 }
 
+/* §12.4 rule 8 (contract 1.75): `sub` is a non-empty string. */
+void test_an_id_token_that_names_nobody_is_refused(void) {
+    static const char *const subs[] = {"", "\"sub\":\"\",", "\"sub\":7,", "\"sub\":null,"};
+    for (size_t i = 0; i < sizeof(subs) / sizeof(subs[0]); i++) {
+        long long now = (long long)time(NULL);
+        char payload[512];
+        snprintf(payload, sizeof(payload),
+                 "{\"iss\":\"" OIDC_ISSUER "\",\"aud\":\"" OIDC_CLIENT_ID "\",%s"
+                 "\"exp\":%lld,\"iat\":%lld,\"nonce\":\"the-nonce\"}",
+                 subs[i], now + 900, now - 5);
+        oidc_reset();
+        assert_rejected(payload, AXIAM_OIDC_REASON_INVALID_SIGNATURE, "the-nonce");
+    }
+}
+
+/* §10.1 "Time claims": `iat` and `nbf` round UP. Half a second beyond the tolerance is beyond
+ * it. Repeated when the clock ticked over between minting and judging. */
+void test_a_fraction_of_iat_and_nbf_rounds_up(void) {
+    static const char *const names[] = {"iat", "nbf"};
+    for (size_t n = 0; n < 2; n++) {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            long long now = (long long)time(NULL);
+            char payload[512];
+            snprintf(payload, sizeof(payload),
+                     "{\"iss\":\"" OIDC_ISSUER "\",\"aud\":\"" OIDC_CLIENT_ID "\",\"sub\":\"u\","
+                     "\"exp\":%lld,\"%s\":%lld.5,%s\"nonce\":\"the-nonce\"}",
+                     now + 900, names[n], now + AXIAM_OIDC_MAX_CLOCK_SKEW_S,
+                     n ? "\"iat\":1760000000," : "");
+            oidc_reset();
+            mint(payload);
+            axiam_client_t *c = oidc_make_client();
+            axiam_error_t err;
+            axiam_oidc_token_set_t set;
+            axiam_error_kind_t kind =
+                exchange_with_id_token(c, g_token, "the-nonce", &set, &err);
+            axiam_oidc_token_set_dispose(&set);
+            axiam_client_free(c);
+            if ((long long)time(NULL) != now) continue;
+            TEST_ASSERT_EQUAL_MESSAGE(AXIAM_ERR_AUTH, kind, names[n]);
+            break;
+        }
+    }
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_a_valid_id_token_yields_claims_and_preserves_unknown_ones);
@@ -555,12 +640,16 @@ int main(void) {
     RUN_TEST(test_rule_4_a_token_for_another_relying_party_is_rejected);
     RUN_TEST(test_rule_4_multiple_audiences_require_a_matching_azp);
     RUN_TEST(test_rule_4_multiple_audiences_with_a_correct_azp_are_accepted);
+    RUN_TEST(test_rule_1_a_key_with_a_null_alg_verifies_nothing);
     RUN_TEST(test_rule_5_every_time_failure_reports_token_expired);
+    RUN_TEST(test_rule_5_time_claims_out_of_range_are_rejected);
     RUN_TEST(test_rule_5_an_id_token_issued_in_the_future_is_rejected);
     RUN_TEST(test_rule_5_a_configured_skew_inside_the_ceiling_is_honoured);
     RUN_TEST(test_rule_5_the_clock_skew_ceiling_is_clamped_down_not_rejected);
     RUN_TEST(test_rule_6_a_mismatched_nonce_is_rejected);
     RUN_TEST(test_rule_6_an_absent_nonce_is_rejected_for_the_exchange);
     RUN_TEST(test_rule_6_is_skipped_for_a_refresh_issued_id_token);
+    RUN_TEST(test_an_id_token_that_names_nobody_is_refused);
+    RUN_TEST(test_a_fraction_of_iat_and_nbf_rounds_up);
     return UNITY_END();
 }

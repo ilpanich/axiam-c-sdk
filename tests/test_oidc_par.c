@@ -801,6 +801,25 @@ void test_a_slug_only_client_is_refused_client_side(void) {
     axiam_client_free(c);
 }
 
+/* A number from the server beyond the C type is clamped, never converted out of range. */
+void test_a_huge_par_lifetime_is_clamped(void) {
+    g_oidc.par_answer.status = 201;
+    g_oidc.par_answer.body = "{\"request_uri\":\"" PAR_REQUEST_URI "\",\"expires_in\":1e300}";
+    axiam_client_t *c = oidc_make_client();
+    axiam_error_t err;
+    axiam_error_reset(&err);
+    axiam_oidc_config_t cfg;
+    axiam_authorization_request_t req;
+    axiam_pushed_authorization_request_t par;
+    TEST_ASSERT_EQUAL(AXIAM_OK, push(c, "openid", &cfg, &req, &par, &err));
+    TEST_ASSERT_EQUAL_INT(2147483647, par.expires_in);
+    axiam_pushed_authorization_request_dispose(&par);
+    axiam_authorization_request_dispose(&req);
+    axiam_oidc_config_dispose(&cfg);
+    axiam_client_free(c);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_a_successful_push_answers_201_not_200);
@@ -829,5 +848,6 @@ int main(void) {
     RUN_TEST(test_a_scope_that_merely_contains_openid_still_gets_the_token_added);
     RUN_TEST(test_a_public_client_pushes_without_a_secret);
     RUN_TEST(test_a_slug_only_client_is_refused_client_side);
+    RUN_TEST(test_a_huge_par_lifetime_is_clamped);
     return UNITY_END();
 }

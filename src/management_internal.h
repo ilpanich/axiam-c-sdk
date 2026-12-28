@@ -7,6 +7,7 @@
 #define AXIAM_MANAGEMENT_INTERNAL_H
 
 #include "axiam/management.h"
+#include "axiam/management_ops.h"
 #include "cJSON.h"
 
 /*
@@ -64,6 +65,11 @@ char *axiam_mgmt_query(char *path, const char *const *names,
 /* Render a page request as its two query values; both buffers must be >= 24 bytes. */
 void axiam_mgmt_page_query(const axiam_mgmt_page_req_t *page, char *offset_buf, char *limit_buf);
 
+/* Whether the last 404 classified on this thread, since the reset, had AXIAM's own body:
+ * a JSON object whose `error` is "not_found". */
+void axiam_mgmt_not_found_reset(void);
+int axiam_mgmt_not_found_was_axiam(void);
+
 /* Fill `err` for a management failure, applying the rule 7 parent mapping. */
 void axiam_mgmt_classify(axiam_error_t *err, long status, const char *operation,
                          const char *body);
@@ -82,6 +88,14 @@ const cJSON *axiam_mgmt_page_items(const cJSON *envelope);
  * both or neither is this SDK's local ValidationError, never a request.
  */
 struct axiam_mgmt_parse_saml_sp_metadata;
+/* §5.2.3 rule 1: an empty `tenant_scope` is a local refusal. */
+axiam_error_kind_t axiam_mgmt_check_user_tenant_scope(
+    const axiam_mgmt_assign_role_to_user_request_t *body, axiam_error_t *err);
+axiam_error_kind_t axiam_mgmt_check_group_tenant_scope(
+    const axiam_mgmt_assign_role_to_group_request_t *body, axiam_error_t *err);
+axiam_error_kind_t axiam_mgmt_check_service_account_tenant_scope(
+    const axiam_mgmt_assign_role_to_service_account_request_t *body, axiam_error_t *err);
+
 axiam_error_kind_t axiam_mgmt_check_parse_sp_metadata(
     const struct axiam_mgmt_parse_saml_sp_metadata *body, axiam_error_t *err);
 
@@ -99,5 +113,19 @@ char *axiam_mgmt_union_declared(const cJSON *src, const char *tag, const char *c
 
 /* Scrub, then free, a body axiam_mgmt_render() returned. NULL-safe. */
 void axiam_mgmt_body_free(char *body_json);
+
+/*
+ * CONTRACT.md §9 rule 10: an operation of several requests (a listing, a plan, an apply) is
+ * pinned to the session and acting tenant it started under; no request is sent after either
+ * changed. The pin belongs to the calling thread. An inner pin keeps the outer one.
+ */
+typedef struct axiam_mgmt_pin {
+    axiam_client_t *client;
+    unsigned long generation;
+} axiam_mgmt_pin_t;
+
+/* Returns what to hand back to axiam_mgmt_pin_end(). */
+axiam_mgmt_pin_t axiam_mgmt_pin_begin(axiam_client_t *c);
+void axiam_mgmt_pin_end(axiam_mgmt_pin_t previous);
 
 #endif /* AXIAM_MANAGEMENT_INTERNAL_H */

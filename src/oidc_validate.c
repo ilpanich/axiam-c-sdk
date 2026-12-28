@@ -172,9 +172,19 @@ static char *json_str(const cJSON *root, const char *name) {
     return axiam_strdup0(v->valuestring);
 }
 
+/* A time claim as an integer; `fallback` when absent or not a usable NumericDate. */
 static long long json_int(const cJSON *root, const char *name, long long fallback) {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, name);
-    return cJSON_IsNumber(v) ? (long long)v->valuedouble : fallback;
+    double date;
+    return axiam_numeric_date(v, &date) ? (long long)date : fallback;
+}
+
+/* `nbf` / `iat`: as json_int(), rounding a fraction up. */
+static long long json_date_up(const cJSON *root, const char *name, long long fallback) {
+    double date;
+    return axiam_numeric_date(cJSON_GetObjectItemCaseSensitive(root, name), &date)
+               ? axiam_date_up(date)
+               : fallback;
 }
 
 /* Copy a JSON array of strings. Also accepts a bare string, which is how `aud`
@@ -294,7 +304,7 @@ static axiam_error_kind_t check_id_claims(axiam_client_t *c, cJSON *root,
     long long now = (long long)time(NULL);
     long skew = oidc_clock_skew(c);
     long long exp = json_int(root, "exp", -1);
-    long long iat = json_int(root, "iat", -1);
+    long long iat = json_date_up(root, "iat", -1);
     if (exp < 0) {
         return id_token_fail(err, AXIAM_OIDC_REASON_TOKEN_EXPIRED,
                              "id_token has no usable exp claim");
@@ -312,10 +322,19 @@ static axiam_error_kind_t check_id_claims(axiam_client_t *c, cJSON *root,
     }
     const cJSON *nbf = cJSON_GetObjectItemCaseSensitive(root, "nbf");
     if (nbf) {
-        if (!cJSON_IsNumber(nbf) || (long long)nbf->valuedouble > now + skew) {
+        double date;
+        if (!axiam_numeric_date(nbf, &date) || axiam_date_up(date) > now + skew) {
             return id_token_fail(err, AXIAM_OIDC_REASON_TOKEN_EXPIRED,
                                  "id_token is not yet valid");
         }
+    }
+
+    /* Rule 8 (contract 1.75): `sub` is a non-empty string (OIDC Core §2 requires it). A token
+     * that names nobody is refused under the catch-all code. */
+    const cJSON *sub = cJSON_GetObjectItemCaseSensitive(root, "sub");
+    if (!cJSON_IsString(sub) || !sub->valuestring[0]) {
+        return id_token_fail(err, AXIAM_OIDC_REASON_INVALID_SIGNATURE,
+                             "id_token has no sub claim");
     }
 
     /* Rule 6. */
@@ -340,7 +359,7 @@ static axiam_id_token_claims_t *build_claims(cJSON *root, const char *raw) {
     out->issuer = json_str(root, "iss");
     out->audience = json_str_array(root, "aud", &out->audience_count);
     out->expires_at = json_int(root, "exp", 0);
-    out->issued_at = json_int(root, "iat", 0);
+    out->issued_at = json_date_up(root, "iat", 0);
     out->nonce = json_str(root, "nonce");
     out->authorized_party = json_str(root, "azp");
     /* `email` and `tenant_id`: STILL PARSED, and NULL against AXIAM as of
@@ -461,7 +480,7 @@ axiam_error_kind_t oidc_parse_token_set(axiam_client_t *c, const char *json,
     out->access_token = axiam_sensitive_new(access->valuestring);
     out->token_type = json_str(root, "token_type");
     if (!out->token_type) out->token_type = axiam_strdup0("Bearer");
-    out->expires_in = (long)json_int(root, "expires_in", 0);
+    out->expires_in = axiam_lifetime_from_number((double)json_int(root, "expires_in", 0));
     out->scope = json_str(root, "scope");
     const cJSON *refresh = cJSON_GetObjectItemCaseSensitive(root, "refresh_token");
     if (cJSON_IsString(refresh) && refresh->valuestring[0]) {

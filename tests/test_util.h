@@ -2,6 +2,7 @@
 #ifndef AXIAM_TEST_UTIL_H
 #define AXIAM_TEST_UTIL_H
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,29 @@
 /* The tenant UUID the guard/JWKS test clients are configured with. Strict
  * verification (SEC-071) binds a token's `tenant_id` claim to it. */
 #define AXIAM_TEST_TENANT_ID "11111111-1111-1111-1111-111111111111"
+
+/**
+ * Append formatted text at `*off` of a buffer of `cap` bytes and advance `*off`. Returns 1, or 0
+ * for a failed or truncated write, which leaves `*off` alone.
+ */
+#if defined(__GNUC__)
+__attribute__((format(printf, 4, 5)))
+#endif
+static inline int test_appendf(char *buf, size_t cap, size_t *off, const char *fmt, ...) {
+    if (*off >= cap) return 0;
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(buf + *off, cap - *off, fmt, ap);
+    va_end(ap);
+    if (n < 0 || (size_t)n >= cap - *off) return 0;
+    *off += (size_t)n;
+    return 1;
+}
+
+/** test_appendf() in a Unity test, which fails when the text does not fit. */
+#define TEST_APPENDF(buf, cap, off, ...) \
+    TEST_ASSERT_TRUE_MESSAGE(test_appendf((buf), (cap), (off), __VA_ARGS__), \
+                             "formatted text does not fit " #buf)
 
 /**
  * Build a JWT claims payload that PASSES strict verification: a live `exp`

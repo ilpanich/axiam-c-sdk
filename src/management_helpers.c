@@ -228,6 +228,38 @@ axiam_error_kind_t axiam_mgmt_check_parse_sp_metadata(const axiam_mgmt_parse_sam
     return AXIAM_OK;
 }
 
+/* CONTRACT.md §5.2.3 rule 1: the server refuses `tenant_scope: []`, and leaving the member out
+ * instead would assign the role for every tenant of the organization. */
+static axiam_error_kind_t check_tenant_scope(const char *operation, char *const *scope,
+                                             size_t count, axiam_error_t *err) {
+    if (!scope || count > 0) return AXIAM_OK;
+    axiam_local_refusal(err, operation, "tenant_scope",
+                        "an empty list names no tenant; leave it NULL to assign for every "
+                        "tenant the role reaches (CONTRACT.md \xc2\xa7" "5.2.3)");
+    return AXIAM_ERR_NETWORK;
+}
+
+axiam_error_kind_t axiam_mgmt_check_user_tenant_scope(
+    const axiam_mgmt_assign_role_to_user_request_t *body, axiam_error_t *err) {
+    return body ? check_tenant_scope("roles.assign_to_user", body->tenant_scope,
+                                     body->tenant_scope_count, err)
+                : AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_mgmt_check_group_tenant_scope(
+    const axiam_mgmt_assign_role_to_group_request_t *body, axiam_error_t *err) {
+    return body ? check_tenant_scope("roles.assign_to_group", body->tenant_scope,
+                                     body->tenant_scope_count, err)
+                : AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_mgmt_check_service_account_tenant_scope(
+    const axiam_mgmt_assign_role_to_service_account_request_t *body, axiam_error_t *err) {
+    return body ? check_tenant_scope("roles.assign_to_service_account", body->tenant_scope,
+                                     body->tenant_scope_count, err)
+                : AXIAM_OK;
+}
+
 /* ---- §31.2 tagged unions ---------------------------------------------------------- */
 
 /* A tag plus its raw object, both owned; `obj` is consumed. 0 on any failure. */

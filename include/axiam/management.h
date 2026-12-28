@@ -2,7 +2,7 @@
  * @file management.h
  * @brief CONTRACT.md §27 management API — shared core.
  *
- * The §27 surface is 206 administrative operations across 29 namespaces (190 across 28 before contract 1.62). Nine of the
+ * The §27 surface is 207 administrative operations across 29 namespaces (190 across 28 before contract 1.62). Nine of the
  * eleven AXIAM SDKs expose them as NAMESPACE HANDLES (`client.management().users()
  * .list()`, §27.2). C is one of the two that take §27.3's **flat-symbol accommodation**
  * instead, and not as a shortcut: §27.2's shape needs a value that carries both a
@@ -22,7 +22,7 @@
  *
  * This header carries the pieces every operation shares: paging, scope, the §27.4 rule 7
  * error classification, and the free functions for the two generic result shapes. The
- * models and the 206 operations are generated — see `axiam/management_models.h` and
+ * models and the 207 operations are generated — see `axiam/management_models.h` and
  * `axiam/management_ops.h`.
  */
 
@@ -131,9 +131,9 @@ typedef struct axiam_mgmt_page_req {
 /**
  * The page after `req` — same size and same `search` term, advanced by exactly `limit`.
  *
- * Advancing by the requested limit rather than by the number of items actually returned
- * is deliberate: §27.4 rule 4 stops auto-paging on an EMPTY page, not a short one, and
- * advancing by a short count would re-request rows the caller has already seen.
+ * A request does not know how many rows came back, so this is right only for a `limit` of at
+ * most 200, the most the server puts on a page. With a larger one it skips rows: set the next
+ * `offset` to the page's `request.offset` plus its `count`, or use the `_list_all` form.
  *
  * The `search` pointer is copied as a pointer, not as a string. See
  * `axiam_mgmt_page_req_t`.

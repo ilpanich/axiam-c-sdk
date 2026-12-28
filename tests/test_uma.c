@@ -45,6 +45,7 @@
 
 typedef struct {
     int discovery_calls;
+    const char *discovery_body;
     int rreg_calls;
     int perm_calls;
     int token_calls;
@@ -87,7 +88,7 @@ static int uma_transport_fake(void *ctx, const axiam_http_request_t *req,
 
     if (strstr(url, "uma2-configuration")) {
         g.discovery_calls++;
-        resp_fill(resp, 200, DISCOVERY_BODY, NULL);
+        resp_fill(resp, 200, g.discovery_body ? g.discovery_body : DISCOVERY_BODY, NULL);
         return 0;
     }
     if (strstr(url, "/oauth2/token")) {
@@ -740,6 +741,30 @@ void test_a_failed_exchange_never_echoes_the_ticket_or_claim_token(void) {
 
 /* ------------------------------------------------------------------ */
 
+/* A number from the server beyond the C type is clamped, never converted out of range. */
+void test_huge_uma_numbers_are_clamped(void) {
+    static char body[2048];
+    snprintf(body, sizeof(body), "%s", DISCOVERY_BODY);
+    char *at = strstr(body, "lifetime\":60");
+    TEST_ASSERT_NOT_NULL(at);
+    strcpy(at, "lifetime\":1e300}");
+    g.discovery_body = body;
+    g.token_body = "{\"access_token\":\"" UMA_RPT "\",\"token_type\":\"Bearer\",\"expires_in\":1e300}";
+    axiam_client_t *c = make_client();
+    axiam_error_t err;
+    axiam_error_reset(&err);
+    axiam_uma_config_t cfg;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_uma_discover(c, &cfg, &err));
+    TEST_ASSERT_EQUAL_INT(2147483647, cfg.permission_ticket_lifetime);
+    axiam_uma_config_dispose(&cfg);
+    axiam_uma_rpt_t rpt;
+    TEST_ASSERT_EQUAL(AXIAM_OK, exchange(c, &rpt, &err));
+    TEST_ASSERT_EQUAL_INT(2147483647, rpt.expires_in);
+    axiam_uma_rpt_dispose(&rpt);
+    axiam_client_free(c);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_registration_round_trips_and_the_id_is_a_ticket_resource_id);
@@ -768,5 +793,6 @@ int main(void) {
     RUN_TEST(test_round_trips_through_the_emit_half);
     RUN_TEST(test_no_secret_renders_through_the_public_surface);
     RUN_TEST(test_a_failed_exchange_never_echoes_the_ticket_or_claim_token);
+    RUN_TEST(test_huge_uma_numbers_are_clamped);
     return UNITY_END();
 }

@@ -636,8 +636,11 @@ axiam_error_kind_t axiam_mcp_check_resource_metadata(
               "document that is not this resource server's");
         result = AXIAM_ERR_NETWORK;
     } else {
-        const char *expected_audience = cfg->expected_audience;
-        if (!expected_audience || strcmp(expected_audience, options->resource) != 0) {
+        /* Exactly one audience, the document's `resource` (§28.5 rule 3). */
+        const char *const *audiences = NULL;
+        size_t n = axiam_config_audiences(cfg, &audiences), same = 0;
+        while (same < n && strcmp(audiences[same], options->resource) == 0) same++;
+        if (n == 0 || same != n) {
             refuse(err, op, "expected_audience",
                   "does not equal this document's resource — the document would announce one "
                   "identifier while the guard checked aud against another");

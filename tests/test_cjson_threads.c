@@ -76,7 +76,9 @@ static void test_concurrent_parse_and_verify(void) {
     axiam_client_config_set_tenant_id(cfg, AXIAM_TEST_TENANT_ID);
     axiam_client_config_set_transport(cfg, fake_transport, NULL);
     axiam_error_t err;
+    axiam_client_config_set_accept_any_tenant_audience(cfg, 1);
     g_client = axiam_client_new(cfg, &err);
+    axiam_guard_init(g_client, NULL);
     axiam_client_config_free(cfg);
     TEST_ASSERT_NOT_NULL(g_client);
 

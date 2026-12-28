@@ -53,6 +53,13 @@ struct axiam_client_config {
      * to a hardcoded value. */
     char *expected_issuer;    /* owned, may be NULL */
     char *expected_audience;  /* owned, may be NULL */
+    /* Contract 1.75: the multi-value form of the expected audience (owned; NULL when unset),
+     * and the two guard opt-outs, both off by default. */
+    char **expected_audiences;
+    size_t expected_audiences_count;
+    int accept_any_tenant_audience;
+    int accept_permission_tokens;
+    int prefer_strongest_kex; /* §6.2 rule 8 */
     /* CONTRACT §28.5: the MCP resource-server metadata URL. NULL = §28 is
      * off, and off means every guard behaves byte-for-byte as it did before
      * §28 existed. Setting it makes `expected_audience` mandatory (rule 2),
@@ -88,6 +95,31 @@ struct axiam_client_config {
     void *telemetry_ctx;
 };
 axiam_client_config_t *axiam_client_config_clone(const axiam_client_config_t *src);
+
+/* §10.1 "Rule 6 at start-up": AXIAM_OK when the configuration states who a token must be for
+ * (an audience, or the opt-out, not both), else a local refusal naming the options. */
+axiam_error_kind_t axiam_config_check_audience(const axiam_client_config_t *cfg,
+                                               const char *operation, axiam_error_t *err);
+/* The configured audiences, whichever form set them. Returns how many (0 = none). */
+size_t axiam_config_audiences(const axiam_client_config_t *cfg, const char *const **out);
+
+/* A NumericDate (`exp`, `nbf`, `iat`): a JSON number from 0 to the end of year 9999. Anything
+ * else -- negative, huge, infinite, not a number -- is unusable, so no caller ever converts an
+ * out-of-range double to an integer. Returns 1 and fills `out` when usable. */
+struct cJSON;
+int axiam_numeric_date(const struct cJSON *item, double *out);
+/* A usable NumericDate in whole seconds, rounded UP: for `nbf` and `iat`, so that a fraction
+ * never lets a token live longer (`exp` rounds down, which the plain conversion does). */
+static inline long long axiam_date_up(double date) {
+    long long whole = (long long)date;
+    return (double)whole < date ? whole + 1 : whole;
+}
+/* §12.4 rule 1a: the algorithms this SDK accepts, fixed at compile time. */
+#define AXIAM_JWT_ALG "EdDSA"
+/* 1 when a JWK is an Ed25519 signature key this SDK may use (§12.4 rule 1c): `kty` OKP, `crv`
+ * Ed25519, and `alg` absent or exactly AXIAM_JWT_ALG. A present `alg` that is anything else, ""
+ * and null and non-strings included, is never read as unspecified (rule 1c). */
+int axiam_jwk_is_ed25519(const struct cJSON *jwk);
 
 /* ---- §19 telemetry dispatch ---- */
 typedef struct axiam_telemetry {
@@ -162,7 +194,8 @@ extern long long axiam_reactor_timeout_limit;
 /** As axiam_client_send_raw(), with an explicit response-size bound (0 = the default) and, when
  *  `discard_body` is nonzero, a response body that is counted against the bound and dropped
  *  rather than buffered (`axiam_http_request_t.discard_body`). */
-int axiam_client_send_raw_capped(axiam_client_t *c, const char *method, const char *path,
+int axiam_client_send_raw_capped(axiam_client_t *c, unsigned long made_under,
+                                 const char *method, const char *path,
                                  const char *body, size_t max_response_bytes, int discard_body,
                                  axiam_http_response_t *resp);
 
@@ -278,7 +311,54 @@ struct axiam_jwk {
     struct axiam_jwk *next;
 };
 
+struct curl_slist;
+
+/* One sign-in in progress (§9 rule 10). Lives on the stack of the public call; what its
+ * answer set is held here until the session takes it in one step. */
+typedef struct axiam_signin {
+    axiam_client_t *client;
+    unsigned long number;      /* order of this sign-in's start */
+    unsigned long ended;       /* logouts and closes before it */
+    struct curl_slist *staged; /* cookies its last answer set (bundled transport) */
+    struct axiam_signin *outer;
+} axiam_signin_t;
+
+void axiam_signin_begin(axiam_client_t *c, axiam_signin_t *signin);
+void axiam_signin_end(axiam_signin_t *signin);
+/* 0 once a logout, close or later sign-in overtook it. */
+int axiam_signin_current(const axiam_signin_t *signin);
+/* How many logouts and closes there have been. */
+/* Moves with every adopted sign-in, logout, close and tenant switch: what a poll belongs to. A
+ * sign-in that fails does not move it. */
+unsigned long axiam_client_session_mark(axiam_client_t *c);
+/* The error of a poll whose session is gone. */
+axiam_error_kind_t axiam_client_abandoned(const char *operation, axiam_error_t *err);
+/* To be read before a request is sent, for axiam_client_after_401(). */
+unsigned long axiam_client_refresh_mark(axiam_client_t *c);
+/* §9, a 401 on a call made for the session: 1 send it once more, 0 the 401 stands, -1 *err is
+ * set and the call is over. */
+int axiam_client_after_401(axiam_client_t *c, unsigned long epoch, unsigned long sent_under,
+                           unsigned long refresh_mark, axiam_error_t *err);
+/* 1: the request carries a password or a single-use proof, so it is sent once. */
+int axiam_client_carries_proof(const char *path, const char *body);
+/* As axiam_client_send_raw(), with the §9 reaction for a call that acts for the session and
+ * carries no password or proof. Returns AXIAM_OK with *rc and *resp to be read as usual, or the kind
+ * *err was set to. */
+axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *method,
+                                             const char *path, const char *body, int *rc,
+                                             axiam_http_response_t *resp, axiam_error_t *err);
+#ifdef AXIAM_TESTING
+/* A suite's place to change the session between the readings a check's memo entry comes from. */
+extern void (*axiam_i_after_memo_key)(void);
+#endif
+
 struct axiam_client {
+    unsigned long ended;           /* logouts and closes; guarded by state_mtx */
+    unsigned long commits;         /* sign-ins adopted plus sessions ended: answers from before */
+    unsigned long signins_started; /* and after a change are not written */
+    unsigned long adopted_signin;
+    int detaching;                 /* logouts taking their credentials out of the jar */
+    pthread_cond_t detach_cond;    /* with state_mtx */
     axiam_client_config_t *cfg; /* owned clone */
     axiam_transport_fn transport;
     void *transport_ctx;
@@ -286,6 +366,17 @@ struct axiam_client {
 
     /* session state */
     int authenticated;          /* set after login/verify_mfa success */
+    /* 1 once axiam_guard_init() succeeded. Guarded by state_mtx. */
+    int guard_ready;
+
+    /* CONTRACT §9 rules 8 and 9, both guarded by state_mtx. `cred_epoch` changes with every
+     * login, adopted credential, logout and close: a request belongs to the value it was sent
+     * under. `signed_out` holds from a logout until the next credential. */
+    unsigned long cred_epoch;
+    unsigned long tenant_switches; /* also guarded by state_mtx */
+    int signed_out;
+    unsigned long refreshed; /* refreshes that succeeded; guarded by state_mtx */
+    unsigned long refresh_epoch; /* of the refresh in flight; guarded by refresh_mtx */
 
     /* CSRF (§3): last captured X-CSRF-Token */
     pthread_mutex_t state_mtx;
@@ -368,6 +459,11 @@ struct axiam_client {
     pthread_mutex_t refresh_mtx;
     pthread_cond_t refresh_cond;
     int refresh_in_flight;
+    int refresh_waiters; /* callers waiting on the flight; guarded by refresh_mtx */
+    /* What the last refresh got, for a logout that waited on it (§9 rule 9). Guarded by
+     * state_mtx. -1: it was never sent; 0: no HTTP answer. */
+    long flight_status;
+    char *flight_csrf;
     axiam_error_kind_t refresh_result;
     unsigned long refresh_count;
 
@@ -468,16 +564,36 @@ struct axiam_client {
     int closed;
 };
 
+/* The bundled transport's jar (§9 rules 9 and 10). */
+void axiam_curl_ctx_lock(void *ctx);
+void axiam_curl_ctx_unlock(void *ctx);
+/* Zeroes every entry, then frees the list. */
+void axiam_curl_slist_wipe_free(struct curl_slist *list);
+/* Empties the jar and returns what it held (free with axiam_curl_slist_wipe_free). */
+struct curl_slist *axiam_curl_ctx_take_cookies(void *ctx);
+/* Replaces the session's cookies with `staged`; other cookies stay. Caller holds the lock. */
+void axiam_curl_ctx_adopt_locked(void *ctx, const struct curl_slist *staged);
+/* 1 when `list` holds the named cookie, unexpired. */
+int axiam_cookie_live(const struct curl_slist *list, const char *name);
+
+/** §9 rule 10: the total deadline of a login, refresh or logout, the body included, when the
+ *  configuration sets no timeout of its own. */
+#define AXIAM_AUTH_DEADLINE_MS 30000L
+/** Test seam: replaces that default on one handle. */
+void axiam_curl_ctx_set_auth_deadline(void *ctx, long ms);
+
 /* ---- Default libcurl transport ---- */
 /* Build a libcurl transport context from a config (applies TLS, mTLS, cookie
  * jar). Returns NULL on failure. */
 void *axiam_curl_ctx_new(const axiam_client_config_t *cfg);
 void  axiam_curl_ctx_free(void *ctx);
+/* Empties the bundled transport's cookie jar (§9 rule 9). */
+void  axiam_curl_ctx_clear_cookies(void *ctx);
 int   axiam_curl_transport(void *ctx, const axiam_http_request_t *req,
                            axiam_http_response_t *resp);
 /* CONTRACT.md §6.2: the group list the default transport offers in this runtime (X25519MLKEM768
  * first), or NULL when libcurl's TLS stack cannot offer the hybrid group. No network I/O. */
-const char *axiam_curl_pq_group_list(void);
+const char *axiam_curl_pq_group_list(int strongest);
 /* Nonzero when this ctx offers X25519MLKEM768 (§6.2 rule 4). */
 int   axiam_curl_ctx_offers_pq(void *ctx);
 /* Copy the group the last handshake on this ctx negotiated (§6.2 rule 5); 0 when unknown. */
@@ -518,6 +634,42 @@ axiam_error_kind_t axiam_client_raw_get(axiam_client_t *c, const char *path,
  * Returns 0 when a response arrived (check resp->status), nonzero on transport
  * failure. The caller disposes `resp` either way.
  */
+/* The session generation, and one round trip that observes it: a request after a logout is
+ * answered 401 here without being sent, and a call that establishes or ends a session moves the
+ * generation before and after. `capture` takes the response's CSRF token, unless the session
+ * changed while the request was on the wire. */
+unsigned long axiam_client_epoch(axiam_client_t *c);
+/* As axiam_client_epoch(), but also moved by a switch of acting tenant: what a request has to
+ * match to be sent again. */
+unsigned long axiam_client_generation(axiam_client_t *c);
+int axiam_client_exchange(axiam_client_t *c, const axiam_http_request_t *req,
+                          axiam_http_response_t *resp, int capture);
+
+/* One exchange as the bundled transport sees it, for the duration of the call, on the calling
+ * thread. A request can wait there for the handle while a login is on it, and would then go out
+ * with that login's cookies: the transport asks again once it holds the handle (§9 rule 8). */
+typedef struct {
+    axiam_client_t *client;
+    unsigned long made_under; /* the epoch the caller made the request in */
+    int bound;                /* refuse it under any other */
+    int changing;             /* it establishes or ends a session */
+    int settled;              /* the transport moved the epoch for it */
+    unsigned long after;      /* that epoch */
+    int bounded;                /* a login, refresh or logout: has a total deadline */
+    axiam_signin_t *signin;     /* keep what the answer sets aside, in here */
+    struct curl_slist **detached; /* send these cookies instead of the jar's, and keep the
+                                     answer's in them */
+    int refused;                /* the transport did not send it: the session had changed */
+} axiam_send_t;
+
+extern _Thread_local axiam_send_t *axiam_sending;
+
+/* Nonzero unless the request may no longer go out. */
+int axiam_client_may_send(const axiam_send_t *send);
+/* Called with the handle still held, so that no queued request sees the new cookies and the old
+ * epoch. */
+void axiam_client_sent(axiam_send_t *send);
+
 int axiam_client_send_raw(axiam_client_t *c, const char *method, const char *path,
                           const char *body, axiam_http_response_t *resp);
 
@@ -563,7 +715,10 @@ int axiam_client_has_session(axiam_client_t *c);
 axiam_error_kind_t axiam_client_parse_login(axiam_client_t *c, axiam_http_response_t *resp,
                                             axiam_login_result_t *out, axiam_error_t *err);
 /** Mark the client authenticated after a §24.3 ceremony adoption. */
-void axiam_client_adopt_session(axiam_client_t *c, axiam_http_response_t *resp);
+/* 0 when the sign-in was overtaken and nothing was adopted. */
+int axiam_client_adopt_session(axiam_client_t *c, axiam_http_response_t *resp);
+/* The error of an axiam_client_adopt_session() that did not return 1. */
+axiam_error_kind_t axiam_client_not_adopted(int adopted, axiam_error_t *err);
 /** The client's own configuration, for resolving a workspace it was built with. */
 const axiam_client_config_t *axiam_client_config_of(const axiam_client_t *c);
 
@@ -589,6 +744,24 @@ void axiam_oidc_client_dispose(axiam_client_t *c);
 
 /* ---- Small helpers ---- */
 char *axiam_strdup0(const char *s); /* strdup that tolerates NULL -> NULL */
+
+/* Every number the server sends that becomes a `long` goes through this. A value the type
+ * cannot hold is CLAMPED, not refused: refusing would fail a whole response (a token already
+ * issued, a page of objects) over one absurd member. */
+long axiam_long_clamped(double d, long lo, long hi);
+/* The longest lifetime, in seconds, and the longest poll interval: small enough that the
+ * deadline and millisecond arithmetic done with them cannot overflow. */
+#define AXIAM_MAX_LIFETIME_S 2147483647L
+#define AXIAM_MAX_POLL_INTERVAL_S 2000000L
+static inline long axiam_long_from_number(double d) {
+    return axiam_long_clamped(d, LONG_MIN, LONG_MAX);
+}
+static inline long axiam_lifetime_from_number(double d) {
+    return axiam_long_clamped(d, 0, AXIAM_MAX_LIFETIME_S);
+}
+static inline long axiam_interval_from_number(double d) {
+    return axiam_long_clamped(d, 0, AXIAM_MAX_POLL_INTERVAL_S);
+}
 int   axiam_str_ieq(const char *a, const char *b);
 
 /* RFC 4122 textual-form check (defined in oidc.c, shared here for CONTRACT.md §5.2
