@@ -6,7 +6,7 @@ import os
 
 class AxiamCSdkConan(ConanFile):
     name = "axiam-c-sdk"
-    version = "1.7.1"
+    version = "1.8.0"
     license = "Apache-2.0"
     url = "https://github.com/ilpanich/axiam-c-sdk"
     description = (

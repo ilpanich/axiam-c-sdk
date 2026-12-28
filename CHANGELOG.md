@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-28
+
 ### Fixed: a manifest plan never drops a tenant scope it cannot carry (CONTRACT §27.6.1)
 
 - When a role's existing assignment has an empty `tenant_scope`, or one with an item that is no
@@ -49,6 +51,92 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When a refresh in flight fails during `axiam_logout()`, the logout request is sent only if an
   access token is still held.
 - A webhook `t` with leading zeros is no longer refused for its length when the value fits.
+
+- Print server text through the shared escape helper
+
+- Check the bound of the network plan where it is filled
+
+- Refuse a plan that cannot carry a tenant scope
+
+- Report a group without a name as "unknown"
+
+- A resource description does not count as drift
+
+- Review findings (overtaken logout, cookie wiping)
+
+- A sign-in sends nothing of the previous session; refuse an empty tenant scope
+
+- Only a 204 is success; a sign-in keeps the binding cookie (contract 1.75)
+
+- Count only AXIAM's own 404 as removed; review fixes
+
+- Treat a 404 on unassign as removed (S2-R6)
+
+- Measure the reactor's dispatch budget on a monotonic clock
+
+- Revoke works for a public client
+
+- Logout after a device-certificate sign-in sends nothing and succeeds
+
+- A single-use proof is never sent again after a 401 (R6)
+
+- Refuse a code exchange answered without an id_token
+
+- Abandon a poll on any session change
+
+- Try the held token when the awaited refresh fails at logout
+
+- Fail a sign-in answered without its session cookie
+
+- Handle a 401 the same on every session call
+
+- Page after the rows received, not the limit
+
+- Read every page before planning a manifest
+
+- Match manifest resources by name and parent (§27.6 rule 2)
+
+- Keep late answers, logouts and sign-ins to their own session
+
+- Do not memoize a decision that outlived its session (row 11)
+
+- Stop a multi-request operation when its session changes (row 12)
+
+- Never send a queued request under the next session
+
+- Keep a reactor nonce through the whole acceptance window
+
+- Do not repeat a request under another tenant
+
+- Refuse a future nbf in logout and security event tokens
+
+- Refuse a metadata URL with several audiences
+
+- Keep a session's refresh and requests to that session
+
+- Tell an empty tenant_scope from an absent one
+
+- Refuse manifest specs that share a natural name
+
+- Check every time claim before use, rounding nbf and iat up
+
+- Refuse an ID token or logout token that names nobody
+
+- Clamp server numbers instead of converting them out of range
+
+- Fail a config clone that lost a setting
+
+- Refuse an empty reactor signing key (H-046)
+
+- Bound a Security Event Token's age on both sides (H-116)
+
+- Let the matching JWK decide the signature algorithm (CA-07)
+
+- Require a stated audience and refuse RPTs in the guards (H-059)
+
+- Refuse a token with no subject in the route guards (H-045)
+
+- Refuse an empty webhook secret (H-046)
 
 ### Added: the rest of contract 1.75
 
@@ -301,6 +389,14 @@ Security hardening and manifest changes for contract 1.75.
   `SecP384r1MLKEM1024` are offered where OpenSSL has them.
 - `AXIAM_MGMT_BINDING_REMOVE`, and one role on several resources in a manifest.
 
+- Vendor the final contract 1.75; client_ip and registration-token revocation
+
+- Verify the v2 signature (H-131, CA-08)
+
+- Bind one role on several scopes, assign before removing (RS-1)
+
+- Offer the NIST-curve hybrid groups and add prefer_strongest_kex (PQ-1)
+
 ### Changed
 
 - A blank expected audience now counts as unset.
@@ -308,6 +404,24 @@ Security hardening and manifest changes for contract 1.75.
   `AXIAM_MGMT_BINDING_UPDATE` is now an `inherit` change only.
 - These changes grow no public struct (the SOVERSION moves to 5 for the later ones above). A `switch` over
   `axiam_guard_status_t` or `axiam_mgmt_binding_change_action_t` may now warn about the new value.
+
+- Append formatted text with a checked result
+
+- re-vendor CONTRACT.md (1.75, §5.2.3 rule 1 clarified)
+
+- The 40 shared vectors (contract 1.75)
+
+- Server behaviour to know with AXIAM 1.8.0 (contract 1.75)
+
+- Name the server version as AXIAM 1.8.0 or later
+
+- Tolerate the link_offer of a refused sign-in (contract 1.75)
+
+- State the rebind window and the custom transport's part
+
+- Use UUIDs for the tenant and the resource
+
+- Describe the contract 1.75 changes and update the examples
 
 ## [1.7.1] - 2026-12-22
 - A number from the server that the C type cannot hold is clamped (it was an undefined
