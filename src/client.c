@@ -583,7 +583,8 @@ static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
     req.replayable = replayable;
     req.max_response_bytes = max_response_bytes;
 
-    int rc = exchange_under(c, made_under, &req, resp, 1);
+    /* An anonymous answer is nobody's session: its CSRF token is not kept. */
+    int rc = exchange_under(c, made_under, &req, resp, !anonymous);
 
     axiam_kv_free(headers);
     free(url);

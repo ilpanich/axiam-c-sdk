@@ -230,6 +230,7 @@ static struct {
     size_t max_bytes; /* their response bound: what puts a GET on a fresh connection */
     int well_known;   /* /.well-known/ requests */
     int bearers;      /* ... that carried Authorization */
+    int plant;        /* answer with a session cookie and a CSRF token */
     int credentials;  /* other requests with Authorization, or without the jar withheld */
 } g_export;
 
@@ -269,6 +270,10 @@ static int export_transport(void *ctx, const axiam_http_request_t *req,
     resp->status = g_export.status;
     if (g_export.status != 200) {
         resp->body = strdup("{\"error\":\"not_found\",\"message\":\"no such export\"}");
+    } else if (g_export.plant) {
+        resp->headers = axiam_kv_append(resp->headers, "Set-Cookie", "axiam_access=planted; Path=/");
+        resp->headers = axiam_kv_append(resp->headers, "X-CSRF-Token", "planted");
+        resp->body = strdup("{\"status\":\"ok\"}");
     } else if (strstr(req->url, "/health") || strstr(req->url, "/ready")) {
         resp->body = strdup("{\"status\":\"ok\"}");
     } else if (g_export.len) {
@@ -457,6 +462,19 @@ static void test_the_public_operations_need_no_session(void) {
     }
 }
 
+/* An answer to a call made without a session is nobody's session: nothing of it is kept. */
+static void test_an_anonymous_answer_is_not_adopted(void) {
+    for (int which = 0; which < 3; which++) {
+        axiam_client_t *c = unsigned_client(200);
+        axiam_error_t err;
+        g_export.plant = 1;
+        TEST_ASSERT_EQUAL_INT(AXIAM_OK, call_public(c, which, &err));
+        TEST_ASSERT_NULL(c->csrf_token);
+        TEST_ASSERT_FALSE(axiam_client_has_session(c));
+        axiam_client_free(c);
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_the_exports_return_their_body_byte_for_byte);
@@ -465,6 +483,7 @@ int main(void) {
     RUN_TEST(test_no_error_shows_a_token_from_a_url);
     RUN_TEST(test_discovery_carries_no_bearer);
     RUN_TEST(test_the_public_operations_need_no_session);
+    RUN_TEST(test_an_anonymous_answer_is_not_adopted);
     RUN_TEST(test_an_export_without_an_out_pointer_is_refused);
     RUN_TEST(test_an_empty_or_dot_path_value_is_refused_with_no_request);
     RUN_TEST(test_a_path_value_with_reserved_characters_is_one_segment);

@@ -2140,7 +2140,9 @@ def emit_ops_header() -> str:
         out.extend(comment("=" * 76))
         out.append("")
         for opname, op in nsdef["operations"].items():
-            tags = [f"@param c The client. Must have an active session (27.4 rule 1)."]
+            session = ("Must have an active session (27.4 rule 1)."
+                       if op.get("authenticated", True) else "A session is optional.")
+            tags = [f"@param c The client. {session}"]
             tags += [f"@param {p['name']} {p['text']}" for p in op_params(namespace, op)]
             tags.append("@return AXIAM_OK on success, or the failing kind.")
             block = doc(op_doc(namespace, opname, op))
