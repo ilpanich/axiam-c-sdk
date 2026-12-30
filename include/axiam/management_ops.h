@@ -209,7 +209,8 @@ axiam_error_kind_t axiam_tenants_delete(axiam_client_t *c, const axiam_mgmt_call
  * `POST /api/v1/organizations/{org_id}/tenants/{tenant_id}/audit-export`.
  *
  * Returns the response body byte for byte (27.8), whatever its media type. It holds
- * personal data: keep it out of logs.
+ * personal data: keep it out of logs. The request timeout covers the transfer: a large
+ * export can need a longer one (axiam_client_config_set_timeout_ms()).
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param scope Per-call `{org_id}`/`{tenant_id}` override, or NULL for the client's own (27.4 rule 3).
@@ -4140,7 +4141,8 @@ axiam_error_kind_t axiam_privacy_request_export(axiam_client_t *c, axiam_error_t
  * `GET /api/v1/account/export/{token}`.
  *
  * Returns the response body byte for byte (27.8), whatever its media type. It holds
- * personal data: keep it out of logs.
+ * personal data: keep it out of logs. The request timeout covers the transfer: a large
+ * export can need a longer one (axiam_client_config_set_timeout_ms()).
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param token The `{token}` path parameter.

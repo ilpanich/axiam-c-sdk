@@ -483,8 +483,12 @@ static axiam_error_kind_t send_request(axiam_client_t *c,
                                         : AXIAM_TELEMETRY_FAILURE);
 
         if (rc != 0 || status == 0) {
-            axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
-                            resp.transport_msg ? resp.transport_msg : "network failure");
+            /* §27.8: the path of download_export is its token, which no error may hold, and
+             * a transport may quote the URL in its own message. */
+            const char *msg = resp.transport_msg ? resp.transport_msg : "network failure";
+            if (out_bytes && strstr(msg, "/export/"))
+                msg = "network failure (the transport's message named the request URL)";
+            axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err, msg);
             kind = AXIAM_ERR_NETWORK;
             /* A body past the size cap is not a transient failure: the server answered (and a
              * single-use download is already consumed), so repeating it only repeats the cost. */

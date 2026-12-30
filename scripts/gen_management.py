@@ -1978,7 +1978,8 @@ def op_doc(namespace: str, opname: str, op: dict[str, Any]) -> str:
         lead += "\n\nReturns nothing; the server answers with an empty body."
     elif kind == "bytes":
         lead += ("\n\nReturns the response body byte for byte (27.8), whatever its media type. It "
-                 "holds personal data: keep it out of logs.")
+                 "holds personal data: keep it out of logs. The request timeout covers the transfer: a "
+                 "large export can need a longer one (axiam_client_config_set_timeout_ms()).")
 
     if f"{namespace}.{opname}" == "oauth2_clients.revoke_registration_token":
         lead += ("\n\nRevoking a second time succeeds. An unknown token is a 404 and a used one "

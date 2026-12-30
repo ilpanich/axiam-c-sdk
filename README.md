@@ -2338,7 +2338,8 @@ The one place the SDK reveals one is on the way to the wire.
 `axiam_privacy_download_export()` and `axiam_tenants_export_audit()` hand back the response body
 byte for byte, as an `axiam_mgmt_bytes_t` with its length: the personal export (JSON) and the
 tenant's audit trail (NDJSON). Both hold personal data. Free them with `axiam_mgmt_bytes_free()`,
-which wipes the bytes first; libcurl's own buffers are out of its reach.
+which wipes the bytes first; libcurl's own buffers are out of its reach. The request timeout covers
+the transfer, so a large export can need a longer one (`axiam_client_config_set_timeout_ms()`).
 
 ```c
 /* The download link works once: it is never retried. Store the bytes; if the answer was lost,

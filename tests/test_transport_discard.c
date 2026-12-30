@@ -179,6 +179,7 @@ static void test_a_truncated_export_is_an_error(void) {
         if (missing) {
             TEST_ASSERT_NOT_EQUAL_INT(0, rc);
             TEST_ASSERT_NULL(resp.body);
+            TEST_ASSERT_NULL(strstr(resp.transport_msg, "export"));
         } else {
             TEST_ASSERT_EQUAL_INT(0, rc);
             TEST_ASSERT_EQUAL_size_t(200 * 1024, resp.body_len);
@@ -187,7 +188,27 @@ static void test_a_truncated_export_is_an_error(void) {
         axiam_http_response_dispose(&resp);
         axiam_curl_ctx_free(ctx);
     }
-    close(fd);
+
+    /* A timeout (the listener never answers), then a refused connection: neither message of
+     * libcurl names the URL, whose path is the token of download_export. */
+    axiam_client_config_t *cfg = axiam_client_config_new();
+    axiam_client_config_set_timeout_ms(cfg, 300);
+    for (int refused = 0; refused < 2; refused++) {
+        if (refused) close(fd);
+        char url[96];
+        snprintf(url, sizeof(url), "http://127.0.0.1:%d/export", port);
+        void *ctx = axiam_curl_ctx_new(cfg);
+        axiam_http_request_t req = {0};
+        req.method = "GET";
+        req.url = url;
+        req.max_response_bytes = MIB;
+        axiam_http_response_t resp = {0};
+        TEST_ASSERT_NOT_EQUAL_INT(0, axiam_curl_transport(ctx, &req, &resp));
+        TEST_ASSERT_NULL(strstr(resp.transport_msg, "export"));
+        axiam_http_response_dispose(&resp);
+        axiam_curl_ctx_free(ctx);
+    }
+    axiam_client_config_free(cfg);
 }
 
 /* Control, LAST (it raises the process peak): the same transfer without discard_body does hold

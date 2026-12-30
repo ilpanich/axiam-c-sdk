@@ -242,7 +242,10 @@ static int export_transport(void *ctx, const axiam_http_request_t *req,
              axiam_kv_get(req->headers, "Accept"));
     if (g_export.status == 0) {
         resp->transport_err = 18;
-        resp->transport_msg = strdup("transfer closed with bytes remaining");
+        /* HTTP libraries quote the URL in their errors. */
+        size_t len = strlen(req->url) + 32;
+        resp->transport_msg = malloc(len);
+        snprintf(resp->transport_msg, len, "GET %s: transfer closed", req->url);
         return 1;
     }
     resp->status = g_export.status;
@@ -310,6 +313,7 @@ static void test_download_export_is_never_retried(void) {
         TEST_ASSERT_NOT_EQUAL_INT(AXIAM_OK, axiam_privacy_download_export(c, "tok", &got, &err));
         TEST_ASSERT_NULL(got);
         TEST_ASSERT_EQUAL_INT(1, g_export.calls);
+        TEST_ASSERT_NULL(strstr(err.message, "/account/export/"));
         if (STATUS[i] == 404) TEST_ASSERT_EQUAL_INT(404, (int) err.transport_cause);
         axiam_client_free(c);
     }
