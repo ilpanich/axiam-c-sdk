@@ -2444,6 +2444,11 @@ direct `axiam_roles_unassign_from_*` call still reports the `404`.
 If the process ends between the two calls, the subject holds neither assignment until the next
 `apply()`. While a role carrying a deny is missing, the subject's access is wider than before.
 
+**Never run two `plan` / `apply` calls at once on one client, or against one tenant** (§27.6.1); the
+SDK does not make them wait for each other. The second can read the gap of an `inherit` change and
+plan a `Create` without the binding's `tenant_scope`, which widens the role. For the same reason,
+after a change whose assign and restore both failed, run `plan` and look before you apply again.
+
 See `examples/management_basics.c`, `examples/management_manifest.c` and
 `examples/device_mtls_provisioning.c` — the last a full operator/device split that mints
 a `Device` certificate from the tenant's signing CA, binds it to a service account,
