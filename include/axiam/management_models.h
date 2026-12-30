@@ -1591,6 +1591,85 @@ int axiam_mgmt_ssf_subject_format_from_wire(const char *value, axiam_mgmt_ssf_su
 const char *axiam_mgmt_ssf_subject_format_to_wire(axiam_mgmt_ssf_subject_format_t value);
 
 /**
+ * Which email template this is.
+ */
+typedef enum axiam_mgmt_template_kind {
+    AXIAM_MGMT_TEMPLATE_KIND_ACTIVATION = 0, /**< Wire value `activation`. */
+    AXIAM_MGMT_TEMPLATE_KIND_PASSWORD_RESET, /**< Wire value `password_reset`. */
+    AXIAM_MGMT_TEMPLATE_KIND_MFA_SETUP_REMINDER, /**< Wire value `mfa_setup_reminder`. */
+    AXIAM_MGMT_TEMPLATE_KIND_ADMIN_NOTIFICATION, /**< Wire value `admin_notification`. */
+    AXIAM_MGMT_TEMPLATE_KIND_DELETION_SCHEDULED, /**< Wire value `deletion_scheduled`. */
+    AXIAM_MGMT_TEMPLATE_KIND_EXPORT_READY, /**< Wire value `export_ready`. */
+    AXIAM_MGMT_TEMPLATE_KIND_CIBA_APPROVAL, /**< Wire value `ciba_approval`. */
+    AXIAM_MGMT_TEMPLATE_KIND_EMAIL_CHANGE_NOTICE, /**< Wire value `email_change_notice`. */
+    AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_LINKED, /**< Wire value `federation_linked`. */
+    AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_LINK_INVITATION, /**< Wire value `federation_link_invitation`. */
+    AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_UNLINKED, /**< Wire value `federation_unlinked`. */
+    AXIAM_MGMT_TEMPLATE_KIND_PASSWORD_CHANGED, /**< Wire value `password_changed`. */
+    AXIAM_MGMT_TEMPLATE_KIND_UNKNOWN, /**< A value this SDK's copy of the spec does not list. */
+} axiam_mgmt_template_kind_t;
+
+/**
+ * Parse a wire value into an TemplateKind.
+ *
+ * Returns 0 and yields `AXIAM_MGMT_TEMPLATE_KIND_UNKNOWN` for a value this SDK's copy of
+ * the spec does not list, rather than reporting a failure the caller would have to fail the
+ * whole record over (CONTRACT.md §27.11 rule 1). Returns -1 only for a NULL argument.
+ *
+ * It is never mapped to one of the KNOWN constants, which is the trap this used to avoid by
+ * failing: reading a new state as whichever constant happens to be first turns a new server
+ * state into a wrong one, and on this surface these values gate access. The unknown
+ * constant is appended LAST, so it is never the zero value a calloc'd struct starts at
+ * either.
+ */
+int axiam_mgmt_template_kind_from_wire(const char *value, axiam_mgmt_template_kind_t *out);
+
+/**
+ * The wire spelling of an TemplateKind. Never NULL.
+ *
+ * `AXIAM_MGMT_TEMPLATE_KIND_UNKNOWN` spells as the empty string, which no server value is.
+ * It is never SENT: an operation whose body carries it -- a read-modify-write of a record
+ * holding a value this SDK does not know -- refuses it locally, before any request, with
+ * the validation error naming the member (CONTRACT.md §34.2 P12.2, contract 1.60).
+ */
+const char *axiam_mgmt_template_kind_to_wire(axiam_mgmt_template_kind_t value);
+
+/**
+ * Where the effective texts of a kind come from.
+ */
+typedef enum axiam_mgmt_template_source {
+    AXIAM_MGMT_TEMPLATE_SOURCE_TENANT = 0, /**< Wire value `tenant`. */
+    AXIAM_MGMT_TEMPLATE_SOURCE_ORGANIZATION, /**< Wire value `organization`. */
+    AXIAM_MGMT_TEMPLATE_SOURCE_BUILTIN, /**< Wire value `builtin`. */
+    AXIAM_MGMT_TEMPLATE_SOURCE_UNKNOWN, /**< A value this SDK's copy of the spec does not list. */
+} axiam_mgmt_template_source_t;
+
+/**
+ * Parse a wire value into an TemplateSource.
+ *
+ * Returns 0 and yields `AXIAM_MGMT_TEMPLATE_SOURCE_UNKNOWN` for a value this SDK's copy of
+ * the spec does not list, rather than reporting a failure the caller would have to fail the
+ * whole record over (CONTRACT.md §27.11 rule 1). Returns -1 only for a NULL argument.
+ *
+ * It is never mapped to one of the KNOWN constants, which is the trap this used to avoid by
+ * failing: reading a new state as whichever constant happens to be first turns a new server
+ * state into a wrong one, and on this surface these values gate access. The unknown
+ * constant is appended LAST, so it is never the zero value a calloc'd struct starts at
+ * either.
+ */
+int axiam_mgmt_template_source_from_wire(const char *value, axiam_mgmt_template_source_t *out);
+
+/**
+ * The wire spelling of an TemplateSource. Never NULL.
+ *
+ * `AXIAM_MGMT_TEMPLATE_SOURCE_UNKNOWN` spells as the empty string, which no server value
+ * is. It is never SENT: an operation whose body carries it -- a read-modify-write of a
+ * record holding a value this SDK does not know -- refuses it locally, before any request,
+ * with the validation error naming the member (CONTRACT.md §34.2 P12.2, contract 1.60).
+ */
+const char *axiam_mgmt_template_source_to_wire(axiam_mgmt_template_source_t value);
+
+/**
  * What a tenant *is*, as distinct from what state it is in.
  *
  * Reserved rather than inferred: an organization has exactly one tenant of kind
@@ -1855,6 +1934,7 @@ typedef struct axiam_mgmt_account_lock_report axiam_mgmt_account_lock_report_t;
 typedef struct axiam_mgmt_acs_endpoint axiam_mgmt_acs_endpoint_t;
 typedef struct axiam_mgmt_add_member_request axiam_mgmt_add_member_request_t;
 typedef struct axiam_mgmt_add_service_account_member_request axiam_mgmt_add_service_account_member_request_t;
+typedef struct axiam_mgmt_address_change axiam_mgmt_address_change_t;
 typedef struct axiam_mgmt_api_provider_config axiam_mgmt_api_provider_config_t;
 typedef struct axiam_mgmt_assign_role_to_group_request axiam_mgmt_assign_role_to_group_request_t;
 typedef struct axiam_mgmt_assign_role_to_service_account_request axiam_mgmt_assign_role_to_service_account_request_t;
@@ -1867,6 +1947,7 @@ typedef struct axiam_mgmt_certificate axiam_mgmt_certificate_t;
 typedef struct axiam_mgmt_certificate_policy axiam_mgmt_certificate_policy_t;
 typedef struct axiam_mgmt_cimd_policy axiam_mgmt_cimd_policy_t;
 typedef struct axiam_mgmt_compliance_report_entry axiam_mgmt_compliance_report_entry_t;
+typedef struct axiam_mgmt_consent_client_info axiam_mgmt_consent_client_info_t;
 typedef struct axiam_mgmt_consent_view axiam_mgmt_consent_view_t;
 typedef struct axiam_mgmt_create_ca_certificate_request axiam_mgmt_create_ca_certificate_request_t;
 typedef struct axiam_mgmt_create_certificate_request axiam_mgmt_create_certificate_request_t;
@@ -1897,6 +1978,7 @@ typedef struct axiam_mgmt_directory_link_result axiam_mgmt_directory_link_result
 typedef struct axiam_mgmt_directory_sync_status axiam_mgmt_directory_sync_status_t;
 typedef struct axiam_mgmt_email_config axiam_mgmt_email_config_t;
 typedef struct axiam_mgmt_email_config_override axiam_mgmt_email_config_override_t;
+typedef struct axiam_mgmt_email_template_view axiam_mgmt_email_template_view_t;
 typedef struct axiam_mgmt_email_test_result axiam_mgmt_email_test_result_t;
 typedef struct axiam_mgmt_email_verification_policy axiam_mgmt_email_verification_policy_t;
 typedef struct axiam_mgmt_encrypt_request axiam_mgmt_encrypt_request_t;
@@ -1984,6 +2066,7 @@ typedef struct axiam_mgmt_service_account_created_response axiam_mgmt_service_ac
 typedef struct axiam_mgmt_service_account_response axiam_mgmt_service_account_response_t;
 typedef struct axiam_mgmt_session_response axiam_mgmt_session_response_t;
 typedef struct axiam_mgmt_set_directory_config axiam_mgmt_set_directory_config_t;
+typedef struct axiam_mgmt_set_email_template_request axiam_mgmt_set_email_template_request_t;
 typedef struct axiam_mgmt_set_mtls_trust_anchor axiam_mgmt_set_mtls_trust_anchor_t;
 typedef struct axiam_mgmt_set_org_email_config axiam_mgmt_set_org_email_config_t;
 typedef struct axiam_mgmt_set_org_settings axiam_mgmt_set_org_settings_t;
@@ -2029,6 +2112,13 @@ typedef struct axiam_mgmt_webhook_response axiam_mgmt_webhook_response_t;
  * change was not me, lock the account".
  */
 struct axiam_mgmt_account_lock_report {
+    /**
+     * The address changes of the seven days before the report, oldest first (#1102), at
+     * most 50. For the reviewer to read; the unlock takes no address from it. Empty for a
+     * report filed before schema v148. Optional.
+     */
+    axiam_mgmt_address_change_t **address_history;
+    size_t address_history_count; /**< Entries in `address_history`. */
     /**
      * The email change the report is about.
      */
@@ -2186,6 +2276,35 @@ struct axiam_mgmt_add_service_account_member_request {
  * and there is never a question of which half you own.
  */
 void axiam_mgmt_add_service_account_member_request_free(axiam_mgmt_add_service_account_member_request_t *value);
+
+/**
+ * One address change, as copied onto a report when it was filed (#1102). Taken from the
+ * email-change notices, which are recorded only for a change away from a **verified**
+ * address: every `old_email` here was verified, and a change away from an unverified
+ * address is not listed.
+ */
+struct axiam_mgmt_address_change {
+    /**
+     * When the change was made.
+     */
+    char *changed_at;
+    /**
+     * The address the change wrote.
+     */
+    char *new_email;
+    /**
+     * The verified address the account had before the change.
+     */
+    char *old_email;
+};
+
+/**
+ * Free a AddressChange and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_address_change_free(axiam_mgmt_address_change_t *value);
 
 /**
  * API-based provider configuration (SendGrid, Postmark, Resend, Brevo). `api_key` follows
@@ -2824,6 +2943,10 @@ struct axiam_mgmt_compliance_report_entry {
      */
     char *aaguid;
     /**
+     * The signature algorithm, by name; an open set, absent while unrecorded. Optional.
+     */
+    char *algorithm;
+    /**
      * The server's `authenticator_name` field. Optional.
      */
     char *authenticator_name;
@@ -2860,6 +2983,39 @@ struct axiam_mgmt_compliance_report_entry {
  * and there is never a question of which half you own.
  */
 void axiam_mgmt_compliance_report_entry_free(axiam_mgmt_compliance_report_entry_t *value);
+
+/**
+ * What a consent screen may show about a client.
+ */
+struct axiam_mgmt_consent_client_info {
+    /**
+     * The server's `client_id` field.
+     */
+    char *client_id;
+    /**
+     * The registered name, without control or direction characters and at most 100
+     * characters. A self-registered client chose it itself.
+     */
+    char *name;
+    /**
+     * The origin of the registered redirect URI matching `redirect_uri`, or every
+     * registered origin when none matches or none was given.
+     */
+    char **redirect_origins;
+    size_t redirect_origins_count; /**< Entries in `redirect_origins`. */
+    /**
+     * `true` only for a client an administrator registered.
+     */
+    int verified;
+};
+
+/**
+ * Free a ConsentClientInfo and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_consent_client_info_free(axiam_mgmt_consent_client_info_t *value);
 
 /**
  * One consent record, as the subject sees it.
@@ -4037,6 +4193,13 @@ struct axiam_mgmt_directory_config {
      */
     axiam_mgmt_directory_kind_t kind;
     /**
+     * Days the sign-in links of an account are kept after the sync first found its entry
+     * gone. `0`: the next full run deletes them. The account is deactivated at once either
+     * way. Optional.
+     */
+    long link_deletion_grace_days;
+    int has_link_deletion_grace_days; /**< 1 when `link_deletion_grace_days` is set. */
+    /**
      * Upgrade an `ldap://` connection with StartTLS before any bind.
      */
     int start_tls;
@@ -4250,6 +4413,54 @@ struct axiam_mgmt_email_config_override {
 void axiam_mgmt_email_config_override_free(axiam_mgmt_email_config_override_t *value);
 
 /**
+ * The effective mail template of one kind, at one level.
+ */
+struct axiam_mgmt_email_template_view {
+    /**
+     * The server's `html_body` field.
+     */
+    char *html_body;
+    /**
+     * The server's `kind` field.
+     */
+    axiam_mgmt_template_kind_t kind;
+    /**
+     * The `{{name}}` placeholders this mail is given.
+     */
+    char **placeholders;
+    size_t placeholders_count; /**< Entries in `placeholders`. */
+    /**
+     * The placeholders a replacement must keep in both bodies.
+     */
+    char **required_placeholders;
+    size_t required_placeholders_count; /**< Entries in `required_placeholders`. */
+    /**
+     * The server's `source` field.
+     */
+    axiam_mgmt_template_source_t source;
+    /**
+     * The server's `subject` field.
+     */
+    char *subject;
+    /**
+     * The server's `text_body` field.
+     */
+    char *text_body;
+    /**
+     * When the stored texts were last saved; absent for the built-in. Optional.
+     */
+    char *updated_at;
+};
+
+/**
+ * Free a EmailTemplateView and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_email_template_view_free(axiam_mgmt_email_template_view_t *value);
+
+/**
  * What a test send did.
  */
 struct axiam_mgmt_email_test_result {
@@ -4280,11 +4491,14 @@ void axiam_mgmt_email_test_result_free(axiam_mgmt_email_test_result_t *value);
  */
 struct axiam_mgmt_email_verification_policy {
     /**
-     * The server's `email_verification_grace_period_hours` field.
+     * Stored and returned by the settings API, but not read by the server: the deployment's
+     * `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS` applies.
      */
     long email_verification_grace_period_hours;
     /**
-     * The server's `email_verification_required` field.
+     * Stored and returned by the settings API, but not read by the server: password sign-in
+     * refuses an unverified account after the deployment's
+     * `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS`, whatever this says.
      */
     int email_verification_required;
 };
@@ -5209,6 +5423,11 @@ void axiam_mgmt_mds_status_response_free(axiam_mgmt_mds_status_response_t *value
  */
 struct axiam_mgmt_mfa_method_response {
     /**
+     * The signature algorithm of a passkey or security key (`ES256`, `EdDSA`, `RS256`, …;
+     * an open set). Absent for TOTP and while unrecorded. Optional.
+     */
+    char *algorithm;
+    /**
      * The server's `created_at` field.
      */
     char *created_at;
@@ -5243,7 +5462,8 @@ void axiam_mgmt_mfa_method_response_free(axiam_mgmt_mfa_method_response_t *value
  */
 struct axiam_mgmt_mfa_policy {
     /**
-     * The server's `mfa_challenge_lifetime_secs` field.
+     * Stored and returned by the settings API, but not read by the server: the deployment's
+     * `AXIAM__AUTH__MFA_CHALLENGE_LIFETIME_SECS` applies.
      */
     long mfa_challenge_lifetime_secs;
     /**
@@ -5646,7 +5866,8 @@ void axiam_mgmt_network_segment_response_free(axiam_mgmt_network_segment_respons
  */
 struct axiam_mgmt_notification_policy {
     /**
-     * The server's `admin_notifications_enabled` field.
+     * Stored and returned by the settings API, but not read by the server: the tenant's
+     * notification rules decide what is mailed.
      */
     int admin_notifications_enabled;
 };
@@ -8181,6 +8402,11 @@ struct axiam_mgmt_service_account_response {
      */
     char *tenant_id;
     /**
+     * Set by a rotation of the secret: a token of this account issued in this second or
+     * before is refused. Absent while the secret was never rotated. Optional.
+     */
+    char *tokens_valid_after;
+    /**
      * The server's `updated_at` field.
      */
     char *updated_at;
@@ -8316,6 +8542,12 @@ struct axiam_mgmt_set_directory_config {
      */
     axiam_mgmt_directory_kind_t kind;
     /**
+     * Days the sign-in links of an account whose entry vanished are kept; `0` deletes them
+     * at the next full sync run. Defaults to 7. Optional.
+     */
+    long link_deletion_grace_days;
+    int has_link_deletion_grace_days; /**< 1 when `link_deletion_grace_days` is set. */
+    /**
      * Upgrade an `ldap://` connection with StartTLS before any bind.
      */
     int start_tls;
@@ -8350,6 +8582,32 @@ struct axiam_mgmt_set_directory_config {
  * and there is never a question of which half you own.
  */
 void axiam_mgmt_set_directory_config_free(axiam_mgmt_set_directory_config_t *value);
+
+/**
+ * The texts of a replacement template.
+ */
+struct axiam_mgmt_set_email_template_request {
+    /**
+     * The server's `html_body` field.
+     */
+    char *html_body;
+    /**
+     * The server's `subject` field.
+     */
+    char *subject;
+    /**
+     * The server's `text_body` field.
+     */
+    char *text_body;
+};
+
+/**
+ * Free a SetEmailTemplateRequest and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_set_email_template_request_free(axiam_mgmt_set_email_template_request_t *value);
 
 /**
  * Body for `PUT .../ca-certificates/{id}/mtls-trust-anchor`.
@@ -8408,11 +8666,13 @@ void axiam_mgmt_set_org_email_config_free(axiam_mgmt_set_org_email_config_t *val
  */
 struct axiam_mgmt_set_org_settings {
     /**
-     * The server's `access_token_lifetime_secs` field.
+     * Stored and returned by the settings API, but not read by the server: the deployment's
+     * `AXIAM__AUTH__ACCESS_TOKEN_LIFETIME_SECS` applies.
      */
     long access_token_lifetime_secs;
     /**
-     * The server's `admin_notifications_enabled` field.
+     * Stored and returned by the settings API, but not read by the server: the tenant's
+     * notification rules decide what is mailed.
      */
     int admin_notifications_enabled;
     /**
@@ -8459,11 +8719,14 @@ struct axiam_mgmt_set_org_settings {
      */
     char *dynamic_registration;
     /**
-     * The server's `email_verification_grace_period_hours` field.
+     * Stored and returned by the settings API, but not read by the server: the deployment's
+     * `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS` applies.
      */
     long email_verification_grace_period_hours;
     /**
-     * The server's `email_verification_required` field.
+     * Stored and returned by the settings API, but not read by the server: password sign-in
+     * refuses an unverified account after the deployment's
+     * `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS`, whatever this says.
      */
     int email_verification_required;
     /**
@@ -8496,7 +8759,8 @@ struct axiam_mgmt_set_org_settings {
      */
     long max_lockout_duration_secs;
     /**
-     * The server's `mfa_challenge_lifetime_secs` field.
+     * Stored and returned by the settings API, but not read by the server: the deployment's
+     * `AXIAM__AUTH__MFA_CHALLENGE_LIFETIME_SECS` applies.
      */
     long mfa_challenge_lifetime_secs;
     /**
@@ -8533,7 +8797,8 @@ struct axiam_mgmt_set_org_settings {
     axiam_mgmt_refresh_reuse_response_t refresh_reuse_response;
     int has_refresh_reuse_response; /**< 1 when `refresh_reuse_response` is set. */
     /**
-     * The server's `refresh_token_lifetime_secs` field.
+     * Stored and returned by the settings API, but not read by the server: the deployment's
+     * `AXIAM__AUTH__REFRESH_TOKEN_LIFETIME_SECS` applies.
      */
     long refresh_token_lifetime_secs;
     /**
@@ -9038,12 +9303,14 @@ void axiam_mgmt_tenant_free(axiam_mgmt_tenant_t *value);
  */
 struct axiam_mgmt_tenant_settings_override {
     /**
-     * The server's `access_token_lifetime_secs` field. Optional.
+     * Stored and returned by the settings API, but not read by the server: the deployment's
+     * `AXIAM__AUTH__ACCESS_TOKEN_LIFETIME_SECS` applies. Optional.
      */
     long access_token_lifetime_secs;
     int has_access_token_lifetime_secs; /**< 1 when `access_token_lifetime_secs` is set. */
     /**
-     * The server's `admin_notifications_enabled` field. Optional.
+     * Stored and returned by the settings API, but not read by the server: the tenant's
+     * notification rules decide what is mailed. Optional.
      */
     int admin_notifications_enabled;
     int has_admin_notifications_enabled; /**< 1 when `admin_notifications_enabled` is set. */
@@ -9091,12 +9358,15 @@ struct axiam_mgmt_tenant_settings_override {
      */
     char *dynamic_registration;
     /**
-     * The server's `email_verification_grace_period_hours` field. Optional.
+     * Stored and returned by the settings API, but not read by the server: the deployment's
+     * `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS` applies. Optional.
      */
     long email_verification_grace_period_hours;
     int has_email_verification_grace_period_hours; /**< 1 when `email_verification_grace_period_hours` is set. */
     /**
-     * The server's `email_verification_required` field. Optional.
+     * Stored and returned by the settings API, but not read by the server: password sign-in
+     * refuses an unverified account after the deployment's
+     * `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS`, whatever this says. Optional.
      */
     int email_verification_required;
     int has_email_verification_required; /**< 1 when `email_verification_required` is set. */
@@ -9136,7 +9406,8 @@ struct axiam_mgmt_tenant_settings_override {
     long max_lockout_duration_secs;
     int has_max_lockout_duration_secs; /**< 1 when `max_lockout_duration_secs` is set. */
     /**
-     * The server's `mfa_challenge_lifetime_secs` field. Optional.
+     * Stored and returned by the settings API, but not read by the server: the deployment's
+     * `AXIAM__AUTH__MFA_CHALLENGE_LIFETIME_SECS` applies. Optional.
      */
     long mfa_challenge_lifetime_secs;
     int has_mfa_challenge_lifetime_secs; /**< 1 when `mfa_challenge_lifetime_secs` is set. */
@@ -9173,7 +9444,8 @@ struct axiam_mgmt_tenant_settings_override {
     axiam_mgmt_refresh_reuse_response_t refresh_reuse_response;
     int has_refresh_reuse_response; /**< 1 when `refresh_reuse_response` is set. */
     /**
-     * The server's `refresh_token_lifetime_secs` field. Optional.
+     * Stored and returned by the settings API, but not read by the server: the deployment's
+     * `AXIAM__AUTH__REFRESH_TOKEN_LIFETIME_SECS` applies. Optional.
      */
     long refresh_token_lifetime_secs;
     int has_refresh_token_lifetime_secs; /**< 1 when `refresh_token_lifetime_secs` is set. */
@@ -9358,11 +9630,13 @@ void axiam_mgmt_token_exchange_trust_response_free(axiam_mgmt_token_exchange_tru
  */
 struct axiam_mgmt_token_policy {
     /**
-     * The server's `access_token_lifetime_secs` field.
+     * Stored and returned by the settings API, but not read by the server: the deployment's
+     * `AXIAM__AUTH__ACCESS_TOKEN_LIFETIME_SECS` applies.
      */
     long access_token_lifetime_secs;
     /**
-     * The server's `refresh_token_lifetime_secs` field.
+     * Stored and returned by the settings API, but not read by the server: the deployment's
+     * `AXIAM__AUTH__REFRESH_TOKEN_LIFETIME_SECS` applies.
      */
     long refresh_token_lifetime_secs;
 };
@@ -9505,6 +9779,11 @@ struct axiam_mgmt_update_directory_config {
      */
     axiam_mgmt_directory_kind_t kind;
     int has_kind; /**< 1 when `kind` is set. */
+    /**
+     * See [`SetDirectoryConfig::link_deletion_grace_days`]. Optional.
+     */
+    long link_deletion_grace_days;
+    int has_link_deletion_grace_days; /**< 1 when `link_deletion_grace_days` is set. */
     /**
      * See [`SetDirectoryConfig::start_tls`]. Optional.
      */
@@ -11082,6 +11361,23 @@ typedef struct axiam_mgmt_consent_view_list {
  * Free a list of ConsentView objects and every item in it. Safe to pass NULL.
  */
 void axiam_mgmt_consent_view_list_free(axiam_mgmt_consent_view_list_t *list);
+
+/**
+ * A plain list of EmailTemplateView objects.
+ *
+ * This is what a BARE-ARRAY endpoint returns. 27.4 rule 4 is explicit that such a response
+ * MUST NOT be modelled as a page: there is no `total`, no offset and no next page, and
+ * dressing it as one would invite a caller to walk something that has already ended.
+ */
+typedef struct axiam_mgmt_email_template_view_list {
+    axiam_mgmt_email_template_view_t **items; /**< Every item the server returned. */
+    size_t count;              /**< How many. */
+} axiam_mgmt_email_template_view_list_t;
+
+/**
+ * Free a list of EmailTemplateView objects and every item in it. Safe to pass NULL.
+ */
+void axiam_mgmt_email_template_view_list_free(axiam_mgmt_email_template_view_list_t *list);
 
 /**
  * A plain list of FederationLinkResponse objects.

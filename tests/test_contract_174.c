@@ -437,7 +437,7 @@ static void test_webauthn_register_finish_sends_current_password_only_when_given
 
 /* ---- the operation count ---------------------------------------------------- */
 
-static void test_the_registry_declares_207_operations(void) {
+static void test_the_registry_declares_216_operations(void) {
     /* The generated suite counts one case per operation; this pins the registry total the
      * 1.74 surface is generated from. */
     FILE *f = fopen(AXIAM_REPO_ROOT "/management-registry.json", "rb");
@@ -453,7 +453,7 @@ static void test_the_registry_declares_207_operations(void) {
     cJSON *reg = cJSON_Parse(buf);
     free(buf);
     TEST_ASSERT_NOT_NULL(reg);
-    TEST_ASSERT_EQUAL_INT(207, (int) cJSON_GetObjectItemCaseSensitive(reg, "operation_count")->valuedouble);
+    TEST_ASSERT_EQUAL_INT(216, (int) cJSON_GetObjectItemCaseSensitive(reg, "operation_count")->valuedouble);
     cJSON_Delete(reg);
 }
 
@@ -478,6 +478,6 @@ int main(void) {
     RUN_TEST(test_mfa_confirm_sends_current_password_only_when_given);
     RUN_TEST(test_mfa_confirm_does_not_echo_a_rejected_password);
     RUN_TEST(test_webauthn_register_finish_sends_current_password_only_when_given);
-    RUN_TEST(test_the_registry_declares_207_operations);
+    RUN_TEST(test_the_registry_declares_216_operations);
     return UNITY_END();
 }

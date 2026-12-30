@@ -26,6 +26,8 @@ axiam_mgmt_add_member_request_t *axiam_mgmt_add_member_request_parse(const cJSON
 cJSON *axiam_mgmt_add_member_request_build(const axiam_mgmt_add_member_request_t *value);
 axiam_mgmt_add_service_account_member_request_t *axiam_mgmt_add_service_account_member_request_parse(const cJSON *src);
 cJSON *axiam_mgmt_add_service_account_member_request_build(const axiam_mgmt_add_service_account_member_request_t *value);
+axiam_mgmt_address_change_t *axiam_mgmt_address_change_parse(const cJSON *src);
+cJSON *axiam_mgmt_address_change_build(const axiam_mgmt_address_change_t *value);
 axiam_mgmt_api_provider_config_t *axiam_mgmt_api_provider_config_parse(const cJSON *src);
 cJSON *axiam_mgmt_api_provider_config_build(const axiam_mgmt_api_provider_config_t *value);
 axiam_mgmt_assign_role_to_group_request_t *axiam_mgmt_assign_role_to_group_request_parse(const cJSON *src);
@@ -51,6 +53,8 @@ axiam_mgmt_cimd_policy_t *axiam_mgmt_cimd_policy_parse(const cJSON *src);
 cJSON *axiam_mgmt_cimd_policy_build(const axiam_mgmt_cimd_policy_t *value);
 axiam_mgmt_compliance_report_entry_t *axiam_mgmt_compliance_report_entry_parse(const cJSON *src);
 cJSON *axiam_mgmt_compliance_report_entry_build(const axiam_mgmt_compliance_report_entry_t *value);
+axiam_mgmt_consent_client_info_t *axiam_mgmt_consent_client_info_parse(const cJSON *src);
+cJSON *axiam_mgmt_consent_client_info_build(const axiam_mgmt_consent_client_info_t *value);
 axiam_mgmt_consent_view_t *axiam_mgmt_consent_view_parse(const cJSON *src);
 cJSON *axiam_mgmt_consent_view_build(const axiam_mgmt_consent_view_t *value);
 axiam_mgmt_create_ca_certificate_request_t *axiam_mgmt_create_ca_certificate_request_parse(const cJSON *src);
@@ -119,6 +123,8 @@ axiam_mgmt_email_config_t *axiam_mgmt_email_config_parse(const cJSON *src);
 cJSON *axiam_mgmt_email_config_build(const axiam_mgmt_email_config_t *value);
 axiam_mgmt_email_config_override_t *axiam_mgmt_email_config_override_parse(const cJSON *src);
 cJSON *axiam_mgmt_email_config_override_build(const axiam_mgmt_email_config_override_t *value);
+axiam_mgmt_email_template_view_t *axiam_mgmt_email_template_view_parse(const cJSON *src);
+cJSON *axiam_mgmt_email_template_view_build(const axiam_mgmt_email_template_view_t *value);
 axiam_mgmt_email_test_result_t *axiam_mgmt_email_test_result_parse(const cJSON *src);
 cJSON *axiam_mgmt_email_test_result_build(const axiam_mgmt_email_test_result_t *value);
 axiam_mgmt_email_verification_policy_t *axiam_mgmt_email_verification_policy_parse(const cJSON *src);
@@ -300,6 +306,8 @@ cJSON *axiam_mgmt_session_response_build(const axiam_mgmt_session_response_t *va
 axiam_mgmt_set_directory_config_t *axiam_mgmt_set_directory_config_parse(const cJSON *src);
 cJSON *axiam_mgmt_set_directory_config_build(const axiam_mgmt_set_directory_config_t *value);
 const char *axiam_mgmt_set_directory_config_unsendable(const axiam_mgmt_set_directory_config_t *value);
+axiam_mgmt_set_email_template_request_t *axiam_mgmt_set_email_template_request_parse(const cJSON *src);
+cJSON *axiam_mgmt_set_email_template_request_build(const axiam_mgmt_set_email_template_request_t *value);
 axiam_mgmt_set_mtls_trust_anchor_t *axiam_mgmt_set_mtls_trust_anchor_parse(const cJSON *src);
 cJSON *axiam_mgmt_set_mtls_trust_anchor_build(const axiam_mgmt_set_mtls_trust_anchor_t *value);
 axiam_mgmt_set_org_email_config_t *axiam_mgmt_set_org_email_config_parse(const cJSON *src);
@@ -5820,6 +5828,272 @@ axiam_error_kind_t axiam_email_config_test_tenant(axiam_client_t *c, const axiam
     return AXIAM_OK;
 }
 
+axiam_error_kind_t axiam_email_templates_list_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, axiam_mgmt_email_template_view_list_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    const char *path_names[1];
+    const char *path_values[1];
+    path_names[0] = "org_id";
+    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-templates", path_names, path_values, 1);
+    if (!path) {
+        /*
+         * A NULL path means an identifier was missing -- almost always the implicit
+         * org/tenant id on a client that was never given one. Reporting it names what to
+         * fix; sending an empty path segment would surface as an undiagnosable 404.
+         */
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.list_org: missing an organization or tenant id -- configure one on the client or pass a scope (27.4 rule 3)");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.list_org", "GET", "/api/v1/organizations/{org_id}/email-templates", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_email_template_view_list_t *result = (axiam_mgmt_email_template_view_list_t *) calloc(1, sizeof(*result));
+    if (!result) { cJSON_Delete(json); return AXIAM_ERR_NETWORK; }
+    size_t n = cJSON_IsArray(json) ? (size_t) cJSON_GetArraySize(json) : 0;
+    if (n > 0) {
+        result->items = (axiam_mgmt_email_template_view_t **) calloc(n, sizeof(axiam_mgmt_email_template_view_t *));
+        if (!result->items) { axiam_mgmt_email_template_view_list_free(result); cJSON_Delete(json); return AXIAM_ERR_NETWORK; }
+        for (size_t i = 0; i < n; i++)
+            result->items[i] = axiam_mgmt_email_template_view_parse(cJSON_GetArrayItem(json, (int) i));
+        result->count = n;
+    }
+    cJSON_Delete(json);
+    if (out) *out = result;
+    else axiam_mgmt_email_template_view_list_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_get_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *kind, axiam_mgmt_email_template_view_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    const char *path_names[2];
+    const char *path_values[2];
+    path_names[0] = "org_id";
+    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_names[1] = "kind";
+    path_values[1] = kind;
+    char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-templates/{kind}", path_names, path_values, 2);
+    if (!path) {
+        /*
+         * A NULL path means an identifier was missing -- almost always the implicit
+         * org/tenant id on a client that was never given one. Reporting it names what to
+         * fix; sending an empty path segment would surface as an undiagnosable 404.
+         */
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.get_org: missing an organization or tenant id -- configure one on the client or pass a scope (27.4 rule 3)");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.get_org", "GET", "/api/v1/organizations/{org_id}/email-templates/{kind}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_email_template_view_t *result = axiam_mgmt_email_template_view_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.get_org: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_email_template_view_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_set_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *kind, const axiam_mgmt_set_email_template_request_t *body, axiam_mgmt_email_template_view_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    const char *path_names[2];
+    const char *path_values[2];
+    path_names[0] = "org_id";
+    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_names[1] = "kind";
+    path_values[1] = kind;
+    char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-templates/{kind}", path_names, path_values, 2);
+    if (!path) {
+        /*
+         * A NULL path means an identifier was missing -- almost always the implicit
+         * org/tenant id on a client that was never given one. Reporting it names what to
+         * fix; sending an empty path segment would surface as an undiagnosable 404.
+         */
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.set_org: missing an organization or tenant id -- configure one on the client or pass a scope (27.4 rule 3)");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = axiam_mgmt_render(axiam_mgmt_set_email_template_request_build(body));
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.set_org", "PUT", "/api/v1/organizations/{org_id}/email-templates/{kind}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_email_template_view_t *result = axiam_mgmt_email_template_view_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.set_org: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_email_template_view_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_delete_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *kind, axiam_error_t *err) {
+    const char *path_names[2];
+    const char *path_values[2];
+    path_names[0] = "org_id";
+    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_names[1] = "kind";
+    path_values[1] = kind;
+    char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-templates/{kind}", path_names, path_values, 2);
+    if (!path) {
+        /*
+         * A NULL path means an identifier was missing -- almost always the implicit
+         * org/tenant id on a client that was never given one. Reporting it names what to
+         * fix; sending an empty path segment would surface as an undiagnosable 404.
+         */
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.delete_org: missing an organization or tenant id -- configure one on the client or pass a scope (27.4 rule 3)");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.delete_org", "DELETE", "/api/v1/organizations/{org_id}/email-templates/{kind}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    cJSON_Delete(json);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_list_tenant(axiam_client_t *c, const char *tenant_id, axiam_mgmt_email_template_view_list_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    const char *path_names[1];
+    const char *path_values[1];
+    path_names[0] = "tenant_id";
+    path_values[0] = tenant_id;
+    char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-templates", path_names, path_values, 1);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.list_tenant: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.list_tenant", "GET", "/api/v1/tenants/{tenant_id}/email-templates", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_email_template_view_list_t *result = (axiam_mgmt_email_template_view_list_t *) calloc(1, sizeof(*result));
+    if (!result) { cJSON_Delete(json); return AXIAM_ERR_NETWORK; }
+    size_t n = cJSON_IsArray(json) ? (size_t) cJSON_GetArraySize(json) : 0;
+    if (n > 0) {
+        result->items = (axiam_mgmt_email_template_view_t **) calloc(n, sizeof(axiam_mgmt_email_template_view_t *));
+        if (!result->items) { axiam_mgmt_email_template_view_list_free(result); cJSON_Delete(json); return AXIAM_ERR_NETWORK; }
+        for (size_t i = 0; i < n; i++)
+            result->items[i] = axiam_mgmt_email_template_view_parse(cJSON_GetArrayItem(json, (int) i));
+        result->count = n;
+    }
+    cJSON_Delete(json);
+    if (out) *out = result;
+    else axiam_mgmt_email_template_view_list_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_get_tenant(axiam_client_t *c, const char *tenant_id, const char *kind, axiam_mgmt_email_template_view_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    const char *path_names[2];
+    const char *path_values[2];
+    path_names[0] = "tenant_id";
+    path_values[0] = tenant_id;
+    path_names[1] = "kind";
+    path_values[1] = kind;
+    char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-templates/{kind}", path_names, path_values, 2);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.get_tenant: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.get_tenant", "GET", "/api/v1/tenants/{tenant_id}/email-templates/{kind}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_email_template_view_t *result = axiam_mgmt_email_template_view_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.get_tenant: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_email_template_view_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_set_tenant(axiam_client_t *c, const char *tenant_id, const char *kind, const axiam_mgmt_set_email_template_request_t *body, axiam_mgmt_email_template_view_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    const char *path_names[2];
+    const char *path_values[2];
+    path_names[0] = "tenant_id";
+    path_values[0] = tenant_id;
+    path_names[1] = "kind";
+    path_values[1] = kind;
+    char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-templates/{kind}", path_names, path_values, 2);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.set_tenant: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = axiam_mgmt_render(axiam_mgmt_set_email_template_request_build(body));
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.set_tenant", "PUT", "/api/v1/tenants/{tenant_id}/email-templates/{kind}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_email_template_view_t *result = axiam_mgmt_email_template_view_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.set_tenant: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_email_template_view_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_delete_tenant(axiam_client_t *c, const char *tenant_id, const char *kind, axiam_error_t *err) {
+    const char *path_names[2];
+    const char *path_values[2];
+    path_names[0] = "tenant_id";
+    path_values[0] = tenant_id;
+    path_names[1] = "kind";
+    path_values[1] = kind;
+    char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-templates/{kind}", path_names, path_values, 2);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.delete_tenant: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.delete_tenant", "DELETE", "/api/v1/tenants/{tenant_id}/email-templates/{kind}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    cJSON_Delete(json);
+    return AXIAM_OK;
+}
+
 axiam_error_kind_t axiam_directory_get(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, axiam_mgmt_directory_config_t **out, axiam_error_t *err) {
     if (out) *out = NULL;
     const char *path_names[1];
@@ -8724,6 +8998,41 @@ axiam_error_kind_t axiam_privacy_list_consents(axiam_client_t *c, axiam_mgmt_con
     cJSON_Delete(json);
     if (out) *out = result;
     else axiam_mgmt_consent_view_list_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_privacy_get_oidc_consent_client(axiam_client_t *c, const char *client_id, const char *redirect_uri, axiam_mgmt_consent_client_info_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    char *path = axiam_mgmt_path("/api/v1/account/consents/oidc-client", NULL, NULL, 0);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "privacy.get_oidc_consent_client: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    const char *q_names[2];
+    const char *q_values[2];
+    q_names[0] = "client_id"; q_values[0] = client_id;
+    q_names[1] = "redirect_uri"; q_values[1] = redirect_uri;
+    path = axiam_mgmt_query(path, q_names, q_values, 2);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "privacy.get_oidc_consent_client: out of memory");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "privacy.get_oidc_consent_client", "GET", "/api/v1/account/consents/oidc-client", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_consent_client_info_t *result = axiam_mgmt_consent_client_info_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "privacy.get_oidc_consent_client: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_consent_client_info_free(result);
     return AXIAM_OK;
 }
 

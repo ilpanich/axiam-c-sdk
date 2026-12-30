@@ -6,11 +6,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added: the management surface of contract 1.76 (AXIAM 1.9.0)
+
+- Re-vendored `CONTRACT.md` (1.76), `openapi.json` and `management-registry.json` and regenerated
+  the §27 layer: 216 operations in 30 namespaces. New: `axiam_email_templates_*()` (eight
+  operations) and `axiam_privacy_get_oidc_consent_client()`. They need AXIAM 1.9.0.
+- New optional members: `tokens_valid_after` (service account), `address_history` (account-lock
+  report; empty when the server sends none), `link_deletion_grace_days` (directory configuration,
+  set and update) and `algorithm` (MFA method, compliance report entry).
+- **Upgrade note, recompile required:** `axiam_mgmt_account_lock_report_t`,
+  `..._directory_config_t`, `..._set_directory_config_t`, `..._update_directory_config_t`,
+  `..._service_account_response_t`, `..._mfa_method_response_t` and
+  `..._compliance_report_entry_t` grew, and the generator places a member by name, not at the
+  end. The SONAME is `libaxiam.so.6`, the one this unreleased version already has.
+
 ### Changed
 
 - Re-vendored `openapi.json` and `management-registry.json`. The spec gains the browser-only
   `POST /oauth2/authorize/logout`, AXIAM's own sign-out confirmation, which no SDK operation calls.
-  The SDK's API and `CONTRACT.md` (1.75) are unchanged.
+  That re-vendor changed neither the SDK's API nor `CONTRACT.md`; the one below replaces both.
 
 ### Fixed: the reactor refuses a nonce it cannot record (H-048, CONTRACT §22)
 
