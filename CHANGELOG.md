@@ -38,6 +38,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `realloc` cannot extend a block in place. A 16 MiB body took about 6 s under AddressSanitizer
   (past the 20 s client timeout on a busy machine). The buffer now doubles.
 
+### Fixed: single-use tokens in URLs, and discovery (CONTRACT §12.1, §16.2)
+
+- `privacy.cancel_delete` is no longer retried and goes on a fresh connection: a retry reported
+  a used token although the first request had worked. Its `401` starts no refresh either.
+- The error of `cancel_delete`, `download_export` and `password_reset_context` no longer repeats
+  a custom transport's text when that names the URL or the token.
+- No bearer token goes with a request for a `/.well-known/` document.
+
 ### Fixed: a broker port that is not a number is refused (CONTRACT §8b)
 
 - **Upgrade note:** `axiam_amqps_endpoint()` read the port with `atoi`, so `amqps://host:99x`

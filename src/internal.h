@@ -191,6 +191,10 @@ extern long long axiam_reactor_timeout_limit;
 /** With `discard_body` the transport keeps only this much of a body (a JSON error envelope). */
 #define AXIAM_DISCARD_BODY_KEEP_BYTES ((size_t)64 * 1024)
 
+/** §12.1 rule 3 "A secret in a URL": a transport may quote the URL, or the token, in its own
+ *  message, which becomes the error text. Replaces such a message. */
+void axiam_scrub_transport_msg(axiam_http_response_t *resp, const char *token);
+
 /** axiam_client_send_raw() with its own response-size bound (0: the default). With `raw_body`
  *  the answer is data for the caller, not JSON, and any media type is accepted. */
 int axiam_client_send_raw_capped(axiam_client_t *c, unsigned long made_under,

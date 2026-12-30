@@ -13,6 +13,7 @@
 
 #include "axiam/client.h"
 #include "axiam/management.h"
+#include "axiam/management_ops.h"
 #include "axiam/oidc.h"
 #include "internal.h"
 #include "unity.h"
@@ -24,6 +25,7 @@ typedef struct {
     int fd;
     int port;
     char location[128]; /* where a GET is sent; empty: this is the target */
+    int fail;           /* a GET: 1 is dropped unanswered, 2 is never answered */
     atomic_int requests;
     pthread_t thread;
 } server_t;
@@ -54,6 +56,11 @@ static void *serve(void *arg) {
         if (read_request(cfd, buf, sizeof buf)) {
             atomic_fetch_add(&s->requests, 1);
             char resp[512];
+            if (s->fail && strncmp(buf, "GET ", 4) == 0) {
+                if (s->fail == 2) sleep(1); /* longer than the client's timeout */
+                close(cfd);
+                continue;
+            }
             if (s->location[0] && strncmp(buf, "GET ", 4) == 0) {
                 snprintf(resp, sizeof resp,
                          "HTTP/1.1 302 Found\r\nLocation: %s\r\nContent-Length: 0\r\n"
@@ -137,8 +144,47 @@ static void test_a_redirected_read_is_not_followed(void) {
     }
 }
 
+/* §12.1 rule 3 "A secret in a URL", over libcurl: dropped, timed out and refused. */
+static void test_no_libcurl_error_shows_a_token_from_a_url(void) {
+    server_t origin = {0};
+    start(&origin);
+    char base[64], token[32];
+    snprintf(base, sizeof base, "http://127.0.0.1:%d", origin.port);
+    snprintf(token, sizeof token, "tk%dx", origin.port);
+    axiam_client_config_t *cfg = axiam_client_config_new();
+    axiam_client_config_set_base_url(cfg, base);
+    axiam_client_config_set_tenant_slug(cfg, "acme");
+    axiam_client_config_set_timeout_ms(cfg, 300);
+    axiam_client_config_set_retry_enabled(cfg, 0);
+    axiam_error_t err;
+    axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_client_config_free(cfg);
+    TEST_ASSERT_NOT_NULL(c);
+    axiam_login_result_t login;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_login(c, "a@example.test", token, &login, &err));
+    axiam_login_result_dispose(&login);
+    axiam_sensitive_t *secret = axiam_sensitive_new(token);
+    for (int mode = 1; mode <= 3; mode++) {
+        if (mode == 3) stop(&origin); /* refused */
+        else origin.fail = mode;
+        axiam_mgmt_bytes_t *bytes = NULL;
+        axiam_password_reset_context_t context;
+        TEST_ASSERT_NOT_EQUAL_INT(AXIAM_OK,
+                                  axiam_privacy_download_export(c, token, &bytes, &err));
+        TEST_ASSERT_NULL(strstr(err.message, token));
+        TEST_ASSERT_NOT_EQUAL_INT(AXIAM_OK, axiam_privacy_cancel_delete(c, token, &err));
+        TEST_ASSERT_NULL(strstr(err.message, token));
+        TEST_ASSERT_NOT_EQUAL_INT(AXIAM_OK,
+                                  axiam_password_reset_context(c, secret, &context, &err));
+        TEST_ASSERT_NULL(strstr(err.message, token));
+    }
+    axiam_sensitive_free(secret);
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_a_redirected_read_is_not_followed);
+    RUN_TEST(test_no_libcurl_error_shows_a_token_from_a_url);
     return UNITY_END();
 }

@@ -439,15 +439,18 @@ static axiam_error_kind_t send_request(axiam_client_t *c,
      * A GET is retried the §16 way (contract 1.59 R-30): the client's switch decides
      * whether at all, §16.3 which failures (transport, 408, 429, 5xx -- never a 409 or
      * another 4xx), and §16.1 the wait (full-jitter backoff, `Retry-After` as a floor). */
-    /* The GET of an export is single-use (`privacy.download_export`): never retried, or a broken
-     * transfer would come back as the 404 of a spent link (§27.8). */
-    int retryable = strcmp(method, "GET") == 0 && !out_bytes;
+    /* §16.2: two GETs spend a single-use token. Neither is retried, and each goes on a fresh
+     * connection, which the transport does for a GET that names its own response bound. */
+    int spends_token = strcmp(method, "GET") == 0 &&
+                       (out_bytes || strcmp(operation, "privacy.cancel_delete") == 0);
+    int retryable = strcmp(method, "GET") == 0 && !spends_token;
     int attempts = (retryable && c->retry_enabled) ? AXIAM_RETRY_MAX_ATTEMPTS : 1;
 
     axiam_error_kind_t kind = AXIAM_ERR_NETWORK;
 
     /* An export is a whole archive, far past an ordinary JSON body. */
-    size_t max_response = out_bytes ? AXIAM_MAX_EXPORT_RESPONSE_BYTES : 0;
+    size_t max_response = out_bytes ? AXIAM_MAX_EXPORT_RESPONSE_BYTES
+                                    : spends_token ? AXIAM_MAX_RESPONSE_BYTES : 0;
 
     unsigned long sent_under = axiam_client_generation(c);
     unsigned long made_under = axiam_client_epoch(c);
@@ -483,12 +486,12 @@ static axiam_error_kind_t send_request(axiam_client_t *c,
                                         : AXIAM_TELEMETRY_FAILURE);
 
         if (rc != 0 || status == 0) {
-            /* §27.8: the path of download_export is its token, which no error may hold, and
-             * a transport may quote the URL in its own message. */
-            const char *msg = resp.transport_msg ? resp.transport_msg : "network failure";
-            if (out_bytes && strstr(msg, "/export/"))
-                msg = "network failure (the transport's message named the request URL)";
-            axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err, msg);
+            if (spends_token) {
+                const char *token = strstr(path, "token=");
+                axiam_scrub_transport_msg(&resp, token ? token + 6 : strrchr(path, '/') + 1);
+            }
+            axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
+                            resp.transport_msg ? resp.transport_msg : "network failure");
             kind = AXIAM_ERR_NETWORK;
             /* A body past the size cap is not a transient failure: the server answered (and a
              * single-use download is already consumed), so repeating it only repeats the cost. */

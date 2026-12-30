@@ -555,8 +555,10 @@ static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
      * bearer of the session before it; the bundled transport leaves its cookies out as well.
      * The cookies of a transport of the caller's own are out of the SDK's reach. */
     int signin = signing_in && signing_in->client == c;
+    /* §12.1 rule 3: a /.well-known/ document is public, so no bearer goes with it. */
+    int public_document = strncmp(path, "/.well-known/", 13) == 0;
     axiam_kv_t *headers = build_headers(c, state_changing && !oauth2 && !signin, body != NULL,
-                                        oauth2 || signin);
+                                        oauth2 || public_document || signin);
     if (oauth2)
         headers = axiam_kv_append(headers, "Cookie", ""); /* withhold the jar */
     if (if_none_match) headers = axiam_kv_append(headers, "If-None-Match", if_none_match);
@@ -600,6 +602,17 @@ static int transport_once(axiam_client_t *c, const char *method, const char *pat
 int axiam_client_send_raw(axiam_client_t *c, const char *method, const char *path,
                           const char *body, axiam_http_response_t *resp) {
     return transport_once(c, method, path, body, 1, resp);
+}
+
+void axiam_scrub_transport_msg(axiam_http_response_t *resp, const char *token) {
+    const char *msg = resp->transport_msg;
+    if (!msg) return;
+    if (!(token && *token && strstr(msg, token)) && !strstr(msg, "token=") &&
+        !strstr(msg, "/export/"))
+        return;
+    free(resp->transport_msg);
+    /* NULL reads as "network failure" wherever the message is used. */
+    resp->transport_msg = axiam_strdup0("network failure (the transport's message held a secret)");
 }
 
 int axiam_client_send_raw_capped(axiam_client_t *c, unsigned long made_under,
@@ -2286,7 +2299,7 @@ int axiam_client_carries_proof(const char *path, const char *body) {
                                           "\"state_token\"", "\"setup_token\""};
     /* Operations whose `code` and `state` are spent by one attempt. */
     static const char *const PATHS[] = {"/oidc/callback", "/oauth2/callback",
-                                        "/federation/handoff"};
+                                        "/federation/handoff", "/account/delete/cancel"};
     for (size_t i = 0; path && i < sizeof(PATHS) / sizeof(PATHS[0]); i++)
         if (strstr(path, PATHS[i])) return 1;
     for (size_t i = 0; body && i < sizeof(MEMBERS) / sizeof(MEMBERS[0]); i++)

@@ -11,6 +11,7 @@
 #include "axiam/management_helpers.h"
 #include "axiam/management_ops.h"
 #include "management_test_util.h"
+#include "internal.h"
 
 #define ID "11111111-1111-4111-8111-111111111111"
 
@@ -226,6 +227,9 @@ static struct {
     long status;     /* what they are answered; 0: the transfer breaks off */
     size_t len;      /* bytes of EXPORT_BODY answered */
     char accept[32]; /* their Accept header */
+    size_t max_bytes; /* their response bound: what puts a GET on a fresh connection */
+    int well_known;   /* /.well-known/ requests */
+    int bearers;      /* ... that carried Authorization */
 } g_export;
 
 static int export_transport(void *ctx, const axiam_http_request_t *req,
@@ -237,7 +241,14 @@ static int export_transport(void *ctx, const axiam_http_request_t *req,
         resp->body = strdup("{\"authenticated\":true,\"mfa_required\":false}");
         return 0;
     }
+    if (strstr(req->url, "/.well-known/")) {
+        g_export.well_known++;
+        if (axiam_kv_get(req->headers, "Authorization")) g_export.bearers++;
+        resp->status = 404;
+        return 0;
+    }
     g_export.calls++;
+    g_export.max_bytes = req->max_response_bytes;
     snprintf(g_export.accept, sizeof g_export.accept, "%s",
              axiam_kv_get(req->headers, "Accept"));
     if (g_export.status == 0) {
@@ -332,10 +343,58 @@ static void test_an_export_without_an_out_pointer_is_refused(void) {
     axiam_client_free(c);
 }
 
+/* §16.2: cancel_delete spends a single-use token. */
+static void test_cancel_delete_is_never_retried(void) {
+    static const long STATUS[] = { 503, 0, 401 };
+    for (size_t i = 0; i < sizeof STATUS / sizeof STATUS[0]; i++) {
+        axiam_client_t *c = export_client(STATUS[i], 0);
+        axiam_error_t err;
+        TEST_ASSERT_NOT_EQUAL_INT(AXIAM_OK, axiam_privacy_cancel_delete(c, "tok", &err));
+        TEST_ASSERT_EQUAL_INT(1, g_export.calls);
+        TEST_ASSERT_TRUE(g_export.max_bytes != 0); /* a fresh connection */
+        axiam_client_free(c);
+    }
+}
+
+/* §12.1 rule 3 "A secret in a URL": the transport's own text quotes the URL, or the token. */
+static void test_no_error_shows_a_token_from_a_url(void) {
+    char token[32];
+    snprintf(token, sizeof token, "tk%ld", (long) time(NULL));
+    axiam_client_t *c = export_client(0, 0);
+    axiam_error_t err;
+    TEST_ASSERT_NOT_EQUAL_INT(AXIAM_OK, axiam_privacy_cancel_delete(c, token, &err));
+    TEST_ASSERT_NULL(strstr(err.message, token));
+    axiam_sensitive_t *secret = axiam_sensitive_new(token);
+    axiam_password_reset_context_t context;
+    TEST_ASSERT_NOT_EQUAL_INT(AXIAM_OK, axiam_password_reset_context(c, secret, &context, &err));
+    TEST_ASSERT_NULL(strstr(err.message, token));
+    axiam_sensitive_free(secret);
+    axiam_client_free(c);
+}
+
+/* §12.1 rule 3 "Discovery": a public document, so no bearer goes with the request. */
+static void test_discovery_carries_no_bearer(void) {
+    axiam_client_t *c = export_client(200, 0);
+    char device[32];
+    snprintf(device, sizeof device, "d%ld", (long) time(NULL));
+    c->device_access_token = axiam_sensitive_new(device);
+    axiam_error_t err;
+    axiam_oidc_config_t oidc;
+    TEST_ASSERT_NOT_EQUAL_INT(AXIAM_OK, axiam_oidc_discover(c, &oidc, &err));
+    axiam_uma_config_t uma;
+    TEST_ASSERT_NOT_EQUAL_INT(AXIAM_OK, axiam_uma_discover(c, &uma, &err));
+    TEST_ASSERT_TRUE(g_export.well_known >= 2);
+    TEST_ASSERT_EQUAL_INT(0, g_export.bearers);
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_the_exports_return_their_body_byte_for_byte);
     RUN_TEST(test_download_export_is_never_retried);
+    RUN_TEST(test_cancel_delete_is_never_retried);
+    RUN_TEST(test_no_error_shows_a_token_from_a_url);
+    RUN_TEST(test_discovery_carries_no_bearer);
     RUN_TEST(test_an_export_without_an_out_pointer_is_refused);
     RUN_TEST(test_an_empty_or_dot_path_value_is_refused_with_no_request);
     RUN_TEST(test_a_path_value_with_reserved_characters_is_one_segment);
