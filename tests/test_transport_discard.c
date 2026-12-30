@@ -47,6 +47,15 @@ static int bind_ephemeral(int *out_port) {
     return fd;
 }
 
+/* Linked with --wrap=realloc: counts the SDK's reallocations to 1 MiB and more. */
+static int g_large_reallocs;
+void *__real_realloc(void *ptr, size_t size);
+void *__wrap_realloc(void *ptr, size_t size);
+void *__wrap_realloc(void *ptr, size_t size) {
+    if (size >= 1024 * 1024) g_large_reallocs++;
+    return __real_realloc(ptr, size);
+}
+
 typedef struct {
     int listen_fd;
     int status;
@@ -211,7 +220,7 @@ static void test_a_truncated_export_is_an_error(void) {
     axiam_client_config_free(cfg);
 }
 
-/* Control, LAST (it raises the process peak): the same transfer without discard_body does hold
+/* Control, after the measured tests (it raises the process peak): the same transfer without discard_body does hold
  * the body, so the measurement above can tell the two apart. */
 static void test_control_a_kept_body_is_held(void) {
     axiam_http_response_t resp;
@@ -220,6 +229,20 @@ static void test_control_a_kept_body_is_held(void) {
     TEST_ASSERT_EQUAL_INT(0, rc);
     TEST_ASSERT_NOT_NULL(resp.body);
     TEST_ASSERT_TRUE_MESSAGE(grew > CONTROL_MIN_KIB, "the control did not grow the peak RSS");
+    axiam_http_response_dispose(&resp);
+}
+
+/* The buffer grows geometrically. Growing it once per chunk from libcurl copies the whole body
+ * each time wherever realloc cannot extend a block in place (some allocators; ASan, where the
+ * 16 MiB flood tests then ran into their 20 s timeout on a busy machine). */
+static void test_a_large_body_is_not_regrown_per_chunk(void) {
+    axiam_http_response_t resp;
+    int rc;
+    g_large_reallocs = 0;
+    (void)transfer(200, 8 * MIB, 0, 0, &rc, &resp); /* an ordinary request: the default bound */
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_EQUAL_size_t(8 * MIB, resp.body_len);
+    TEST_ASSERT_TRUE_MESSAGE(g_large_reallocs <= 4, "the body was regrown per chunk");
     axiam_http_response_dispose(&resp);
 }
 
@@ -236,5 +259,6 @@ int main(void) {
     RUN_TEST(test_a_discarded_error_body_keeps_only_a_prefix);
     RUN_TEST(test_a_truncated_export_is_an_error);
     RUN_TEST(test_control_a_kept_body_is_held);
+    RUN_TEST(test_a_large_body_is_not_regrown_per_chunk); /* after the control: it raises the peak */
     return UNITY_END();
 }

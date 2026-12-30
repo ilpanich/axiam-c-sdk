@@ -73,20 +73,19 @@ static size_t write_cb(char *ptr, size_t size, size_t nmemb, void *userdata) {
     }
     if (keep) {
         size_t need = g->len + keep + 1;
-        if (g->wipe && need > g->size) {
-            /* realloc would leave a copy behind: grow by doubling into a new block and wipe
-             * the old one. */
+        if (need > g->size) {
+            /* Doubling: growing per chunk is quadratic wherever realloc has to copy. An
+             * export does not use realloc, which would leave a copy behind: it moves to a new
+             * block and wipes the old one. */
             size_t size = g->size * 2 > need ? g->size * 2 : need;
-            char *nb = malloc(size);
+            char *nb = g->wipe ? malloc(size) : realloc(g->buf, size);
             if (!nb) return 0;
-            if (g->buf) memcpy(nb, g->buf, g->len);
-            growbuf_free(g);
+            if (g->wipe) {
+                if (g->buf) memcpy(nb, g->buf, g->len);
+                growbuf_free(g);
+            }
             g->buf = nb;
             g->size = size;
-        } else if (!g->wipe) {
-            char *nb = realloc(g->buf, need);
-            if (!nb) return 0;
-            g->buf = nb;
         }
         memcpy(g->buf + g->len, ptr, keep);
         g->len += keep;

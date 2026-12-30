@@ -32,6 +32,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   recompiled. `axiam_http_response_t` gained `body_len` (last). The SONAME stays `libaxiam.so.6`,
   the one this unreleased version already has.
 
+### Fixed: reading a large response body was quadratic with some allocators
+
+- The transport regrew the body once per chunk from libcurl, which copies it each time wherever
+  `realloc` cannot extend a block in place. A 16 MiB body took about 6 s under AddressSanitizer
+  (past the 20 s client timeout on a busy machine). The buffer now doubles.
+
 ### Changed: the client-side clauses of contract 1.76
 
 - `axiam_service_accounts_rotate_secret()` drops the device-login token the client holds when it

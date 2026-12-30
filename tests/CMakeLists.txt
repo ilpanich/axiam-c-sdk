@@ -370,6 +370,7 @@ endif()
 add_test(NAME test_logout_kid COMMAND test_logout_kid)
 
 axiam_add_test(test_transport_discard test_transport_discard.c)
+target_link_options(test_transport_discard PRIVATE -Wl,--wrap=realloc)
 
 axiam_add_test(test_oidc_grants test_oidc_grants.c)
 
