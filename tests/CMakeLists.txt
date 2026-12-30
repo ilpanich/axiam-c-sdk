@@ -591,6 +591,7 @@ axiam_add_test(test_contract_171 test_contract_171.c management_test_util.c)
 # Contract 1.74 (§27.16, §5.2 rule 4): UserRoleAssignment, step-up current_password on
 # users.update / delete_mfa_method / reset_mfa / mfa_confirm / webauthn_register_finish,
 # the lock-report operations, oidc_authorize state and oidc_callback external_account.
+axiam_add_test(test_contract_176 test_contract_176.c management_test_util.c)
 axiam_add_test(test_contract_174 test_contract_174.c management_test_util.c)
 target_compile_definitions(test_contract_174
     PRIVATE AXIAM_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")

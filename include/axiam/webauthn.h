@@ -81,6 +81,9 @@ typedef struct axiam_webauthn_credential {
     char *credential_type; /**< "passkey" or "security_key". */
     char *created_at;      /**< RFC 3339 timestamp. */
     char *last_used_at;    /**< RFC 3339 timestamp, or NULL for a credential never used. */
+    /** The signature algorithm by name ("ES256", "EdDSA", …; an open set), or NULL while the
+     * server has not recorded it (contract 1.76, AXIAM 1.9.0). */
+    char *algorithm;
 } axiam_webauthn_credential_t;
 
 /** Release the heap members of a credential (not the struct itself). */

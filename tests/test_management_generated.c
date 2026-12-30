@@ -4377,6 +4377,9 @@ static void test_email_templates_set_org_reaches_its_route(void) {
     axiam_error_t err;
     axiam_mgmt_set_email_template_request_t body;
     memset(&body, 0, sizeof(body));
+    body.subject = (char *) "example";
+    body.html_body = (char *) "example";
+    body.text_body = (char *) "example";
     axiam_mgmt_email_template_view_t *result = NULL;
     axiam_error_kind_t rc = axiam_email_templates_set_org(c, NULL, "11111111-1111-4111-8111-111111111111", &body, &result, &err);
 
@@ -4393,6 +4396,9 @@ static void test_email_templates_set_org_reaches_its_route_discards_the_result(v
     axiam_error_t err;
     axiam_mgmt_set_email_template_request_t body;
     memset(&body, 0, sizeof(body));
+    body.subject = (char *) "example";
+    body.html_body = (char *) "example";
+    body.text_body = (char *) "example";
     axiam_error_kind_t rc = axiam_email_templates_set_org(c, NULL, "11111111-1111-4111-8111-111111111111", &body, NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
@@ -4405,6 +4411,9 @@ static void test_email_templates_set_org_reaches_its_route_rejects_a_wrong_shape
     axiam_error_t err;
     axiam_mgmt_set_email_template_request_t body;
     memset(&body, 0, sizeof(body));
+    body.subject = (char *) "example";
+    body.html_body = (char *) "example";
+    body.text_body = (char *) "example";
     axiam_mgmt_email_template_view_t *result = NULL;
     axiam_error_kind_t rc = axiam_email_templates_set_org(c, NULL, "11111111-1111-4111-8111-111111111111", &body, &result, &err);
 
@@ -4418,6 +4427,9 @@ static void test_email_templates_set_org_reaches_its_route_refuses_without_a_sco
     axiam_error_t err;
     axiam_mgmt_set_email_template_request_t body;
     memset(&body, 0, sizeof(body));
+    body.subject = (char *) "example";
+    body.html_body = (char *) "example";
+    body.text_body = (char *) "example";
     axiam_error_kind_t rc = axiam_email_templates_set_org(c, NULL, "11111111-1111-4111-8111-111111111111", &body, NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
@@ -4521,6 +4533,9 @@ static void test_email_templates_set_tenant_reaches_its_route(void) {
     axiam_error_t err;
     axiam_mgmt_set_email_template_request_t body;
     memset(&body, 0, sizeof(body));
+    body.subject = (char *) "example";
+    body.html_body = (char *) "example";
+    body.text_body = (char *) "example";
     axiam_mgmt_email_template_view_t *result = NULL;
     axiam_error_kind_t rc = axiam_email_templates_set_tenant(c, "11111111-1111-4111-8111-111111111111", "11111111-1111-4111-8111-111111111111", &body, &result, &err);
 
@@ -4537,6 +4552,9 @@ static void test_email_templates_set_tenant_reaches_its_route_discards_the_resul
     axiam_error_t err;
     axiam_mgmt_set_email_template_request_t body;
     memset(&body, 0, sizeof(body));
+    body.subject = (char *) "example";
+    body.html_body = (char *) "example";
+    body.text_body = (char *) "example";
     axiam_error_kind_t rc = axiam_email_templates_set_tenant(c, "11111111-1111-4111-8111-111111111111", "11111111-1111-4111-8111-111111111111", &body, NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
@@ -4549,6 +4567,9 @@ static void test_email_templates_set_tenant_reaches_its_route_rejects_a_wrong_sh
     axiam_error_t err;
     axiam_mgmt_set_email_template_request_t body;
     memset(&body, 0, sizeof(body));
+    body.subject = (char *) "example";
+    body.html_body = (char *) "example";
+    body.text_body = (char *) "example";
     axiam_mgmt_email_template_view_t *result = NULL;
     axiam_error_kind_t rc = axiam_email_templates_set_tenant(c, "11111111-1111-4111-8111-111111111111", "11111111-1111-4111-8111-111111111111", &body, &result, &err);
 
@@ -8094,6 +8115,30 @@ static void test_audit_list_system_all_walks_to_the_empty_page(void) {
     axiam_client_free(c);
 }
 
+static void test_email_templates_set_org_refuses_a_null_body(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    int before = mgmt_request_count();
+    axiam_error_kind_t rc = axiam_email_templates_set_org(c, NULL, "11111111-1111-4111-8111-111111111111", NULL, NULL, &err);
+
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_ERR_VALIDATION, axiam_mgmt_error_class(&err));
+    TEST_ASSERT_EQUAL_INT(before, mgmt_request_count());
+    axiam_client_free(c);
+}
+
+static void test_email_templates_set_tenant_refuses_a_null_body(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    int before = mgmt_request_count();
+    axiam_error_kind_t rc = axiam_email_templates_set_tenant(c, "11111111-1111-4111-8111-111111111111", "11111111-1111-4111-8111-111111111111", NULL, NULL, &err);
+
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_ERR_VALIDATION, axiam_mgmt_error_class(&err));
+    TEST_ASSERT_EQUAL_INT(before, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_directory_set_refuses_a_null_body(void) {
     axiam_client_t *c = mgmt_signed_in_client();
     axiam_error_t err;
@@ -9263,6 +9308,8 @@ int main(void) {
     RUN_TEST(test_reactors_list_all_walks_to_the_empty_page);
     RUN_TEST(test_audit_list_all_walks_to_the_empty_page);
     RUN_TEST(test_audit_list_system_all_walks_to_the_empty_page);
+    RUN_TEST(test_email_templates_set_org_refuses_a_null_body);
+    RUN_TEST(test_email_templates_set_tenant_refuses_a_null_body);
     RUN_TEST(test_directory_set_refuses_a_null_body);
     RUN_TEST(test_saml_create_service_provider_refuses_a_null_body);
     RUN_TEST(test_saml_update_service_provider_refuses_a_null_body);

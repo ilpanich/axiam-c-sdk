@@ -3320,6 +3320,9 @@ static void test_email_templates_set_org_survives_oom(void) {
         axiam_error_t err;
         axiam_mgmt_set_email_template_request_t body;
         memset(&body, 0, sizeof(body));
+        body.subject = (char *) "example";
+        body.html_body = (char *) "example";
+        body.text_body = (char *) "example";
         axiam_mgmt_email_template_view_t *result = NULL;
         arm(n);
         (void) axiam_email_templates_set_org(c, NULL, "11111111-1111-4111-8111-111111111111", &body, &result, &err);
@@ -3404,6 +3407,9 @@ static void test_email_templates_set_tenant_survives_oom(void) {
         axiam_error_t err;
         axiam_mgmt_set_email_template_request_t body;
         memset(&body, 0, sizeof(body));
+        body.subject = (char *) "example";
+        body.html_body = (char *) "example";
+        body.text_body = (char *) "example";
         axiam_mgmt_email_template_view_t *result = NULL;
         arm(n);
         (void) axiam_email_templates_set_tenant(c, "11111111-1111-4111-8111-111111111111", "11111111-1111-4111-8111-111111111111", &body, &result, &err);

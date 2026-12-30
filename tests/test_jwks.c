@@ -232,6 +232,42 @@ static void test_jwks_refetch_frees_previously_cached_keys(void) {
     axiam_client_free(c);
 }
 
+/* The `keys` array of one JWKS document moved into another. */
+static char *jwks_union(const char *a, const char *b) {
+    cJSON *first = cJSON_Parse(a), *second = cJSON_Parse(b);
+    cJSON_AddItemToArray(cJSON_GetObjectItemCaseSensitive(first, "keys"),
+                         cJSON_DetachItemFromArray(
+                             cJSON_GetObjectItemCaseSensitive(second, "keys"), 0));
+    char *both = cJSON_PrintUnformatted(first);
+    cJSON_Delete(first);
+    cJSON_Delete(second);
+    return both;
+}
+
+/* §12.4 rule 2 (contract 1.76): a set of several keys, selected by `kid`, never by position. */
+static void test_a_jwks_with_two_keys_is_selected_by_kid(void) {
+    char *first = NULL, *first_jwks = NULL, *second = NULL, *second_jwks = NULL;
+    char *unlisted = NULL, *unlisted_jwks = NULL;
+    char p1[256], p2[256], p3[256];
+    jwt_make("k-first", test_claims(p1, sizeof(p1), "u1", NULL), &first, &first_jwks);
+    jwt_make("k-second", test_claims(p2, sizeof(p2), "u2", NULL), &second, &second_jwks);
+    jwt_make("k-unlisted", test_claims(p3, sizeof(p3), "u3", NULL), &unlisted, &unlisted_jwks);
+    char *both = jwks_union(first_jwks, second_jwks);
+    g.jwks_body = both;
+
+    axiam_client_t *c = make_client();
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_jwt_verify(c, second, NULL, &err));
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_jwt_verify(c, first, NULL, &err));
+    TEST_ASSERT_EQUAL_INT(1, g.jwks_calls);
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, axiam_jwt_verify(c, unlisted, NULL, &err));
+    TEST_ASSERT_TRUE(g.jwks_calls <= 2); /* at most one re-fetch */
+
+    free(first); free(first_jwks); free(second); free(second_jwks);
+    free(unlisted); free(unlisted_jwks); free(both);
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_verify_valid_eddsa_jwt);
@@ -243,5 +279,6 @@ int main(void) {
     RUN_TEST(test_jwks_invalid_document_is_network_error);
     RUN_TEST(test_jwt_verify_null_guards);
     RUN_TEST(test_jwks_refetch_frees_previously_cached_keys);
+    RUN_TEST(test_a_jwks_with_two_keys_is_selected_by_kid);
     return UNITY_END();
 }

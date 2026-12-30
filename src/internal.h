@@ -806,6 +806,14 @@ int axiam_url_origin(const char *url, axiam_url_origin_t *out);
 /* 1 when `host` (as axiam_url_origin() renders it) is localhost / 127.0.0.1 / [::1]. */
 int axiam_host_is_loopback(const char *host);
 
+/* 1 for a path value that is not one segment of its own: "", "." and "..". NULL is 0, the
+ * caller says what a missing value means. */
+int axiam_bad_segment(const char *value);
+
+/* §12.1 (contract 1.76): drop the held device token when it is `account_id`'s, whose secret
+ * was just rotated. Nothing changes for another account's. */
+void axiam_client_drop_account_token(axiam_client_t *c, const char *account_id);
+
 /* RFC 3986 percent-encode every byte outside the unreserved set. Returns a
  * malloc'd string, or NULL on OOM/NULL input. Used wherever a caller-supplied
  * value goes into a URL: a token spliced in raw can end the query early or land

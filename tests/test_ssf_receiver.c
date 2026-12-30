@@ -1477,6 +1477,19 @@ static void test_the_signed_time_claims_of_a_set(void) {
 }
 
 
+/* A stream id that would leave its segment is refused before anything is sent (§34.20). */
+static void test_a_dot_stream_id_is_refused_with_no_wire_call(void) {
+    axiam_client_t *c = make_client();
+    axiam_ssf_receiver_t *r = make_receiver(c, 1);
+    axiam_ssf_poll_result_t res;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, axiam_ssf_poll(r, "..", NULL, &res, &err));
+    TEST_ASSERT_EQUAL_INT(400, (int) err.transport_cause);
+    TEST_ASSERT_EQUAL_STRING("", g.poll_url);
+    axiam_ssf_receiver_free(r);
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_a_valid_set_verifies_and_every_field_is_the_claims);
@@ -1506,5 +1519,6 @@ int main(void) {
     RUN_TEST(test_p6_a_failed_refresh_of_an_expired_cache_counts);
     RUN_TEST(test_a_poll_leaving_sets_unjudged_emits_ssf_unjudged);
     RUN_TEST(test_the_signed_time_claims_of_a_set);
+    RUN_TEST(test_a_dot_stream_id_is_refused_with_no_wire_call);
     return UNITY_END();
 }

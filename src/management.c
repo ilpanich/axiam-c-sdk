@@ -201,6 +201,16 @@ const char *axiam_mgmt_resolved_tenant_id(axiam_client_t *c, const axiam_mgmt_ca
 /* Path building                                                    */
 /* ---------------------------------------------------------------- */
 
+int axiam_mgmt_refuse_segment(const char *operation, const char *const *names,
+                              const char *const *values, size_t count, axiam_error_t *err) {
+    for (size_t i = 0; i < count; i++) {
+        if (!axiam_bad_segment(values[i])) continue;
+        axiam_local_refusal(err, operation, names[i], "must not be empty, \".\" or \"..\"");
+        return 1;
+    }
+    return 0;
+}
+
 char *axiam_mgmt_path(const char *template_, const char *const *names,
                       const char *const *values, size_t count) {
     if (!template_) return NULL;

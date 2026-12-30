@@ -54,6 +54,11 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
  * value is NULL/empty (which is how a missing implicit scope id surfaces — see
  * axiam_mgmt_resolved_org_id).
  */
+/* 1, with a local refusal in `err`, when a path value is "", "." or "..": it would leave its
+ * segment. */
+int axiam_mgmt_refuse_segment(const char *operation, const char *const *names,
+                              const char *const *values, size_t count, axiam_error_t *err);
+
 char *axiam_mgmt_path(const char *template_, const char *const *names,
                       const char *const *values, size_t count);
 

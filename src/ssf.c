@@ -814,7 +814,7 @@ axiam_error_kind_t axiam_ssf_poll(axiam_ssf_receiver_t *r, const char *stream_id
                         "with ssf.manage)");
         return AXIAM_ERR_AUTH;
     }
-    if (!stream_id || !stream_id[0]) {
+    if (!stream_id || axiam_bad_segment(stream_id)) {
         axiam_local_refusal(err, "ssf.poll", "stream_id", "a stream id is required");
         return AXIAM_ERR_NETWORK;
     }

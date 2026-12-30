@@ -906,6 +906,27 @@ static void ids_from_login(const axiam_http_response_t *resp, char **tid, char *
     free(jwt);
 }
 
+void axiam_client_drop_account_token(axiam_client_t *c, const char *account_id) {
+    if (!c || !account_id) return;
+    pthread_mutex_lock(&c->state_mtx);
+    char *sub = c->device_access_token
+                    ? jwt_claim_dup(axiam_sensitive_reveal(c->device_access_token), "sub")
+                    : NULL;
+    /* A change of session: no token is left and nothing is sent for it, as after a logout. */
+    if (sub && axiam_str_ieq(sub, account_id)) {
+        axiam_sensitive_free(c->device_access_token);
+        c->device_access_token = NULL;
+        c->device_session = 0;
+        c->authenticated = 0;
+        c->signed_out = 1;
+        c->commits++;
+        c->cred_epoch++;
+        axiam_memo_clear(&c->memo);
+    }
+    pthread_mutex_unlock(&c->state_mtx);
+    free(sub);
+}
+
 /* ------------------------------------------------------------------ */
 /* Auth operations                                                    */
 /* ------------------------------------------------------------------ */

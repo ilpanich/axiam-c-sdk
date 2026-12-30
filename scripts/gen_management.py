@@ -291,6 +291,8 @@ PRECHECKS: dict[str, str] = {
 REQUIRED_MEMBER_CHECKS = {
     "SetDirectoryConfig", "SamlServiceProviderInput", "ScimTargetInput", "SsfStreamInput",
     "ReplaceNetworkSegmentRequest", "ReplaceNetworkReplyProfileRequest",
+    # Contract 1.76 (§27.18 (f)): a replacement of all three texts.
+    "SetEmailTemplateRequest",
 }
 
 # Lines the generated tests run after zeroing the body of an operation with a PRECHECK or
@@ -324,7 +326,14 @@ _NETWORK_SEGMENT_BODY = [
     "char *pc_filter_ids[1] = {NULL};",
     "body.filter_ids = pc_filter_ids;",
 ]
+_TEMPLATE_BODY = [
+    'body.subject = (char *) "example";',
+    'body.html_body = (char *) "example";',
+    'body.text_body = (char *) "example";',
+]
 PRECHECK_TEST_BODIES: dict[str, list[str]] = {
+    "email_templates.set_org": _TEMPLATE_BODY,
+    "email_templates.set_tenant": _TEMPLATE_BODY,
     "network.replace_profile": _NETWORK_PROFILE_BODY,
     "network.replace_segment": _NETWORK_SEGMENT_BODY,
     "saml.parse_sp_metadata": ['body.metadata_url = (char *) "https://sp.example/metadata";'],
@@ -2273,6 +2282,9 @@ def emit_op_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
                 out.append(f"    path_values[{i}] = axiam_mgmt_resolved_tenant_id(c, scope);")
             else:
                 out.append(f"    path_values[{i}] = {cname(name)};")
+        out.append(f'    if (axiam_mgmt_refuse_segment("{canonical}", path_names, path_values, '
+                   f'{len(names)}, err))')
+        out.append("        return AXIAM_ERR_NETWORK;")
         out.append(f'    char *path = axiam_mgmt_path("{op["path"]}", path_names, path_values, {len(names)});')
     else:
         out.append(f'    char *path = axiam_mgmt_path("{op["path"]}", NULL, NULL, 0);')
@@ -2358,6 +2370,11 @@ def emit_op_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
     # it is released, never a plain free() (contract 1.59 R-19).
     out.append("    axiam_mgmt_body_free(body_json);")
     out.append("    if (rc != AXIAM_OK) return rc;")
+    if canonical == "service_accounts.rotate_secret":
+        out.extend(comment(
+            "The rotation ended every token of the account (§12.1, contract 1.76). Done "
+            "before the answer is read, which may fail.", "    "))
+        out.append("    axiam_client_drop_account_token(c, sa_id);")
 
     # ---- decode ----
     if kind == "none" or not schema:

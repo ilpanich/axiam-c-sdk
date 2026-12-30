@@ -275,6 +275,10 @@ unsigned char *axiam_jose_b64url_decode(const char *in, size_t in_len, size_t *o
     return axiam_b64url_decode(in, in_len, out_len);
 }
 
+int axiam_bad_segment(const char *value) {
+    return value && (!value[0] || strcmp(value, ".") == 0 || strcmp(value, "..") == 0);
+}
+
 char *axiam_url_encode(const char *s) {
     static const char hex[] = "0123456789ABCDEF";
     if (!s) return NULL;
