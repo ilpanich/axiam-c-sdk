@@ -4,6 +4,7 @@
  */
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "unity.h"
 #include "axiam/axiam.h"
@@ -49,6 +50,28 @@ static void test_a_path_value_with_reserved_characters_is_one_segment(void) {
     axiam_email_templates_delete_tenant(c, ID, "a/../b?c#d", &err);
     TEST_ASSERT_EQUAL_STRING("/api/v1/tenants/" ID "/email-templates/a%2F..%2Fb%3Fc%23d",
                              mgmt_last_path());
+    axiam_client_free(c);
+}
+
+/* §27.4 rule 2, "Three are text": these three parameters are not UUIDs. */
+static void test_the_three_text_parameters_reach_the_wire(void) {
+    mgmt_mount(204, "");
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK,
+                          axiam_users_delete_mfa_method(c, ID, "totp", NULL, &err));
+    TEST_ASSERT_NOT_NULL(strstr(mgmt_last_path(), "/mfa-methods/totp"));
+
+    axiam_privacy_withdraw_scope_consent(c, "https://app.example.test/client?v=1", &err);
+    TEST_ASSERT_NOT_NULL(strstr(mgmt_last_path(),
+                                "/https%3A%2F%2Fapp.example.test%2Fclient%3Fv%3D1"));
+
+    char token[48], want[96];
+    long stamp = (long) time(NULL);
+    snprintf(token, sizeof token, "exp.%ld+a/b", stamp);
+    snprintf(want, sizeof want, "/api/v1/account/export/exp.%ld%%2Ba%%2Fb", stamp);
+    axiam_privacy_download_export(c, token, &err);
+    TEST_ASSERT_EQUAL_STRING(want, mgmt_last_path());
     axiam_client_free(c);
 }
 
@@ -191,6 +214,7 @@ int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_an_empty_or_dot_path_value_is_refused_with_no_request);
     RUN_TEST(test_a_path_value_with_reserved_characters_is_one_segment);
+    RUN_TEST(test_the_three_text_parameters_reach_the_wire);
     RUN_TEST(test_template_lists_are_bare_arrays_and_decode_unknown_values);
     RUN_TEST(test_setting_a_template_needs_all_three_texts);
     RUN_TEST(test_the_consent_client_query_leaves_out_an_absent_redirect_uri);
