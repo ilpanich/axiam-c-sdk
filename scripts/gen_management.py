@@ -101,6 +101,12 @@ EXPLICIT_NULL_FIELDS = {
 # Generated rather than hand-written because the operations are generated; keyed by the
 # registry's namespace-qualified operation name, worded for this SDK's C shapes.
 CALL_SITE_NOTES: dict[str, str] = {
+    "privacy.download_export": (
+        "The download link works once, so this call is never retried (§16): store the result, and "
+        "request a new export if the answer was lost."),
+    "tenants.export_audit": (
+        "The whole audit trail is held in memory; for a very large one, send the request directly "
+        "and stream it to disk."),
     "federation.update_config": (
         "**A sparse update where `null` clears** (§27.15 note 8, contract 1.60). A member "
         "left NULL (or with its `has_` flag 0) is not sent and stays as stored. Each of the "

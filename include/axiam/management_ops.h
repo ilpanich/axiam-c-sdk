@@ -212,6 +212,9 @@ axiam_error_kind_t axiam_tenants_delete(axiam_client_t *c, const axiam_mgmt_call
  * personal data: keep it out of logs. The request timeout covers the transfer: a large
  * export can need a longer one (axiam_client_config_set_timeout_ms()).
  *
+ * The whole audit trail is held in memory; for a very large one, send the request directly
+ * and stream it to disk.
+ *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param scope Per-call `{org_id}`/`{tenant_id}` override, or NULL for the client's own (27.4 rule 3).
  * @param tenant_id The `{tenant_id}` path parameter.
@@ -4143,6 +4146,9 @@ axiam_error_kind_t axiam_privacy_request_export(axiam_client_t *c, axiam_error_t
  * Returns the response body byte for byte (27.8), whatever its media type. It holds
  * personal data: keep it out of logs. The request timeout covers the transfer: a large
  * export can need a longer one (axiam_client_config_set_timeout_ms()).
+ *
+ * The download link works once, so this call is never retried (§16): store the result, and
+ * request a new export if the answer was lost.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param token The `{token}` path parameter.
