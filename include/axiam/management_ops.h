@@ -208,15 +208,17 @@ axiam_error_kind_t axiam_tenants_delete(axiam_client_t *c, const axiam_mgmt_call
  *
  * `POST /api/v1/organizations/{org_id}/tenants/{tenant_id}/audit-export`.
  *
- * Returns nothing; the server answers with an empty body.
+ * Returns the response body byte for byte (27.8), whatever its media type. It holds
+ * personal data: keep it out of logs.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param scope Per-call `{org_id}`/`{tenant_id}` override, or NULL for the client's own (27.4 rule 3).
  * @param tenant_id The `{tenant_id}` path parameter.
+ * @param out Receives the body exactly as the server sent it; free with axiam_mgmt_bytes_free(), which wipes it. Required. Set to NULL on failure.
  * @param err Filled on failure; may be NULL.
  * @return AXIAM_OK on success, or the failing kind.
  */
-axiam_error_kind_t axiam_tenants_export_audit(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *tenant_id, axiam_error_t *err);
+axiam_error_kind_t axiam_tenants_export_audit(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *tenant_id, axiam_mgmt_bytes_t **out, axiam_error_t *err);
 
 /* ============================================================================ */
 /*
@@ -4137,14 +4139,16 @@ axiam_error_kind_t axiam_privacy_request_export(axiam_client_t *c, axiam_error_t
  *
  * `GET /api/v1/account/export/{token}`.
  *
- * Returns nothing; the server answers with an empty body.
+ * Returns the response body byte for byte (27.8), whatever its media type. It holds
+ * personal data: keep it out of logs.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param token The `{token}` path parameter.
+ * @param out Receives the body exactly as the server sent it; free with axiam_mgmt_bytes_free(), which wipes it. Required. Set to NULL on failure.
  * @param err Filled on failure; may be NULL.
  * @return AXIAM_OK on success, or the failing kind.
  */
-axiam_error_kind_t axiam_privacy_download_export(axiam_client_t *c, const char *token, axiam_error_t *err);
+axiam_error_kind_t axiam_privacy_download_export(axiam_client_t *c, const char *token, axiam_mgmt_bytes_t **out, axiam_error_t *err);
 
 /**
  * `POST /api/v1/account/delete`

@@ -2333,6 +2333,34 @@ third-party type in the installed ABI.
 `[SENSITIVE]`, and `axiam_sensitive_reveal()` is the single explicit way to obtain it.
 The one place the SDK reveals one is on the way to the wire.
 
+### The two exports (§27.8 "Raw bodies")
+
+`axiam_privacy_download_export()` and `axiam_tenants_export_audit()` hand back the response body
+byte for byte, as an `axiam_mgmt_bytes_t` with its length: the personal export (JSON) and the
+tenant's audit trail (NDJSON). Both hold personal data. Free them with `axiam_mgmt_bytes_free()`,
+which wipes the bytes first; libcurl's own buffers are out of its reach.
+
+```c
+/* The download link works once: it is never retried. Store the bytes; if the answer was lost,
+ * request a new export. */
+axiam_mgmt_bytes_t *personal = NULL;
+if (axiam_privacy_download_export(client, token, &personal, &err) == AXIAM_OK) {
+    fwrite(personal->data, 1, personal->len, file);
+    axiam_mgmt_bytes_free(personal);
+}
+
+/* The whole trail is held in memory (up to 1 GiB); for a very large one, make the request
+ * yourself and stream it to disk. */
+axiam_mgmt_bytes_t *trail = NULL;
+if (axiam_tenants_export_audit(client, NULL, tenant_id, &trail, &err) == AXIAM_OK) {
+    fwrite(trail->data, 1, trail->len, audit_file);
+    axiam_mgmt_bytes_free(trail);
+}
+```
+
+A transport of your own sets `axiam_http_response_t::body_len`, so that a body is not cut at a
+NUL byte.
+
 ### Declarative manifests (§27.6, §27.7)
 
 ```c

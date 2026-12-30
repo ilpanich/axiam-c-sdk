@@ -543,7 +543,7 @@ int axiam_client_exchange(axiam_client_t *c, const axiam_http_request_t *req,
 static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
                              const char *method, const char *path,
                              const char *body, int state_changing, int replayable,
-                             size_t max_response_bytes, int discard_body,
+                             size_t max_response_bytes, int raw_body,
                              const char *if_none_match, axiam_http_response_t *resp) {
     memset(resp, 0, sizeof(*resp));
     char *url = build_url(c, path);
@@ -561,6 +561,17 @@ static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
         headers = axiam_kv_append(headers, "Cookie", ""); /* withhold the jar */
     if (if_none_match) headers = axiam_kv_append(headers, "If-None-Match", if_none_match);
 
+    /* §27.8: a raw body is not JSON (the audit trail is NDJSON), so nothing may refuse it for
+     * its media type. */
+    for (axiam_kv_t *kv = headers; raw_body && kv; kv = kv->next) {
+        if (!kv->key || strcmp(kv->key, "Accept") != 0) continue;
+        char *any = axiam_strdup0("*/*");
+        if (any) {
+            free(kv->value);
+            kv->value = any;
+        }
+    }
+
     axiam_http_request_t req = {0};
     req.method = method;
     req.url = url;
@@ -569,7 +580,6 @@ static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
     req.body_len = body ? strlen(body) : 0;
     req.replayable = replayable;
     req.max_response_bytes = max_response_bytes;
-    req.discard_body = discard_body;
 
     int rc = exchange_under(c, made_under, &req, resp, 1);
 
@@ -594,10 +604,10 @@ int axiam_client_send_raw(axiam_client_t *c, const char *method, const char *pat
 
 int axiam_client_send_raw_capped(axiam_client_t *c, unsigned long made_under,
                                  const char *method, const char *path,
-                                 const char *body, size_t max_response_bytes, int discard_body,
+                                 const char *body, size_t max_response_bytes, int raw_body,
                                  axiam_http_response_t *resp) {
     return transport_once_ex(c, made_under, method, path, body, 1, 0, max_response_bytes,
-                             discard_body, NULL, resp);
+                             raw_body, NULL, resp);
 }
 
 int axiam_client_get_conditional(axiam_client_t *c, const char *path, const char *etag,

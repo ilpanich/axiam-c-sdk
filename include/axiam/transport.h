@@ -63,13 +63,11 @@ typedef struct axiam_http_request {
      */
     size_t max_response_bytes;
     /**
-     * Nonzero when the SDK will discard the response body of a successful answer (the two
-     * export operations return the archive to nobody: the C API reports only an error kind).
-     * The transport then counts the body against `max_response_bytes` while reading, drops it
-     * as it arrives, and keeps only a 64 KiB prefix -- enough for a JSON error envelope on a
-     * non-2xx answer; a 2xx answer comes back with `body == NULL`. A body past the bound still
-     * aborts the transfer as above. Appended last, so a transport compiled against the older
-     * struct is unaffected.
+     * Nonzero when the response body of a successful answer is to be dropped: the transport
+     * counts it against `max_response_bytes` while reading and keeps only a 64 KiB prefix -- a
+     * 2xx answer comes back with `body == NULL`. The SDK no longer sets it (since contract 1.76
+     * the two export operations return their body). Appended last, so a transport compiled
+     * against the older struct is unaffected.
      */
     int discard_body;
 } axiam_http_request_t;
@@ -81,6 +79,12 @@ typedef struct axiam_http_response {
     axiam_kv_t *headers;     /**< Response headers (owned). */
     int transport_err;       /**< Nonzero on network/TLS failure (e.g. CURLcode). */
     char *transport_msg;     /**< Owned transport error string (may be NULL). */
+    /**
+     * Bytes in `body`, the NUL after them not counted. A transport of your own sets it, so that
+     * an export holding a NUL byte arrives whole; left 0, `body` is read up to its first NUL.
+     * Appended last.
+     */
+    size_t body_len;
 } axiam_http_response_t;
 
 /** Free the heap-owned members of a response (not the struct itself). */

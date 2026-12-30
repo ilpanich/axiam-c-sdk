@@ -28,13 +28,14 @@ static void test_an_empty_or_dot_path_value_is_refused_with_no_request(void) {
     int before = mgmt_request_count();
     for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++) {
         axiam_mgmt_email_template_view_t *out = NULL;
+        axiam_mgmt_bytes_t *body = NULL;
         axiam_error_t err;
         TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
                               axiam_email_templates_get_tenant(c, ID, BAD[i], &out, &err));
         TEST_ASSERT_EQUAL_INT(400, (int) err.transport_cause);
         TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
         TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
-                              axiam_privacy_download_export(c, BAD[i], &err));
+                              axiam_privacy_download_export(c, BAD[i], &body, &err));
         TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
                               axiam_email_templates_delete_tenant(c, BAD[i], "activation", &err));
     }
@@ -70,7 +71,9 @@ static void test_the_three_text_parameters_reach_the_wire(void) {
     long stamp = (long) time(NULL);
     snprintf(token, sizeof token, "exp.%ld+a/b", stamp);
     snprintf(want, sizeof want, "/api/v1/account/export/exp.%ld%%2Ba%%2Fb", stamp);
-    axiam_privacy_download_export(c, token, &err);
+    axiam_mgmt_bytes_t *body = NULL;
+    axiam_privacy_download_export(c, token, &body, &err);
+    axiam_mgmt_bytes_free(body);
     TEST_ASSERT_EQUAL_STRING(want, mgmt_last_path());
     axiam_client_free(c);
 }
@@ -210,8 +213,126 @@ static void test_the_new_optional_members_decode_present_and_absent(void) {
     axiam_client_free(c);
 }
 
+/* ---- §27.8 "Raw bodies": the two exports return what the server sent ---------------- */
+
+#define EXPORT_ID "22222222-2222-4222-8222-222222222222"
+
+/* A UTF-8 character, a NUL byte and a trailing newline. */
+static const char EXPORT_BODY[] = "{\"n\":\"\xc3\xa9\"}\n\0{}\n";
+#define EXPORT_LEN (sizeof EXPORT_BODY - 1)
+
+static struct {
+    int calls;       /* requests to an export route */
+    long status;     /* what they are answered; 0: the transfer breaks off */
+    size_t len;      /* bytes of EXPORT_BODY answered */
+    char accept[32]; /* their Accept header */
+} g_export;
+
+static int export_transport(void *ctx, const axiam_http_request_t *req,
+                            axiam_http_response_t *resp) {
+    (void) ctx;
+    memset(resp, 0, sizeof *resp);
+    if (strstr(req->url, "/auth/login")) {
+        resp->status = 200;
+        resp->body = strdup("{\"authenticated\":true,\"mfa_required\":false}");
+        return 0;
+    }
+    g_export.calls++;
+    snprintf(g_export.accept, sizeof g_export.accept, "%s",
+             axiam_kv_get(req->headers, "Accept"));
+    if (g_export.status == 0) {
+        resp->transport_err = 18;
+        resp->transport_msg = strdup("transfer closed with bytes remaining");
+        return 1;
+    }
+    resp->status = g_export.status;
+    if (g_export.status != 200) {
+        resp->body = strdup("{\"error\":\"not_found\",\"message\":\"no such export\"}");
+    } else if (g_export.len) {
+        resp->body = malloc(g_export.len + 1);
+        memcpy(resp->body, EXPORT_BODY, g_export.len);
+        resp->body[g_export.len] = '\0';
+        resp->body_len = g_export.len;
+    }
+    return 0;
+}
+
+static axiam_client_t *export_client(long status, size_t len) {
+    memset(&g_export, 0, sizeof g_export);
+    g_export.status = status;
+    g_export.len = len;
+    axiam_client_config_t *cfg = axiam_client_config_new();
+    axiam_client_config_set_base_url(cfg, "https://iam.example.com/");
+    axiam_client_config_set_tenant_id(cfg, EXPORT_ID);
+    axiam_client_config_set_org_id(cfg, EXPORT_ID);
+    axiam_client_config_set_retry_enabled(cfg, 1);
+    axiam_client_config_set_transport(cfg, export_transport, NULL);
+    axiam_error_t err;
+    axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_client_config_free(cfg);
+    TEST_ASSERT_NOT_NULL(c);
+    char password[32];
+    snprintf(password, sizeof password, "p%ld", (long) time(NULL));
+    axiam_login_result_t res;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_login(c, "admin@example.com", password, &res, &err));
+    axiam_login_result_dispose(&res);
+    return c;
+}
+
+static void test_the_exports_return_their_body_byte_for_byte(void) {
+    axiam_client_t *c = export_client(200, EXPORT_LEN);
+    axiam_error_t err;
+    axiam_mgmt_bytes_t *got = NULL;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_privacy_download_export(c, "tok", &got, &err));
+    TEST_ASSERT_EQUAL_size_t(EXPORT_LEN, got->len);
+    TEST_ASSERT_EQUAL_MEMORY(EXPORT_BODY, got->data, EXPORT_LEN);
+    TEST_ASSERT_EQUAL_STRING("*/*", g_export.accept);
+    axiam_mgmt_bytes_free(got);
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_tenants_export_audit(c, NULL, EXPORT_ID, &got, &err));
+    TEST_ASSERT_EQUAL_size_t(EXPORT_LEN, got->len);
+    TEST_ASSERT_EQUAL_MEMORY(EXPORT_BODY, got->data, EXPORT_LEN);
+    axiam_mgmt_bytes_free(got);
+    g_export.len = 0; /* an empty body is an empty value */
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_tenants_export_audit(c, NULL, EXPORT_ID, &got, &err));
+    TEST_ASSERT_EQUAL_size_t(0, got->len);
+    TEST_ASSERT_NOT_NULL(got->data);
+    axiam_mgmt_bytes_free(got);
+    axiam_client_free(c);
+}
+
+/* The link is spent once the server has answered: a second GET would report a 404. */
+static void test_download_export_is_never_retried(void) {
+    static const long STATUS[] = { 503, 0, 404 };
+    for (size_t i = 0; i < sizeof STATUS / sizeof STATUS[0]; i++) {
+        axiam_client_t *c = export_client(STATUS[i], 0);
+        axiam_error_t err;
+        axiam_mgmt_bytes_t *got = NULL;
+        TEST_ASSERT_NOT_EQUAL_INT(AXIAM_OK, axiam_privacy_download_export(c, "tok", &got, &err));
+        TEST_ASSERT_NULL(got);
+        TEST_ASSERT_EQUAL_INT(1, g_export.calls);
+        if (STATUS[i] == 404) TEST_ASSERT_EQUAL_INT(404, (int) err.transport_cause);
+        axiam_client_free(c);
+    }
+}
+
+/* With nowhere to put it the body would be lost, so nothing is sent. */
+static void test_an_export_without_an_out_pointer_is_refused(void) {
+    axiam_client_t *c = export_client(200, EXPORT_LEN);
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+                          axiam_privacy_download_export(c, "tok", NULL, &err));
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+                          axiam_tenants_export_audit(c, NULL, EXPORT_ID, NULL, &err));
+    TEST_ASSERT_EQUAL_INT(0, g_export.calls);
+    axiam_mgmt_bytes_free(NULL);
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
+    RUN_TEST(test_the_exports_return_their_body_byte_for_byte);
+    RUN_TEST(test_download_export_is_never_retried);
+    RUN_TEST(test_an_export_without_an_out_pointer_is_refused);
     RUN_TEST(test_an_empty_or_dot_path_value_is_refused_with_no_request);
     RUN_TEST(test_a_path_value_with_reserved_characters_is_one_segment);
     RUN_TEST(test_the_three_text_parameters_reach_the_wire);

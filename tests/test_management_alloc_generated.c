@@ -275,13 +275,15 @@ static void test_tenants_delete_survives_oom(void) {
 static void test_tenants_export_audit_survives_oom(void) {
     for (long n = 1; n <= ALLOC_DEPTH; n++) {
         mgmt_reset();
-        mgmt_mount(204, NULL);
+        mgmt_mount(200, "line\n");
         axiam_client_t *c = mgmt_signed_in_client();
         if (!c) continue;
         axiam_error_t err;
+        axiam_mgmt_bytes_t *result = NULL;
         arm(n);
-        (void) axiam_tenants_export_audit(c, NULL, "11111111-1111-4111-8111-111111111111", &err);
+        (void) axiam_tenants_export_audit(c, NULL, "11111111-1111-4111-8111-111111111111", &result, &err);
         disarm();
+        axiam_mgmt_bytes_free(result);
         axiam_client_free(c);
     }
     /*
@@ -4954,13 +4956,15 @@ static void test_privacy_request_export_survives_oom(void) {
 static void test_privacy_download_export_survives_oom(void) {
     for (long n = 1; n <= ALLOC_DEPTH; n++) {
         mgmt_reset();
-        mgmt_mount(204, NULL);
+        mgmt_mount(200, "line\n");
         axiam_client_t *c = mgmt_signed_in_client();
         if (!c) continue;
         axiam_error_t err;
+        axiam_mgmt_bytes_t *result = NULL;
         arm(n);
-        (void) axiam_privacy_download_export(c, "11111111-1111-4111-8111-111111111111", &err);
+        (void) axiam_privacy_download_export(c, "11111111-1111-4111-8111-111111111111", &result, &err);
         disarm();
+        axiam_mgmt_bytes_free(result);
         axiam_client_free(c);
     }
     /*

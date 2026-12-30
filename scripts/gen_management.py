@@ -1919,6 +1919,14 @@ def op_params(namespace: str, op: dict[str, Any]) -> list[dict[str, str]]:
 
     kind = op["response"]["kind"]
     schema = op["response"]["schema"]
+    if kind not in ("none", "object", "array", "page", "bytes"):
+        raise SystemExit(f"{namespace}.{opname}: unknown response kind {kind!r}")
+    if kind == "bytes":
+        params.append({
+            "name": "out", "decl": "axiam_mgmt_bytes_t **", "kind": "out", "wire": "",
+            "text": "Receives the body exactly as the server sent it; free with "
+                    "axiam_mgmt_bytes_free(), which wipes it. Required. Set to NULL on failure.",
+        })
     if kind != "none" and schema:
         model = pascal(schema.lstrip("[]"))
         if kind == "page":
@@ -1968,6 +1976,9 @@ def op_doc(namespace: str, opname: str, op: dict[str, Any]) -> str:
                  "so the result is a plain list and never a page (27.4 rule 4).")
     elif kind == "none":
         lead += "\n\nReturns nothing; the server answers with an empty body."
+    elif kind == "bytes":
+        lead += ("\n\nReturns the response body byte for byte (27.8), whatever its media type. It "
+                 "holds personal data: keep it out of logs.")
 
     if f"{namespace}.{opname}" == "oauth2_clients.revoke_registration_token":
         lead += ("\n\nRevoking a second time succeeds. An unknown token is a 404 and a used one "
@@ -2197,6 +2208,11 @@ def emit_op_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
     has_out = any(p["kind"] == "out" for p in params)
     if has_out:
         out.append("    if (out) *out = NULL;")
+    if kind == "bytes":
+        out.append("    if (!out) {")
+        out.append(f'        axiam_local_refusal(err, "{canonical}", "out", "the body needs somewhere to go");')
+        out.append("        return AXIAM_ERR_NETWORK;")
+        out.append("    }")
     if canonical in PRECHECKS:
         out.extend(comment(
             "A local check the contract requires before any I/O (see PRECHECKS in "
@@ -2357,10 +2373,19 @@ def emit_op_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
     elif body_param:
         bmodel = pascal(op["request_schema"].lstrip("[]"))
         out.append(f"    char *body_json = axiam_mgmt_render({model_prefix(bmodel)}_build(body));")
-    else:
+    elif kind != "bytes":
         out.append("    char *body_json = NULL;")
 
     # ---- send ----
+    if kind == "bytes":
+        if body_param or op["method"] not in ("GET", "POST"):
+            raise SystemExit(f"{canonical}: a raw answer to a request body is not supported")
+        out.append("    axiam_error_kind_t rc = axiam_mgmt_send_bytes(")
+        out.append(f'        c, "{canonical}", "{op["method"]}", "{op["path"]}", path, out, err);')
+        out.append("    free(path);")
+        out.append("    return rc;")
+        out.append("}")
+        return out
     out.append("    cJSON *json = NULL;")
     out.append("    axiam_error_kind_t rc = axiam_mgmt_send(")
     out.append(f'        c, "{canonical}", "{op["method"]}", "{op["path"]}", path, body_json,')
@@ -2556,7 +2581,10 @@ def emit_test() -> str:
             fn = f"test_{cname(namespace)}_{cname(opname)}_reaches_its_route"
 
             block = [f"static void {fn}(void) {{"]
-            if body is None:
+            raw = op["response"]["kind"] == "bytes"
+            if raw:
+                block.append('    mgmt_mount(200, "line\\n");')
+            elif body is None:
                 block.append("    mgmt_mount(204, NULL);")
             else:
                 block.append(f"    mgmt_mount(200, {c_string(json.dumps(body))});")
@@ -2586,6 +2614,10 @@ def emit_test() -> str:
                     block.append(f"    {decl} *result = NULL;")
                     args.append("&result")
                     kind = op["response"]["kind"]
+                    if kind == "bytes":
+                        frees.append('TEST_ASSERT_EQUAL_STRING("line\\n", (const char *) result->data);')
+                        frees.append("axiam_mgmt_bytes_free(result);")
+                        continue
                     m = snake(pascal(op["response"]["schema"].lstrip("[]")))
                     if kind == "page":
                         frees.append(f"axiam_mgmt_{m}_page_free(result);")
@@ -2612,7 +2644,7 @@ def emit_test() -> str:
             # documented way to say "issue this, I do not need the object" -- and it is
             # the arm where the operation must FREE what it parsed rather than leak it.
             # Under ASan this case is the leak assertion for that path.
-            if any(p["kind"] == "out" for p in params):
+            if not raw and any(p["kind"] == "out" for p in params):
                 discard = [f"static void {fn}_discards_the_result(void) {{"]
                 if body is None:
                     discard.append("    mgmt_mount(204, NULL);")
@@ -3180,7 +3212,9 @@ def emit_alloc_test() -> str:
             block = [f"static void {fn}(void) {{"]
             block.append("    for (long n = 1; n <= ALLOC_DEPTH; n++) {")
             block.append("        mgmt_reset();")
-            if body is None:
+            if op["response"]["kind"] == "bytes":
+                block.append('        mgmt_mount(200, "line\\n");')
+            elif body is None:
                 block.append("        mgmt_mount(204, NULL);")
             else:
                 block.append(f"        mgmt_mount(200, {c_string(json.dumps(body))});")
@@ -3210,6 +3244,9 @@ def emit_alloc_test() -> str:
                     decl = p["decl"].rstrip(" *")
                     block.append(f"        {decl} *result = NULL;")
                     args.append("&result")
+                    if op["response"]["kind"] == "bytes":
+                        frees.append("axiam_mgmt_bytes_free(result);")
+                        continue
                     m = snake(pascal(op["response"]["schema"].lstrip("[]")))
                     k = op["response"]["kind"]
                     frees.append(f"axiam_mgmt_{m}_page_free(result);" if k == "page"

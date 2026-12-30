@@ -39,7 +39,15 @@ typedef struct {
     size_t cap;     /* body bound for this request */
     int discard;    /* count, do not keep: only a prefix is held (C-R3-2) */
     int capped;     /* set when the bound aborted the transfer */
+    int wipe;       /* an export: personal data, wiped wherever the SDK releases it */
+    size_t size;    /* bytes allocated at buf */
 } growbuf_t;
+
+static void growbuf_free(growbuf_t *g) {
+    if (g->wipe && g->buf) axiam_secure_zero(g->buf, g->len);
+    free(g->buf);
+    g->buf = NULL;
+}
 
 _Static_assert(AXIAM_TRANSPORT_ERR_BODY_CAP == (int)CURLE_FILESIZE_EXCEEDED,
                "AXIAM_TRANSPORT_ERR_BODY_CAP must equal CURLE_FILESIZE_EXCEEDED");
@@ -64,9 +72,22 @@ static size_t write_cb(char *ptr, size_t size, size_t nmemb, void *userdata) {
         if (keep > room) keep = room;
     }
     if (keep) {
-        char *nb = realloc(g->buf, g->len + keep + 1);
-        if (!nb) return 0;
-        g->buf = nb;
+        size_t need = g->len + keep + 1;
+        if (g->wipe && need > g->size) {
+            /* realloc would leave a copy behind: grow by doubling into a new block and wipe
+             * the old one. */
+            size_t size = g->size * 2 > need ? g->size * 2 : need;
+            char *nb = malloc(size);
+            if (!nb) return 0;
+            if (g->buf) memcpy(nb, g->buf, g->len);
+            growbuf_free(g);
+            g->buf = nb;
+            g->size = size;
+        } else if (!g->wipe) {
+            char *nb = realloc(g->buf, need);
+            if (!nb) return 0;
+            g->buf = nb;
+        }
         memcpy(g->buf + g->len, ptr, keep);
         g->len += keep;
         g->buf[g->len] = '\0';
@@ -429,6 +450,7 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
     growbuf_t body = {0};
     body.cap = req->max_response_bytes ? req->max_response_bytes : AXIAM_MAX_RESPONSE_BYTES;
     body.discard = req->discard_body;
+    body.wipe = req->max_response_bytes != 0; /* only the exports ask for their own bound */
     curl_easy_setopt(c, CURLOPT_URL, req->url);
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, write_cb);
     curl_easy_setopt(c, CURLOPT_WRITEDATA, &body);
@@ -499,7 +521,9 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
      * (req->replayable), keep the pool.
      */
     int is_get = req->method && strcasecmp(req->method, "GET") == 0;
-    if (!is_get && !req->replayable) {
+    /* An export's GET is single-use: libcurl must not re-send it over a dead pooled
+     * connection either. */
+    if ((!is_get || req->max_response_bytes) && !req->replayable) {
         curl_easy_setopt(c, CURLOPT_FRESH_CONNECT, 1L);
         curl_easy_setopt(c, CURLOPT_FORBID_REUSE, 1L);
     }
@@ -616,7 +640,7 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
             resp->transport_err = (int)rc;
             resp->transport_msg = axiam_strdup0(curl_easy_strerror(rc));
         }
-        free(body.buf);
+        growbuf_free(&body); /* a transfer that broke off hands back nothing */
         ret = 1;
     } else {
         long status = 0;
@@ -627,6 +651,7 @@ int axiam_curl_transport(void *vctx, const axiam_http_request_t *req,
             body.buf = NULL;
         }
         resp->body = body.buf; /* may be NULL if empty */
+        resp->body_len = body.buf ? body.len : 0;
         ret = 0;
     }
 

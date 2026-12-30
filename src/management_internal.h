@@ -10,6 +10,13 @@
 #include "axiam/management_ops.h"
 #include "cJSON.h"
 
+/** axiam_mgmt_send() for an operation whose answer is data for the caller, not a model: the
+ *  body is handed back as received. `out` is required. */
+axiam_error_kind_t axiam_mgmt_send_bytes(axiam_client_t *c, const char *operation,
+                                         const char *method, const char *path_template,
+                                         const char *path, axiam_mgmt_bytes_t **out,
+                                         axiam_error_t *err);
+
 /*
  * One management request, through the same transport every other REST call uses
  * (CONTRACT.md §27.8).

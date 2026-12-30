@@ -125,6 +125,22 @@ typedef struct axiam_mgmt_page_req {
     const char *search;
 } axiam_mgmt_page_req_t;
 
+/**
+ * A response body as the server sent it (CONTRACT.md §27.8 "Raw bodies"): what
+ * axiam_privacy_download_export() and axiam_tenants_export_audit() return.
+ *
+ * `data` holds `len` bytes, which are not parsed, re-encoded or trimmed and may include NUL.
+ * One NUL follows them, not counted in `len`; an empty body is `len` 0. It holds personal data:
+ * free it with axiam_mgmt_bytes_free(), which wipes it first.
+ */
+typedef struct axiam_mgmt_bytes {
+    unsigned char *data; /**< The body. */
+    size_t len;          /**< Number of bytes in `data`. */
+} axiam_mgmt_bytes_t;
+
+/** Wipe and free a body returned by an export operation. NULL is accepted. */
+void axiam_mgmt_bytes_free(axiam_mgmt_bytes_t *bytes);
+
 /** The server's default page size when a call names no limit. */
 #define AXIAM_MGMT_DEFAULT_LIMIT 50L
 

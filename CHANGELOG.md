@@ -21,6 +21,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   end. So did the hand-written `axiam_webauthn_credential_t` (`algorithm`, last; the caller
   allocates it). The SONAME is `libaxiam.so.6`, the one this unreleased version already has.
 
+### Changed: the two exports return their content (CONTRACT §27.8 "Raw bodies")
+
+- `axiam_privacy_download_export()` and `axiam_tenants_export_audit()` take a new
+  `axiam_mgmt_bytes_t **out` before `err` and hand back the body byte for byte; free it with
+  `axiam_mgmt_bytes_free()`. Before, both threw the body away, which lost the personal export (its
+  link works once).
+- `download_export` is never retried (§16), and its `GET` goes on a fresh connection.
+- **Upgrade note:** the two signatures changed, so calls have to be edited and the application
+  recompiled. `axiam_http_response_t` gained `body_len` (last). The SONAME stays `libaxiam.so.6`,
+  the one this unreleased version already has.
+
 ### Changed: the client-side clauses of contract 1.76
 
 - `axiam_service_accounts_rotate_secret()` drops the device-login token the client holds when it

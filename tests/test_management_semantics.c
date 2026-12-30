@@ -1055,15 +1055,18 @@ static void test_export_operations_ask_for_the_export_size_bound(void) {
     axiam_client_t *c = mgmt_signed_in_client();
     axiam_error_t err;
 
+    axiam_mgmt_bytes_t *body = NULL;
     mgmt_mount(200, "{}");
-    (void)axiam_tenants_export_audit(c, NULL, UUID, &err);
+    (void)axiam_tenants_export_audit(c, NULL, UUID, &body, &err);
+    axiam_mgmt_bytes_free(body);
     TEST_ASSERT_EQUAL_size_t(AXIAM_MAX_EXPORT_RESPONSE_BYTES, mgmt_last_max_response_bytes());
-    TEST_ASSERT_EQUAL_INT(1, mgmt_last_discard_body()); /* C-R3-2: the body is dropped */
+    TEST_ASSERT_EQUAL_INT(0, mgmt_last_discard_body()); /* §27.8: the body is returned */
 
     mgmt_mount(200, "{}");
-    (void)axiam_privacy_download_export(c, UUID, &err);
+    (void)axiam_privacy_download_export(c, UUID, &body, &err);
+    axiam_mgmt_bytes_free(body);
     TEST_ASSERT_EQUAL_size_t(AXIAM_MAX_EXPORT_RESPONSE_BYTES, mgmt_last_max_response_bytes());
-    TEST_ASSERT_EQUAL_INT(1, mgmt_last_discard_body());
+    TEST_ASSERT_EQUAL_INT(0, mgmt_last_discard_body());
 
     /* An ordinary operation keeps the transport default (0 = 16 MiB). */
     mgmt_mount(200, ROLE_JSON);
@@ -1117,7 +1120,9 @@ static void test_a_capped_download_export_is_sent_once_and_reported_as_the_size_
     TEST_ASSERT_EQUAL(AXIAM_OK, axiam_login(c, "admin@example.com", "pw", &res, &err));
     axiam_login_result_dispose(&res);
 
-    TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK, axiam_privacy_download_export(c, "tok-1", &err));
+    axiam_mgmt_bytes_t *body = NULL;
+    TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK, axiam_privacy_download_export(c, "tok-1", &body, &err));
+    TEST_ASSERT_NULL(body);
     TEST_ASSERT_EQUAL_INT(1, g_capped_export_calls);
     TEST_ASSERT_EQUAL_INT(AXIAM_TRANSPORT_ERR_BODY_CAP, (int)err.transport_cause);
     axiam_client_free(c);

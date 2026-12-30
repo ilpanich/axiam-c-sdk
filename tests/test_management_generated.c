@@ -384,21 +384,24 @@ static void test_tenants_delete_reaches_its_route_refuses_without_a_scope(void) 
 }
 
 static void test_tenants_export_audit_reaches_its_route(void) {
-    mgmt_mount(204, NULL);
+    mgmt_mount(200, "line\n");
     axiam_client_t *c = mgmt_signed_in_client();
     axiam_error_t err;
-    axiam_error_kind_t rc = axiam_tenants_export_audit(c, NULL, "11111111-1111-4111-8111-111111111111", &err);
+    axiam_mgmt_bytes_t *result = NULL;
+    axiam_error_kind_t rc = axiam_tenants_export_audit(c, NULL, "11111111-1111-4111-8111-111111111111", &result, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("POST", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/organizations/11111111-1111-4111-8111-111111111111/tenants/11111111-1111-4111-8111-111111111111/audit-export", mgmt_last_path());
+    TEST_ASSERT_EQUAL_STRING("line\n", (const char *) result->data);
+    axiam_mgmt_bytes_free(result);
     axiam_client_free(c);
 }
 
 static void test_tenants_export_audit_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
-    axiam_error_kind_t rc = axiam_tenants_export_audit(c, NULL, "11111111-1111-4111-8111-111111111111", &err);
+    axiam_error_kind_t rc = axiam_tenants_export_audit(c, NULL, "11111111-1111-4111-8111-111111111111", NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     /*
@@ -7148,14 +7151,17 @@ static void test_privacy_request_export_reaches_its_route(void) {
 }
 
 static void test_privacy_download_export_reaches_its_route(void) {
-    mgmt_mount(204, NULL);
+    mgmt_mount(200, "line\n");
     axiam_client_t *c = mgmt_signed_in_client();
     axiam_error_t err;
-    axiam_error_kind_t rc = axiam_privacy_download_export(c, "11111111-1111-4111-8111-111111111111", &err);
+    axiam_mgmt_bytes_t *result = NULL;
+    axiam_error_kind_t rc = axiam_privacy_download_export(c, "11111111-1111-4111-8111-111111111111", &result, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("GET", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/account/export/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    TEST_ASSERT_EQUAL_STRING("line\n", (const char *) result->data);
+    axiam_mgmt_bytes_free(result);
     axiam_client_free(c);
 }
 

@@ -835,7 +835,12 @@ axiam_error_kind_t axiam_tenants_delete(axiam_client_t *c, const axiam_mgmt_call
     return AXIAM_OK;
 }
 
-axiam_error_kind_t axiam_tenants_export_audit(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *tenant_id, axiam_error_t *err) {
+axiam_error_kind_t axiam_tenants_export_audit(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *tenant_id, axiam_mgmt_bytes_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    if (!out) {
+        axiam_local_refusal(err, "tenants.export_audit", "out", "the body needs somewhere to go");
+        return AXIAM_ERR_NETWORK;
+    }
     const char *path_names[2];
     const char *path_values[2];
     path_names[0] = "org_id";
@@ -854,16 +859,10 @@ axiam_error_kind_t axiam_tenants_export_audit(axiam_client_t *c, const axiam_mgm
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "tenants.export_audit: missing an organization or tenant id -- configure one on the client or pass a scope (27.4 rule 3)");
         return AXIAM_ERR_NETWORK;
     }
-    char *body_json = NULL;
-    cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "tenants.export_audit", "POST", "/api/v1/organizations/{org_id}/tenants/{tenant_id}/audit-export", path, body_json,
-        &json, err);
+    axiam_error_kind_t rc = axiam_mgmt_send_bytes(
+        c, "tenants.export_audit", "POST", "/api/v1/organizations/{org_id}/tenants/{tenant_id}/audit-export", path, out, err);
     free(path);
-    axiam_mgmt_body_free(body_json);
-    if (rc != AXIAM_OK) return rc;
-    cJSON_Delete(json);
-    return AXIAM_OK;
+    return rc;
 }
 
 axiam_error_kind_t axiam_users_list(axiam_client_t *c, const axiam_mgmt_page_req_t *page, axiam_mgmt_user_response_page_t **out, axiam_error_t *err) {
@@ -9257,7 +9256,12 @@ axiam_error_kind_t axiam_privacy_request_export(axiam_client_t *c, axiam_error_t
     return AXIAM_OK;
 }
 
-axiam_error_kind_t axiam_privacy_download_export(axiam_client_t *c, const char *token, axiam_error_t *err) {
+axiam_error_kind_t axiam_privacy_download_export(axiam_client_t *c, const char *token, axiam_mgmt_bytes_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    if (!out) {
+        axiam_local_refusal(err, "privacy.download_export", "out", "the body needs somewhere to go");
+        return AXIAM_ERR_NETWORK;
+    }
     const char *path_names[1];
     const char *path_values[1];
     path_names[0] = "token";
@@ -9269,16 +9273,10 @@ axiam_error_kind_t axiam_privacy_download_export(axiam_client_t *c, const char *
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "privacy.download_export: could not build the request path");
         return AXIAM_ERR_NETWORK;
     }
-    char *body_json = NULL;
-    cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "privacy.download_export", "GET", "/api/v1/account/export/{token}", path, body_json,
-        &json, err);
+    axiam_error_kind_t rc = axiam_mgmt_send_bytes(
+        c, "privacy.download_export", "GET", "/api/v1/account/export/{token}", path, out, err);
     free(path);
-    axiam_mgmt_body_free(body_json);
-    if (rc != AXIAM_OK) return rc;
-    cJSON_Delete(json);
-    return AXIAM_OK;
+    return rc;
 }
 
 axiam_error_kind_t axiam_privacy_request_delete(axiam_client_t *c, axiam_error_t *err) {

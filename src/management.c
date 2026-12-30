@@ -402,15 +402,16 @@ axiam_mgmt_pin_t axiam_mgmt_pin_begin(axiam_client_t *c) {
 
 void axiam_mgmt_pin_end(axiam_mgmt_pin_t previous) { mgmt_pin = previous; }
 
-axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
-                                   const char *operation,
-                                   const char *method,
-                                   const char *path_template,
-                                   const char *path,
-                                   const char *body_json,
-                                   cJSON **out_json,
-                                   axiam_error_t *err) {
-    if (out_json) *out_json = NULL;
+/* The one request loop. At most one of `out_json` and `out_bytes` takes a 2xx body. */
+static axiam_error_kind_t send_request(axiam_client_t *c,
+                                       const char *operation,
+                                       const char *method,
+                                       const char *path_template,
+                                       const char *path,
+                                       const char *body_json,
+                                       cJSON **out_json,
+                                       axiam_mgmt_bytes_t *out_bytes,
+                                       axiam_error_t *err) {
 
     if (!c || !method || !path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
@@ -438,21 +439,15 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
      * A GET is retried the §16 way (contract 1.59 R-30): the client's switch decides
      * whether at all, §16.3 which failures (transport, 408, 429, 5xx -- never a 409 or
      * another 4xx), and §16.1 the wait (full-jitter backoff, `Retry-After` as a floor). */
-    int retryable = strcmp(method, "GET") == 0;
+    /* The GET of an export is single-use (`privacy.download_export`): never retried, or a broken
+     * transfer would come back as the 404 of a spent link (§27.8). */
+    int retryable = strcmp(method, "GET") == 0 && !out_bytes;
     int attempts = (retryable && c->retry_enabled) ? AXIAM_RETRY_MAX_ATTEMPTS : 1;
 
     axiam_error_kind_t kind = AXIAM_ERR_NETWORK;
 
-    /* The two export operations return a whole archive, far past an ordinary JSON body. */
-    size_t max_response = 0;
-    int discard_body = 0;
-    if (operation && (strcmp(operation, "tenants.export_audit") == 0 ||
-                      strcmp(operation, "privacy.download_export") == 0)) {
-        /* The C API hands the archive to nobody: count it against the bound and drop it as it
-         * arrives instead of holding up to 1 GiB (and a parse tree of it). */
-        max_response = AXIAM_MAX_EXPORT_RESPONSE_BYTES;
-        discard_body = 1;
-    }
+    /* An export is a whole archive, far past an ordinary JSON body. */
+    size_t max_response = out_bytes ? AXIAM_MAX_EXPORT_RESPONSE_BYTES : 0;
 
     unsigned long sent_under = axiam_client_generation(c);
     unsigned long made_under = axiam_client_epoch(c);
@@ -477,7 +472,7 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
         axiam_http_response_t resp;
         unsigned long mark = axiam_client_refresh_mark(c);
         int rc = axiam_client_send_raw_capped(c, made_under, method, path, body_json, max_response,
-                                              discard_body, &resp);
+                                              out_bytes != NULL, &resp);
         long status = (rc == 0) ? resp.status : 0;
 
         axiam_telemetry_request_end(&c->telemetry, operation, method,
@@ -502,8 +497,19 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
         }
 
         if (status >= 200 && status < 300) {
-            /* A discarded body is never parsed, even from a custom transport that kept it. */
-            if (out_json && !discard_body && resp.body && *resp.body) {
+            if (out_bytes) {
+                /* Handed over, not copied: no second buffer of personal data to wipe. */
+                size_t len = resp.body_len ? resp.body_len : (resp.body ? strlen(resp.body) : 0);
+                if (!resp.body) resp.body = calloc(1, 1);
+                if (!resp.body) {
+                    axiam_error_set(err, AXIAM_ERR_NETWORK, status, "out of memory");
+                    axiam_http_response_dispose(&resp);
+                    return AXIAM_ERR_NETWORK;
+                }
+                out_bytes->data = (unsigned char *) resp.body;
+                out_bytes->len = len;
+                resp.body = NULL;
+            } else if (out_json && resp.body && *resp.body) {
                 *out_json = cJSON_Parse(resp.body);
                 if (!*out_json) {
                     axiam_error_set(err, AXIAM_ERR_NETWORK, status,
@@ -547,4 +553,37 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
     }
 
     return kind;
+}
+
+axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c, const char *operation, const char *method,
+                                   const char *path_template, const char *path,
+                                   const char *body_json, cJSON **out_json, axiam_error_t *err) {
+    if (out_json) *out_json = NULL;
+    return send_request(c, operation, method, path_template, path, body_json, out_json, NULL, err);
+}
+
+axiam_error_kind_t axiam_mgmt_send_bytes(axiam_client_t *c, const char *operation,
+                                         const char *method, const char *path_template,
+                                         const char *path, axiam_mgmt_bytes_t **out,
+                                         axiam_error_t *err) {
+    axiam_mgmt_bytes_t *result = calloc(1, sizeof(*result));
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
+        return AXIAM_ERR_NETWORK;
+    }
+    axiam_error_kind_t rc =
+        send_request(c, operation, method, path_template, path, NULL, NULL, result, err);
+    if (rc != AXIAM_OK) {
+        axiam_mgmt_bytes_free(result);
+        return rc;
+    }
+    *out = result;
+    return AXIAM_OK;
+}
+
+void axiam_mgmt_bytes_free(axiam_mgmt_bytes_t *bytes) {
+    if (!bytes) return;
+    if (bytes->data) axiam_secure_zero(bytes->data, bytes->len);
+    free(bytes->data);
+    free(bytes);
 }

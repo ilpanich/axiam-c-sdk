@@ -1,8 +1,7 @@
 /*
  * C-R3-2: a body the SDK will discard is not buffered.
  *
- * The two export operations (tenants.export_audit, privacy.download_export) hand the archive to
- * nobody; the C API returns only an error kind. A request with `discard_body` set therefore has
+ * A transport caller may ask for a body to be dropped. A request with `discard_body` set has
  * its body COUNTED against `max_response_bytes` while it is read, and dropped as it arrives. A
  * body past the bound aborts the transfer; nothing near the bound is ever held in memory.
  *
@@ -52,6 +51,7 @@ typedef struct {
     int listen_fd;
     int status;
     size_t total;
+    size_t missing; /* bytes declared by Content-Length and never sent */
 } flood_srv_t;
 
 static void *flood_server(void *arg) {
@@ -63,7 +63,7 @@ static void *flood_server(void *arg) {
     char head[160];
     int hn = snprintf(head, sizeof(head),
                       "HTTP/1.1 %d X\r\nContent-Type: application/json\r\n"
-                      "Content-Length: %zu\r\nConnection: close\r\n\r\n", s->status, s->total);
+                      "Content-Length: %zu\r\nConnection: close\r\n\r\n", s->status, s->total + s->missing);
     (void)send(cfd, head, (size_t)hn, MSG_NOSIGNAL);
     static char chunk[65536];
     memset(chunk, 'a', sizeof(chunk));
@@ -153,6 +153,43 @@ static void test_a_discarded_error_body_keeps_only_a_prefix(void) {
     axiam_http_response_dispose(&resp);
 }
 
+/* §27.8 "Raw bodies": an export's body arrives with its length, and a transfer that breaks off
+ * is an error with no short body. */
+static void test_a_truncated_export_is_an_error(void) {
+    int port;
+    int fd = bind_ephemeral(&port);
+    TEST_ASSERT_TRUE(fd >= 0);
+    TEST_ASSERT_EQUAL_INT(0, listen(fd, 4));
+    for (size_t missing = 0; missing <= 10; missing += 10) {
+        flood_srv_t srv = { .listen_fd = fd, .status = 200, .total = 200 * 1024,
+                            .missing = missing };
+        pthread_t th;
+        pthread_create(&th, NULL, flood_server, &srv);
+        char url[96];
+        snprintf(url, sizeof(url), "http://127.0.0.1:%d/export", port);
+        void *ctx = axiam_curl_ctx_new(NULL);
+        TEST_ASSERT_NOT_NULL(ctx);
+        axiam_http_request_t req = {0};
+        req.method = "GET";
+        req.url = url;
+        req.max_response_bytes = MIB;
+        axiam_http_response_t resp = {0};
+        int rc = axiam_curl_transport(ctx, &req, &resp);
+        pthread_join(th, NULL);
+        if (missing) {
+            TEST_ASSERT_NOT_EQUAL_INT(0, rc);
+            TEST_ASSERT_NULL(resp.body);
+        } else {
+            TEST_ASSERT_EQUAL_INT(0, rc);
+            TEST_ASSERT_EQUAL_size_t(200 * 1024, resp.body_len);
+            TEST_ASSERT_EQUAL_size_t(200 * 1024, strlen(resp.body));
+        }
+        axiam_http_response_dispose(&resp);
+        axiam_curl_ctx_free(ctx);
+    }
+    close(fd);
+}
+
 /* Control, LAST (it raises the process peak): the same transfer without discard_body does hold
  * the body, so the measurement above can tell the two apart. */
 static void test_control_a_kept_body_is_held(void) {
@@ -176,6 +213,7 @@ int main(void) {
     RUN_TEST(test_a_discarded_body_over_the_cap_is_refused_without_being_held);
     RUN_TEST(test_a_discarded_2xx_body_within_the_cap_is_counted_and_dropped);
     RUN_TEST(test_a_discarded_error_body_keeps_only_a_prefix);
+    RUN_TEST(test_a_truncated_export_is_an_error);
     RUN_TEST(test_control_a_kept_body_is_held);
     return UNITY_END();
 }

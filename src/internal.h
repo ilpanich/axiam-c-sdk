@@ -169,7 +169,7 @@ double axiam_now_ms(void);
  *  tenant's complete audit trail as NDJSON) and `privacy.download_export` (a single-use
  *  account-export download). The bound is a documented ceiling
  *  rather than "unlimited": 1 GiB. The body is counted against it while it is read and
- *  dropped, never buffered whole (the C API hands the archive to nobody). */
+ *  held in memory whole and handed to the caller. */
 #define AXIAM_MAX_EXPORT_RESPONSE_BYTES ((size_t)1024 * 1024 * 1024)
 
 /** `transport_err` the libcurl transport reports when a body exceeded its cap. Equal to
@@ -191,12 +191,11 @@ extern long long axiam_reactor_timeout_limit;
 /** With `discard_body` the transport keeps only this much of a body (a JSON error envelope). */
 #define AXIAM_DISCARD_BODY_KEEP_BYTES ((size_t)64 * 1024)
 
-/** As axiam_client_send_raw(), with an explicit response-size bound (0 = the default) and, when
- *  `discard_body` is nonzero, a response body that is counted against the bound and dropped
- *  rather than buffered (`axiam_http_request_t.discard_body`). */
+/** axiam_client_send_raw() with its own response-size bound (0: the default). With `raw_body`
+ *  the answer is data for the caller, not JSON, and any media type is accepted. */
 int axiam_client_send_raw_capped(axiam_client_t *c, unsigned long made_under,
                                  const char *method, const char *path,
-                                 const char *body, size_t max_response_bytes, int discard_body,
+                                 const char *body, size_t max_response_bytes, int raw_body,
                                  axiam_http_response_t *resp);
 
 /* ---- §16 bounded read-only retry ---- */
