@@ -1883,17 +1883,30 @@ static void test_reactor_verify_alloc_failure_sweep(void) {
         axiam_reactor_verified_dispose(&verified);
     }
 
-    /* And with a nonce seen-set in play, so its own growth is swept too. */
+    /* And with a nonce seen-set in play. A nonce that cannot be recorded is refused as a
+     * replay is: whenever a delivery is accepted, the same one again must be refused. */
+    int unrecorded = 0;
     for (long i = 1; i <= 60; i++) {
         axiam_reactor_nonce_set_t *seen = axiam_reactor_nonce_set_new();
         axiam_reactor_verified_t verified;
+        long now = (long)time(NULL);
         alloc_fail_after(i);
-        axiam_reactor_verify_event(key, body, "11111111-1111-1111-1111-111111111111",
-                                   (long)time(NULL), seen, &verified);
+        axiam_reactor_refusal_t first = axiam_reactor_verify_event(
+            key, body, "11111111-1111-1111-1111-111111111111", now, seen, &verified);
         alloc_fail_reset();
         axiam_reactor_verified_dispose(&verified);
+        if (first == AXIAM_REACTOR_REPLAY) unrecorded++;
+        if (first == AXIAM_REACTOR_OK) {
+            TEST_ASSERT_EQUAL_INT(
+                AXIAM_REACTOR_REPLAY,
+                axiam_reactor_verify_event(key, body, "11111111-1111-1111-1111-111111111111", now,
+                                           seen, &verified));
+            axiam_reactor_verified_dispose(&verified);
+        }
         axiam_reactor_nonce_set_free(seen);
     }
+    /* The set's own two allocations: the table and the copy of the nonce. */
+    TEST_ASSERT_EQUAL_INT(2, unrecorded);
 
     free(body);
     axiam_sensitive_free(key);
