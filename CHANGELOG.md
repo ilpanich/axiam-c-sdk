@@ -18,7 +18,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `..._directory_config_t`, `..._set_directory_config_t`, `..._update_directory_config_t`,
   `..._service_account_response_t`, `..._mfa_method_response_t` and
   `..._compliance_report_entry_t` grew, and the generator places a member by name, not at the
-  end. The SONAME is `libaxiam.so.6`, the one this unreleased version already has.
+  end. So did the hand-written `axiam_webauthn_credential_t` (`algorithm`, last; the caller
+  allocates it). The SONAME is `libaxiam.so.6`, the one this unreleased version already has.
+
+### Changed: the client-side clauses of contract 1.76
+
+- `axiam_service_accounts_rotate_secret()` drops the device-login token the client holds when it
+  belongs to the rotated account (CONTRACT §12.1). The rotation ends that token; before, the client
+  went on sending it.
+- A management path value of `""`, `"."` or `".."` is refused before the request, as are such a
+  UMA resource id and SSF stream id. `"."` and `".."` are dot segments, which the HTTP stack
+  resolves, so the request could reach another route.
+- `axiam_email_templates_set_org()` / `_set_tenant()` refuse a body without all three texts.
 
 ### Changed
 

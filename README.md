@@ -13,7 +13,7 @@ framework-agnostic route guard and declarative authorization helpers.
 
 **Platform documentation:** <https://ilpanich.github.io/axiam/> — getting started, the authorization model, the OAuth2/OIDC surface, and the operations guides. This README covers the SDK; the site covers the server it talks to.
 
-> **This SDK conforms to CONTRACT.md 1.75 (§34.19) over §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
+> **This SDK conforms to CONTRACT.md 1.76 (§34.20) over §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
 >
 > Sections are named individually rather than folded into ranges: widening a
 > range silently turns a statement that was true when written into a different
@@ -34,14 +34,22 @@ framework-agnostic route guard and declarative authorization helpers.
 > ships SONAME `libaxiam.so.2`; the next release, the contract-1.65 one (the 1.2 line, D-N32), ships
 > `libaxiam.so.3`, the contract-1.71 one ships `libaxiam.so.4` (an enum constant renumbered) and
 > the contract-1.75 one ships `libaxiam.so.5` (structs grew). The unreleased one ships
-> `libaxiam.so.6`: `axiam_mgmt_apply_report_t` gained `restore_error`, so **recompile your
-> application** against the new headers.
+> `libaxiam.so.6`: `axiam_mgmt_apply_report_t` gained `restore_error`,
+> `axiam_webauthn_credential_t` gained `algorithm` and several §27 models gained members
+> ([change log](CHANGELOG.md)), so **recompile your application** against the new headers.
 > A binary built against 1.0.x keeps loading `libaxiam.so.1` and one built against
 > 1.1.x keeps loading `libaxiam.so.2`, and the loader refuses to run either against a library with a
 > newer SONAME until it is rebuilt.
 >
 > **Manifest pruning: not offered in any namespace** (§27.10; §27.6 rule 4 makes it a MAY).
 > Omission from a manifest is never deletion.
+>
+> **Contract 1.76** (§34.20; AXIAM 1.9.0). `management-registry.json` holds 216 operations in 30
+> namespaces. New: `axiam_email_templates_*()` (eight) and `axiam_privacy_get_oidc_consent_client()`,
+> which need **AXIAM 1.9.0 or later**, as do the new optional members. A device-login token is
+> dropped when this client rotates that account's secret (§12.1). A management path value of `""`,
+> `"."` or `".."` is refused before the request. Nothing in this SDK can cancel
+> `axiam_mgmt_apply()`, so the §27.6.1 cancellation rule has nothing to do here.
 >
 > **Contract 1.75** (§34.19). This SDK conforms to the clauses of §34.19 that bind a C SDK; one
 > operation is new, `axiam_oauth2_clients_revoke_registration_token()`. It is not bound by §38's
@@ -460,6 +468,9 @@ Strict server verification is **always on** and cannot be disabled — there is 
   retries nothing either way. The token is certificate-bound; see
   [Sender-constrained tokens and DPoP](#sender-constrained-tokens-and-dpop-§101-rule-9-§2173)
   below for how a resource server must verify it.
+  `axiam_service_accounts_rotate_secret()` for the account that token belongs to ends it (contract
+  1.76), so the client drops it: the next call that needs a session is `AXIAM_ERR_AUTH` with no
+  request, until you sign in again.
 
   **Decline (§6.1 rule 7 as a typestate, C-1's precedent).** The contract lets
   an SDK express "unreachable without a certificate" either as a client-side
@@ -2148,7 +2159,7 @@ Worked example, including a transport skeleton:
 
 ## §27 Management API
 
-207 administrative operations across 29 namespaces (190 across 28 before contract 1.62; 202 before contract 1.74; 206 before contract 1.75), as **flat symbols** —
+216 administrative operations across 30 namespaces (190 across 28 before contract 1.62; 202 before contract 1.74; 206 before contract 1.75; 207 across 29 before contract 1.76), as **flat symbols** —
 `axiam_<namespace>_<operation>()`, the exact shape CONTRACT.md **§27.3's** per-language
 table gives C (its row reads `axiam_service_accounts_rotate_secret(client, id, &out)`).
 C is the only SDK that takes it; every other language in that table, C++ included, gets a
@@ -2186,7 +2197,7 @@ axiam_mgmt_call_scope_t scope = { other_org_id, NULL };
 axiam_ca_certificates_list(c, &scope, NULL, &cas, &err);
 ```
 
-**Searching a list (§27.4 rule 4).** All twenty paginated operations take an optional
+**Searching a list (§27.4 rule 4).** All 27 paginated operations take an optional
 free-text term, matched case-insensitively by the **server** against the identifying
 fields of whatever is being listed — a name or username, plus the record id, so a UUID
 pasted out of a log line finds its row. `total` then counts *matches*, not rows.
@@ -2285,7 +2296,7 @@ the same accommodation `axiam_error_t::oauth_error` already makes for §12's
 
 A **local** refusal — a request this SDK can already tell it must not send, such as
 `saml.parse_sp_metadata` with both members set, or a replacement body missing a required
-member — is the same `AXIAM_ERR_NETWORK` with `transport_cause` 400, so it classifies as
+member, or a path value of `""`, `"."` or `".."` — is the same `AXIAM_ERR_NETWORK` with `transport_cause` 400, so it classifies as
 `AXIAM_MGMT_ERR_VALIDATION` too; its message ends in "no request was sent". This is the C
 row of "the SDK's local `ValidationError`" (§28.7): C reports through its `axiam_error_t`.
 
@@ -2860,8 +2871,8 @@ The three meanings of `events_requested` on an update — **absent resets** to e
 `events_allowed` — are stated at `axiam_ssf_update_stream()`; a raw API client is bound by them
 too.
 
-The four replacement bodies (`SetDirectoryConfig`, `SamlServiceProviderInput`,
-`ScimTargetInput`, `SsfStreamInput`) are checked for their required *pointer* members
+Five replacement bodies (`SetDirectoryConfig`, `SamlServiceProviderInput`,
+`ScimTargetInput`, `SsfStreamInput`, `SetEmailTemplateRequest`) are checked for their required *pointer* members
 before any request — C cannot refuse to compile a struct without them, so the operation
 refuses to send it. No write in these namespaces is ever retried.
 
