@@ -1637,6 +1637,19 @@ what diagnostics call, and still answers `"[SENSITIVE]"` whatever the content.
 Call the accessor at the point of use — building one header, one form field —
 and never let the result reach a log or a serialization sink.
 
+### Sign-out (§12.7)
+
+```c
+/* No network I/O; `doc` is the discovery document. NULL on OOM or missing input. */
+char *url = axiam_logout_url(&doc, axiam_sensitive_reveal(tokens.id_token),
+                             post_logout_redirect_uri, state); /* both may be NULL */
+/* Redirect the browser to url (do not log it: it embeds the ID token), then free(url). */
+```
+
+Without a valid `id_token_hint` for the browser's current session, AXIAM (1.9.0) asks
+the person "Do you want to sign out?". They may stay signed in, so your
+`post_logout_redirect_uri` is not certain to be called.
+
 ## §24 WebAuthn / passkeys
 
 The six relying-party wire operations plus [§24.6a](CONTRACT.md)'s JSON bridge.
