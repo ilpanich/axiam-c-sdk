@@ -38,6 +38,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `realloc` cannot extend a block in place. A 16 MiB body took about 6 s under AddressSanitizer
   (past the 20 s client timeout on a busy machine). The buffer now doubles.
 
+### Fixed: three operations need no session (CONTRACT §27.4 rule 1)
+
+- `axiam_privacy_cancel_delete()`, `axiam_platform_health()` and `axiam_platform_ready()` were
+  refused with `AXIAM_ERR_AUTH` when the client had no session, so the owner of an account marked
+  for deletion, who cannot sign in, could not cancel. They are sent now, with no credential.
+
 ### Fixed: single-use tokens in URLs, and discovery (CONTRACT §12.1, §16.2)
 
 - `privacy.cancel_delete` is no longer retried and goes on a fresh connection: a retry reported

@@ -9313,7 +9313,7 @@ axiam_error_kind_t axiam_privacy_cancel_delete(axiam_client_t *c, const char *to
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
+    axiam_error_kind_t rc = axiam_mgmt_send_public(
         c, "privacy.cancel_delete", "GET", "/api/v1/auth/account/delete/cancel", path, body_json,
         &json, err);
     free(path);
@@ -9440,7 +9440,7 @@ axiam_error_kind_t axiam_platform_health(axiam_client_t *c, axiam_mgmt_health_re
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
+    axiam_error_kind_t rc = axiam_mgmt_send_public(
         c, "platform.health", "GET", "/health", path, body_json,
         &json, err);
     free(path);
@@ -9466,7 +9466,7 @@ axiam_error_kind_t axiam_platform_ready(axiam_client_t *c, axiam_mgmt_ready_resp
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
+    axiam_error_kind_t rc = axiam_mgmt_send_public(
         c, "platform.ready", "GET", "/ready", path, body_json,
         &json, err);
     free(path);

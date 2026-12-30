@@ -1993,6 +1993,8 @@ def op_doc(namespace: str, opname: str, op: dict[str, Any]) -> str:
     elif op["method"] == "DELETE":
         lead += ("\n\nNOT idempotent (27.4 rule 6): deleting something already deleted "
                  "fails with AXIAM_MGMT_ERR_NOT_FOUND rather than succeeding quietly.")
+    if not op.get("authenticated", True):
+        lead += "\n\nNeeds no session: without one it is sent with no credential."
     canonical = f"{namespace}.{opname}"
     if canonical in CALL_SITE_NOTES:
         lead += "\n\n" + CALL_SITE_NOTES[canonical]
@@ -2394,7 +2396,8 @@ def emit_op_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
         out.append("}")
         return out
     out.append("    cJSON *json = NULL;")
-    out.append("    axiam_error_kind_t rc = axiam_mgmt_send(")
+    send = "axiam_mgmt_send" if op.get("authenticated", True) else "axiam_mgmt_send_public"
+    out.append(f"    axiam_error_kind_t rc = {send}(")
     out.append(f'        c, "{canonical}", "{op["method"]}", "{op["path"]}", path, body_json,')
     out.append("        &json, err);")
     out.append("    free(path);")

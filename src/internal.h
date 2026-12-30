@@ -196,10 +196,11 @@ extern long long axiam_reactor_timeout_limit;
 void axiam_scrub_transport_msg(axiam_http_response_t *resp, const char *token);
 
 /** axiam_client_send_raw() with its own response-size bound (0: the default). With `raw_body`
- *  the answer is data for the caller, not JSON, and any media type is accepted. */
+ *  the answer is data for the caller, not JSON, and any media type is accepted. With `anonymous`
+ *  no credential goes with it: no bearer and no cookie. */
 int axiam_client_send_raw_capped(axiam_client_t *c, unsigned long made_under,
                                  const char *method, const char *path,
-                                 const char *body, size_t max_response_bytes, int raw_body,
+                                 const char *body, size_t max_response_bytes, int raw_body, int anonymous,
                                  axiam_http_response_t *resp);
 
 /* ---- §16 bounded read-only retry ---- */

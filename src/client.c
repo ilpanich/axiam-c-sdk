@@ -543,7 +543,7 @@ int axiam_client_exchange(axiam_client_t *c, const axiam_http_request_t *req,
 static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
                              const char *method, const char *path,
                              const char *body, int state_changing, int replayable,
-                             size_t max_response_bytes, int raw_body,
+                             size_t max_response_bytes, int raw_body, int anonymous,
                              const char *if_none_match, axiam_http_response_t *resp) {
     memset(resp, 0, sizeof(*resp));
     char *url = build_url(c, path);
@@ -558,8 +558,8 @@ static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
     /* §12.1 rule 3: a /.well-known/ document is public, so no bearer goes with it. */
     int public_document = strncmp(path, "/.well-known/", 13) == 0;
     axiam_kv_t *headers = build_headers(c, state_changing && !oauth2 && !signin, body != NULL,
-                                        oauth2 || public_document || signin);
-    if (oauth2)
+                                        oauth2 || public_document || signin || anonymous);
+    if (oauth2 || anonymous)
         headers = axiam_kv_append(headers, "Cookie", ""); /* withhold the jar */
     if (if_none_match) headers = axiam_kv_append(headers, "If-None-Match", if_none_match);
 
@@ -595,7 +595,7 @@ static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
 static int transport_once(axiam_client_t *c, const char *method, const char *path,
                           const char *body, int state_changing,
                           axiam_http_response_t *resp) {
-    return transport_once_ex(c, axiam_client_epoch(c), method, path, body, state_changing, 0, 0, 0,
+    return transport_once_ex(c, axiam_client_epoch(c), method, path, body, state_changing, 0, 0, 0, 0,
                              NULL, resp);
 }
 
@@ -617,10 +617,10 @@ void axiam_scrub_transport_msg(axiam_http_response_t *resp, const char *token) {
 
 int axiam_client_send_raw_capped(axiam_client_t *c, unsigned long made_under,
                                  const char *method, const char *path,
-                                 const char *body, size_t max_response_bytes, int raw_body,
+                                 const char *body, size_t max_response_bytes, int raw_body, int anonymous,
                                  axiam_http_response_t *resp) {
     return transport_once_ex(c, made_under, method, path, body, 1, 0, max_response_bytes,
-                             raw_body, NULL, resp);
+                             raw_body, anonymous, NULL, resp);
 }
 
 int axiam_client_get_conditional(axiam_client_t *c, const char *path, const char *etag,
@@ -628,7 +628,7 @@ int axiam_client_get_conditional(axiam_client_t *c, const char *path, const char
     memset(resp, 0, sizeof(*resp));
     if (!c || !path) return -1;
     if (client_is_closed(c)) return -1;   /* callers name the §18.1 rule 4 cause themselves */
-    return transport_once_ex(c, axiam_client_epoch(c), "GET", path, NULL, 0, 0, 0, 0, etag, resp);
+    return transport_once_ex(c, axiam_client_epoch(c), "GET", path, NULL, 0, 0, 0, 0, 0, etag, resp);
 }
 
 char *axiam_client_url(const axiam_client_t *c, const char *path) {
@@ -736,7 +736,7 @@ static axiam_error_kind_t perform_refresh(axiam_client_t *c, unsigned long epoch
     }
     axiam_http_response_t resp;
     /* Made under `epoch`: a refresh still queued when the session changes is not sent. */
-    int rc = transport_once_ex(c, epoch, "POST", "/api/v1/auth/refresh", body, 1, 0, 0, 0, NULL,
+    int rc = transport_once_ex(c, epoch, "POST", "/api/v1/auth/refresh", body, 1, 0, 0, 0, 0, NULL,
                                &resp);
     free(body);
     pthread_mutex_lock(&c->state_mtx);
@@ -2229,7 +2229,7 @@ static int transport_retrying(axiam_client_t *c, unsigned long epoch, unsigned l
 
         if (refresh_mark) *refresh_mark = axiam_client_refresh_mark(c);
         /* replayable: this loop is the §16 retry, and the request is an authorization check. */
-        rc = transport_once_ex(c, epoch, "POST", path, body, 1, 1, 0, 0, NULL, resp);
+        rc = transport_once_ex(c, epoch, "POST", path, body, 1, 1, 0, 0, 0, NULL, resp);
 
         int transport_failed = (rc != 0);
         long status = resp->status;
@@ -2313,7 +2313,7 @@ axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *meth
     unsigned long epoch = axiam_client_epoch(c);
     unsigned long sent_under = axiam_client_generation(c);
     unsigned long mark = axiam_client_refresh_mark(c);
-    *rc = transport_once_ex(c, epoch, method, path, body, 1, 0, 0, 0, NULL, resp);
+    *rc = transport_once_ex(c, epoch, method, path, body, 1, 0, 0, 0, 0, NULL, resp);
     /* §5.2 rule 4: a wrong password counts against the lockout, and a single-use proof is
      * spent by the attempt: neither is sent twice, and their 401 starts no refresh. */
     if (*rc != 0 || resp->status != 401 || !needs_session(path) ||
@@ -2323,7 +2323,7 @@ axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *meth
     if (again == 0) return AXIAM_OK;
     axiam_http_response_dispose(resp);
     if (again < 0) return err ? err->kind : AXIAM_ERR_AUTH;
-    *rc = transport_once_ex(c, epoch, method, path, body, 1, 0, 0, 0, NULL, resp);
+    *rc = transport_once_ex(c, epoch, method, path, body, 1, 0, 0, 0, 0, NULL, resp);
     return AXIAM_OK;
 }
 

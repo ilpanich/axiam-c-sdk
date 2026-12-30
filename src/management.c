@@ -411,6 +411,7 @@ static axiam_error_kind_t send_request(axiam_client_t *c,
                                        const char *body_json,
                                        cJSON **out_json,
                                        axiam_mgmt_bytes_t *out_bytes,
+                                       int needs_no_session,
                                        axiam_error_t *err) {
 
     if (!c || !method || !path) {
@@ -422,7 +423,10 @@ static axiam_error_kind_t send_request(axiam_client_t *c,
     /* Rule 1: no session, no wire call. Checked before the request is built rather than
      * left to the server's 401 -- it costs the caller nothing, cannot be counted against
      * a rate limit, and the message names the operation. */
-    if (!axiam_client_has_session(c)) {
+    /* An operation the registry marks `authenticated: false` is sent without one too, and then
+     * with no credential at all. With a session it is an operation like any other. */
+    int anonymous = !axiam_client_has_session(c);
+    if (anonymous && !needs_no_session) {
         char msg[256];
         snprintf(msg, sizeof msg,
                  "%s: no active session -- management operations require an "
@@ -457,7 +461,7 @@ static axiam_error_kind_t send_request(axiam_client_t *c,
     if (mgmt_pin.client == c) sent_under = mgmt_pin.generation;
     /* §5.2 rule 4: a password or single-use proof is never sent twice, and its 401 starts no
      * refresh (as if the one replay were already spent). */
-    int replayed = axiam_client_carries_proof(path_template, body_json);
+    int replayed = anonymous || axiam_client_carries_proof(path_template, body_json);
     for (int attempt = 1; attempt <= attempts; attempt++) {
         /* §9 rules 8 and 10: not sent under another session. */
         if ((attempt > 1 || mgmt_pin.client == c) && axiam_client_generation(c) != sent_under) {
@@ -475,7 +479,7 @@ static axiam_error_kind_t send_request(axiam_client_t *c,
         axiam_http_response_t resp;
         unsigned long mark = axiam_client_refresh_mark(c);
         int rc = axiam_client_send_raw_capped(c, made_under, method, path, body_json, max_response,
-                                              out_bytes != NULL, &resp);
+                                              out_bytes != NULL, anonymous, &resp);
         long status = (rc == 0) ? resp.status : 0;
 
         axiam_telemetry_request_end(&c->telemetry, operation, method,
@@ -566,7 +570,17 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c, const char *operation, con
                                    const char *path_template, const char *path,
                                    const char *body_json, cJSON **out_json, axiam_error_t *err) {
     if (out_json) *out_json = NULL;
-    return send_request(c, operation, method, path_template, path, body_json, out_json, NULL, err);
+    return send_request(c, operation, method, path_template, path, body_json, out_json, NULL, 0,
+                        err);
+}
+
+axiam_error_kind_t axiam_mgmt_send_public(axiam_client_t *c, const char *operation,
+                                          const char *method, const char *path_template,
+                                          const char *path, const char *body_json,
+                                          cJSON **out_json, axiam_error_t *err) {
+    if (out_json) *out_json = NULL;
+    return send_request(c, operation, method, path_template, path, body_json, out_json, NULL, 1,
+                        err);
 }
 
 axiam_error_kind_t axiam_mgmt_send_bytes(axiam_client_t *c, const char *operation,
@@ -579,7 +593,7 @@ axiam_error_kind_t axiam_mgmt_send_bytes(axiam_client_t *c, const char *operatio
         return AXIAM_ERR_NETWORK;
     }
     axiam_error_kind_t rc =
-        send_request(c, operation, method, path_template, path, NULL, NULL, result, err);
+        send_request(c, operation, method, path_template, path, NULL, NULL, result, 0, err);
     if (rc != AXIAM_OK) {
         axiam_mgmt_bytes_free(result);
         return rc;

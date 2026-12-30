@@ -50,6 +50,13 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
                                    cJSON **out_json,
                                    axiam_error_t *err);
 
+/** axiam_mgmt_send() for an operation the registry marks `authenticated: false`: with no
+ *  session it is sent without a credential instead of being refused (§27.4 rule 1). */
+axiam_error_kind_t axiam_mgmt_send_public(axiam_client_t *c, const char *operation,
+                                          const char *method, const char *path_template,
+                                          const char *path, const char *body_json,
+                                          cJSON **out_json, axiam_error_t *err);
+
 /*
  * Build a request path from a template by substituting {name} placeholders.
  *

@@ -4178,6 +4178,8 @@ axiam_error_kind_t axiam_privacy_request_delete(axiam_client_t *c, axiam_error_t
  *
  * Returns nothing; the server answers with an empty body.
  *
+ * Needs no session: without one it is sent with no credential.
+ *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param token The `token` query parameter.
  * @param err Filled on failure; may be NULL.
@@ -4257,6 +4259,8 @@ axiam_error_kind_t axiam_privacy_withdraw_scope_consent(axiam_client_t *c, const
  *
  * `GET /health`.
  *
+ * Needs no session: without one it is sent with no credential.
+ *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param out Receives the object on success; free with axiam_mgmt_health_response_free(). Set to NULL on failure.
  * @param err Filled on failure; may be NULL.
@@ -4268,6 +4272,8 @@ axiam_error_kind_t axiam_platform_health(axiam_client_t *c, axiam_mgmt_health_re
  * `GET /ready` — readiness probe. Checks DB connectivity.
  *
  * `GET /ready`.
+ *
+ * Needs no session: without one it is sent with no credential.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param out Receives the object on success; free with axiam_mgmt_ready_response_free(). Set to NULL on failure.

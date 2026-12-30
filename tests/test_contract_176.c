@@ -230,6 +230,7 @@ static struct {
     size_t max_bytes; /* their response bound: what puts a GET on a fresh connection */
     int well_known;   /* /.well-known/ requests */
     int bearers;      /* ... that carried Authorization */
+    int credentials;  /* other requests with Authorization, or without the jar withheld */
 } g_export;
 
 static int export_transport(void *ctx, const axiam_http_request_t *req,
@@ -247,8 +248,14 @@ static int export_transport(void *ctx, const axiam_http_request_t *req,
         resp->status = 404;
         return 0;
     }
+    if (strstr(req->url, "/auth/logout")) {
+        resp->status = 204;
+        return 0;
+    }
     g_export.calls++;
     g_export.max_bytes = req->max_response_bytes;
+    const char *cookie = axiam_kv_get(req->headers, "Cookie");
+    if (axiam_kv_get(req->headers, "Authorization") || !cookie || *cookie) g_export.credentials++;
     snprintf(g_export.accept, sizeof g_export.accept, "%s",
              axiam_kv_get(req->headers, "Accept"));
     if (g_export.status == 0) {
@@ -262,6 +269,8 @@ static int export_transport(void *ctx, const axiam_http_request_t *req,
     resp->status = g_export.status;
     if (g_export.status != 200) {
         resp->body = strdup("{\"error\":\"not_found\",\"message\":\"no such export\"}");
+    } else if (strstr(req->url, "/health") || strstr(req->url, "/ready")) {
+        resp->body = strdup("{\"status\":\"ok\"}");
     } else if (g_export.len) {
         resp->body = malloc(g_export.len + 1);
         memcpy(resp->body, EXPORT_BODY, g_export.len);
@@ -388,6 +397,66 @@ static void test_discovery_carries_no_bearer(void) {
     axiam_client_free(c);
 }
 
+/* §27.4 rule 1: platform.health, platform.ready and privacy.cancel_delete are
+ * `authenticated: false` and need no session. */
+static axiam_client_t *unsigned_client(long status) {
+    memset(&g_export, 0, sizeof g_export);
+    g_export.status = status;
+    axiam_client_config_t *cfg = axiam_client_config_new();
+    axiam_client_config_set_base_url(cfg, "https://iam.example.com/");
+    axiam_client_config_set_tenant_id(cfg, EXPORT_ID);
+    axiam_client_config_set_org_id(cfg, EXPORT_ID);
+    axiam_client_config_set_retry_enabled(cfg, 1);
+    axiam_client_config_set_transport(cfg, export_transport, NULL);
+    axiam_error_t err;
+    axiam_client_t *c = axiam_client_new(cfg, &err);
+    axiam_client_config_free(cfg);
+    TEST_ASSERT_NOT_NULL(c);
+    return c;
+}
+
+static axiam_error_kind_t call_public(axiam_client_t *c, int which, axiam_error_t *err) {
+    if (which == 0) return axiam_platform_health(c, NULL, err);
+    if (which == 1) return axiam_platform_ready(c, NULL, err);
+    return axiam_privacy_cancel_delete(c, "tok", err);
+}
+
+static void test_the_public_operations_need_no_session(void) {
+    for (int signed_out = 0; signed_out < 2; signed_out++) {
+        for (int which = 0; which < 3; which++) {
+            axiam_client_t *c = signed_out ? export_client(200, 0) : unsigned_client(200);
+            axiam_error_t err;
+            if (signed_out) TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_logout(c, &err));
+            g_export.calls = 0;
+            g_export.credentials = 0;
+            axiam_error_kind_t sent = call_public(c, which, &err);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_OK, sent, err.message);
+            TEST_ASSERT_EQUAL_INT(1, g_export.calls);
+            TEST_ASSERT_EQUAL_INT(0, g_export.credentials);
+            /* A 401 starts no refresh: still one request. */
+            g_export.status = 401;
+            g_export.calls = 0;
+            TEST_ASSERT_NOT_EQUAL_INT(AXIAM_OK, call_public(c, which, &err));
+            TEST_ASSERT_EQUAL_INT(1, g_export.calls);
+            /* health and ready keep their retry; cancel_delete is sent once. */
+            g_export.status = 503;
+            g_export.calls = 0;
+            TEST_ASSERT_NOT_EQUAL_INT(AXIAM_OK, call_public(c, which, &err));
+            TEST_ASSERT_EQUAL_INT(which == 2 ? 1 : 3, g_export.calls);
+            /* Every other operation is still refused, with no request. */
+            g_export.calls = 0;
+            TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH,
+                                  axiam_privacy_request_export(c, &err));
+            TEST_ASSERT_EQUAL_INT(0, g_export.calls);
+            /* A closed client still refuses. */
+            axiam_client_close(c);
+            TEST_ASSERT_NOT_EQUAL_INT(AXIAM_OK, call_public(c, which, &err));
+            TEST_ASSERT_EQUAL_INT(0, g_export.calls);
+            axiam_client_free(c);
+        }
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_the_exports_return_their_body_byte_for_byte);
@@ -395,6 +464,7 @@ int main(void) {
     RUN_TEST(test_cancel_delete_is_never_retried);
     RUN_TEST(test_no_error_shows_a_token_from_a_url);
     RUN_TEST(test_discovery_carries_no_bearer);
+    RUN_TEST(test_the_public_operations_need_no_session);
     RUN_TEST(test_an_export_without_an_out_pointer_is_refused);
     RUN_TEST(test_an_empty_or_dot_path_value_is_refused_with_no_request);
     RUN_TEST(test_a_path_value_with_reserved_characters_is_one_segment);

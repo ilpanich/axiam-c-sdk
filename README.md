@@ -2172,6 +2172,10 @@ Worked example, including a transport skeleton:
 
 ## §27 Management API
 
+Three operations need no session: `axiam_platform_health()`, `axiam_platform_ready()` and
+`axiam_privacy_cancel_delete()`, so the owner of an account marked for deletion, who cannot sign
+in, can cancel it. Without a session they are sent with no credential.
+
 216 administrative operations across 30 namespaces (190 across 28 before contract 1.62; 202 before contract 1.74; 206 before contract 1.75; 207 across 29 before contract 1.76), as **flat symbols** —
 `axiam_<namespace>_<operation>()`, the exact shape CONTRACT.md **§27.3's** per-language
 table gives C (its row reads `axiam_service_accounts_rotate_secret(client, id, &out)`).
