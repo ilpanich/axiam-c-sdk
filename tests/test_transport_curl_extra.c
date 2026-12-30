@@ -332,7 +332,7 @@ static void *drop_writes_server(void *arg) {
                 continue;
             }
             buf[r] = '\0';
-            if (strncmp(buf, "GET ", 4) == 0) {
+            if (strncmp(buf, "GET ", 4) == 0 && !strstr(buf, "/export/")) {
                 atomic_fetch_add(&s->gets, 1);
                 static const char ok[] =
                     "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
@@ -410,6 +410,24 @@ static void test_a_write_a_server_drops_unanswered_arrives_exactly_once_A6(void)
         TEST_ASSERT_EQUAL_INT_MESSAGE(expected_writes, atomic_load(&srv.writes),
                                       "the write must reach the server exactly once");
     }
+
+    /* §27.8: the GET of an export is single-use, so it is sent the same way. */
+    body = NULL;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_client_raw_get(c, "/oauth2/jwks", &body, &err));
+    free(body);
+    char export_url[128];
+    snprintf(export_url, sizeof(export_url), "%s/api/v1/account/export/t", base);
+    axiam_http_request_t get = {0};
+    get.method = "GET";
+    get.url = export_url;
+    get.max_response_bytes = 1024 * 1024; /* what marks an export */
+    axiam_http_response_t got = {0};
+    TEST_ASSERT_NOT_EQUAL_INT(0, c->transport(c->transport_ctx, &get, &got));
+    axiam_http_response_dispose(&got);
+    expected_writes++;
+    usleep(150 * 1000);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(expected_writes, atomic_load(&srv.writes),
+                                  "an export GET the server drops arrives exactly once");
 
     /* And through a public write -- login is one the SDK never retries by itself. */
     body = NULL;
