@@ -288,7 +288,7 @@ static axiam_error_kind_t fetch_keys(axiam_ssf_receiver_t *r, axiam_error_t *err
         const cJSON *kid = cJSON_GetObjectItemCaseSensitive(k, "kid");
         if (!axiam_jwk_is_ed25519(k) || !cJSON_IsString(x) || !cJSON_IsString(kid)) continue;
         size_t len = 0;
-        unsigned char *raw = axiam_b64url_decode(x->valuestring, strlen(x->valuestring), &len);
+        unsigned char *raw = axiam_jose_b64url_decode(x->valuestring, strlen(x->valuestring), &len);
         struct ssf_key *node = (raw && len == 32) ? calloc(1, sizeof(*node)) : NULL;
         if (node) {
             memcpy(node->x, raw, 32);
@@ -420,7 +420,7 @@ void axiam_security_event_dispose(axiam_security_event_t *e) {
 
 static cJSON *b64_json_object(const char *part, size_t len) {
     size_t n = 0;
-    unsigned char *raw = axiam_b64url_decode(part, len, &n);
+    unsigned char *raw = axiam_jose_b64url_decode(part, len, &n);
     if (!raw) return NULL;
     cJSON *obj = cJSON_ParseWithLength((const char *)raw, n);
     free(raw);
@@ -473,7 +473,7 @@ static axiam_error_kind_t verify_inner(axiam_ssf_receiver_t *r, const char *set,
     if (!dot2 || strchr(dot2 + 1, '.'))
         return refuse(AXIAM_SSF_REASON_MALFORMED, "not three base64url parts", out_reason, err);
     size_t sig_len = 0;
-    unsigned char *sig = axiam_b64url_decode(dot2 + 1, strlen(dot2 + 1), &sig_len);
+    unsigned char *sig = axiam_jose_b64url_decode(dot2 + 1, strlen(dot2 + 1), &sig_len);
     if (!sig)
         return refuse(AXIAM_SSF_REASON_MALFORMED, "not three base64url parts", out_reason, err);
     cJSON *header = b64_json_object(set, (size_t)(dot1 - set));

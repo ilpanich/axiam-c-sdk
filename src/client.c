@@ -859,7 +859,7 @@ static char *jwt_claim_dup(const char *jwt, const char *claim) {
     if (!dot2) return NULL;
     size_t payload_len = (size_t)(dot2 - (dot1 + 1));
     size_t out_len = 0;
-    unsigned char *raw = axiam_b64url_decode(dot1 + 1, payload_len, &out_len);
+    unsigned char *raw = axiam_jose_b64url_decode(dot1 + 1, payload_len, &out_len);
     if (!raw) return NULL;
     char *json = malloc(out_len + 1);
     if (!json) { free(raw); return NULL; }

@@ -827,6 +827,8 @@ char *axiam_b64url_encode(const unsigned char *data, size_t len);
 
 /* base64url decode; returns malloc'd buffer + sets *out_len, or NULL. */
 unsigned char *axiam_b64url_decode(const char *in, size_t in_len, size_t *out_len);
+/* The same for a JWS part or JWK member, which carries no padding (RFC 7515 §2). */
+unsigned char *axiam_jose_b64url_decode(const char *in, size_t in_len, size_t *out_len);
 
 /* JSON string escaping into a cJSON-built object is used directly; these are
  * the request builders (return malloc'd JSON strings). */

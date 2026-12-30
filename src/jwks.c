@@ -134,7 +134,7 @@ static int parse_jwks(axiam_client_t *c, const char *json, time_t now, const cha
         /* An entry of another type or algorithm is ignored; the set still loads. */
         if (!axiam_jwk_is_ed25519(k) || !cJSON_IsString(x)) continue;
         size_t xlen = 0;
-        unsigned char *xb = axiam_b64url_decode(x->valuestring,
+        unsigned char *xb = axiam_jose_b64url_decode(x->valuestring,
                                                 strlen(x->valuestring), &xlen);
         if (!xb) continue;
         if (xlen != 32) { free(xb); continue; }
@@ -724,7 +724,7 @@ static axiam_error_kind_t verify_core(axiam_client_t *client, const char *token,
      * discovery document's `id_token_signing_alg_values_supported` cannot widen
      * this either. */
     size_t hdr_len = 0;
-    unsigned char *hdr = axiam_b64url_decode(token, hlen, &hdr_len);
+    unsigned char *hdr = axiam_jose_b64url_decode(token, hlen, &hdr_len);
     if (!hdr) {
         set_reason(reason, reason_cap, AXIAM_OIDC_REASON_INVALID_ALG);
         axiam_error_set(err, AXIAM_ERR_AUTH, 0, "malformed token header");
@@ -795,7 +795,7 @@ static axiam_error_kind_t verify_core(axiam_client_t *client, const char *token,
     size_t signing_len = hlen + 1 + plen;
 
     size_t sig_len = 0;
-    unsigned char *sig = axiam_b64url_decode(sig_b64, slen, &sig_len);
+    unsigned char *sig = axiam_jose_b64url_decode(sig_b64, slen, &sig_len);
     if (!sig) {
         set_reason(reason, reason_cap, AXIAM_OIDC_REASON_INVALID_SIGNATURE);
         axiam_error_set(err, AXIAM_ERR_AUTH, 0, "malformed signature");
@@ -833,7 +833,7 @@ static axiam_error_kind_t verify_core(axiam_client_t *client, const char *token,
     char *claims = NULL;
     if (out_claims_json || flags) {
         size_t pdec_len = 0;
-        unsigned char *pdec = axiam_b64url_decode(dot1 + 1, plen, &pdec_len);
+        unsigned char *pdec = axiam_jose_b64url_decode(dot1 + 1, plen, &pdec_len);
         if (pdec) {
             claims = malloc(pdec_len + 1);
             if (claims) {

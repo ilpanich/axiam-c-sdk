@@ -212,7 +212,7 @@ void axiam_http_response_dispose(axiam_http_response_t *resp) {
     resp->transport_msg = NULL;
 }
 
-/* ---- base64url decode (RFC 4648 §5, no padding required) ---- */
+/* ---- base64url decode (RFC 4648 §5, padding optional) ---- */
 
 static int b64url_val(unsigned char c) {
     if (c >= 'A' && c <= 'Z') return c - 'A';
@@ -225,8 +225,11 @@ static int b64url_val(unsigned char c) {
 
 unsigned char *axiam_b64url_decode(const char *in, size_t in_len, size_t *out_len) {
     if (!in) return NULL;
-    /* Strip any trailing '=' padding tolerated for robustness. */
-    while (in_len > 0 && in[in_len - 1] == '=') in_len--;
+    /* Padding is optional, but what is there must complete the last block. */
+    size_t pad = 0;
+    while (pad < in_len && in[in_len - 1 - pad] == '=') pad++;
+    if (pad > 2 || (pad && in_len % 4 != 0)) return NULL;
+    in_len -= pad;
     size_t full = in_len / 4;
     size_t rem = in_len % 4;
     if (rem == 1) return NULL; /* invalid length */
@@ -265,6 +268,11 @@ unsigned char *axiam_b64url_decode(const char *in, size_t in_len, size_t *out_le
     out[o] = '\0';
     if (out_len) *out_len = o;
     return out;
+}
+
+unsigned char *axiam_jose_b64url_decode(const char *in, size_t in_len, size_t *out_len) {
+    if (in && memchr(in, '=', in_len)) return NULL;
+    return axiam_b64url_decode(in, in_len, out_len);
 }
 
 char *axiam_url_encode(const char *s) {

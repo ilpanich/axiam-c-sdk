@@ -117,6 +117,27 @@ static void test_b64url_decode_strips_padding(void) {
     free(out);
 }
 
+static void test_b64url_decode_refuses_wrong_padding(void) {
+    /* Padding is optional, but what is there must complete the last block. */
+    size_t out_len = 0;
+    TEST_ASSERT_NULL(axiam_b64url_decode("Zg=", 3, &out_len));
+    TEST_ASSERT_NULL(axiam_b64url_decode("Zg===", 5, &out_len));
+    TEST_ASSERT_NULL(axiam_b64url_decode("Zm8==", 5, &out_len));
+    TEST_ASSERT_NULL(axiam_b64url_decode("QUJD=", 5, &out_len));
+    TEST_ASSERT_NULL(axiam_b64url_decode("Zg==Zg", 6, &out_len));
+    TEST_ASSERT_NULL(axiam_b64url_decode("====", 4, &out_len));
+}
+
+static void test_b64url_decode_jose_refuses_padding(void) {
+    /* RFC 7515 §2: a JWS part or JWK member carries no '='. */
+    size_t out_len = 0;
+    TEST_ASSERT_NULL(axiam_jose_b64url_decode("Zg==", 4, &out_len));
+    unsigned char *out = axiam_jose_b64url_decode("Zg", 2, &out_len);
+    TEST_ASSERT_NOT_NULL(out);
+    TEST_ASSERT_EQUAL_UINT(1, out_len);
+    free(out);
+}
+
 static void test_b64url_decode_invalid_length_remainder_one(void) {
     /* 5 chars, no '=' to strip -> in_len % 4 == 1 -> invalid (src/util.c:86). */
     size_t out_len = 0;
@@ -238,6 +259,8 @@ int main(void) {
     RUN_TEST(test_url_is_secure_unterminated_ipv6_literal);
     RUN_TEST(test_b64url_decode_null_input);
     RUN_TEST(test_b64url_decode_strips_padding);
+    RUN_TEST(test_b64url_decode_refuses_wrong_padding);
+    RUN_TEST(test_b64url_decode_jose_refuses_padding);
     RUN_TEST(test_b64url_decode_invalid_length_remainder_one);
     RUN_TEST(test_b64url_decode_invalid_char_full_block);
     RUN_TEST(test_b64url_decode_invalid_char_remainder_two);

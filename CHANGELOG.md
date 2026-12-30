@@ -16,6 +16,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - When memory for the seen-set entry could not be allocated, the delivery was accepted and the
   nonce forgotten, so a replay of it passed. It is now refused as `AXIAM_REACTOR_REPLAY`.
+
+### Fixed: stricter base64url decoding (H-050)
+
+- A JWS part or JWK member with `=` padding is refused: JOSE base64url has none (RFC 7515 §2).
+  This covers tokens, JWKS keys and security event tokens. Elsewhere padding is still optional,
+  but wrong padding is now refused.
 ### Fixed: a failed role restore reports its own error (CONTRACT §27.6.1)
 
 - `axiam_mgmt_apply_report_t` gains `restore_error` (appended at the end, held by value). It
