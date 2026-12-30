@@ -593,6 +593,8 @@ axiam_add_test(test_contract_171 test_contract_171.c management_test_util.c)
 # users.update / delete_mfa_method / reset_mfa / mfa_confirm / webauthn_register_finish,
 # the lock-report operations, oidc_authorize state and oidc_callback external_account.
 axiam_add_test(test_contract_176 test_contract_176.c management_test_util.c)
+# §12.1 rule 3 "Reads": two loopback servers, a redirected read reaches only the first.
+axiam_add_test(test_redirect_reads test_redirect_reads.c)
 axiam_add_test(test_contract_174 test_contract_174.c management_test_util.c)
 target_compile_definitions(test_contract_174
     PRIVATE AXIAM_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")

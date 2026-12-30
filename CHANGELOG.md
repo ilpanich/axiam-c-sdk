@@ -38,6 +38,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `realloc` cannot extend a block in place. A 16 MiB body took about 6 s under AddressSanitizer
   (past the 20 s client timeout on a busy machine). The buffer now doubles.
 
+### Fixed: a broker port that is not a number is refused (CONTRACT §8b)
+
+- **Upgrade note:** `axiam_amqps_endpoint()` read the port with `atoi`, so `amqps://host:99x`
+  connected to port 99. A port that is not a whole number from 1 to 65535, an empty one and
+  text after a bracketed IPv6 host are now refused.
+
 ### Changed: the client-side clauses of contract 1.76
 
 - `axiam_service_accounts_rotate_secret()` drops the device-login token the client holds when it

@@ -980,6 +980,13 @@ void axiam_amqps_endpoint_dispose(axiam_amqps_endpoint_t *endpoint) {
     memset(endpoint, 0, sizeof(*endpoint));
 }
 
+/* A port is a whole number from 1 to 65535; 0 for anything else. */
+static int port_number(const char *s) {
+    long port = 0;
+    for (; *s >= '0' && *s <= '9' && port <= 65535; s++) port = port * 10 + (*s - '0');
+    return (*s || port > 65535) ? 0 : (int) port;
+}
+
 axiam_error_kind_t axiam_amqps_endpoint(const char *url, const char *ca_pem,
                                         const char *client_cert_pem, const char *client_key_pem,
                                         axiam_amqps_endpoint_t *out, axiam_error_t *err) {
@@ -1063,16 +1070,19 @@ axiam_error_kind_t axiam_amqps_endpoint(const char *url, const char *ca_pem,
         }
         *close = '\0';
         snprintf(host, sizeof(host), "%s", authority + 1);
-        if (close[1] == ':') port = atoi(close + 2);
+        if (close[1] == ':')
+            port = port_number(close + 2);
+        else if (close[1])
+            port = 0;
     } else {
         char *colon = strrchr(authority, ':');
         if (colon) {
             *colon = '\0';
-            port = atoi(colon + 1);
+            port = port_number(colon + 1);
         }
         snprintf(host, sizeof(host), "%s", authority);
     }
-    if (!host[0] || port <= 0 || port > 65535) {
+    if (!host[0] || port == 0) {
         axiam_error_set(err, AXIAM_ERR_AUTH, 0,
                         "axiam_amqps_endpoint: the URL names no usable broker endpoint "
                         "(CONTRACT.md §8b)");

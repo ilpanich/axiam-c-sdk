@@ -1547,6 +1547,30 @@ void test_a_reply_past_its_budget_is_not_sent(void) {
     axiam_sensitive_free(key);
 }
 
+/* §8b (contract 1.76): a host that is missing and a port that is not a whole number from 1 to
+ * 65535 are refused; nothing defaults to localhost. */
+static void test_amqps_guard_refuses_an_unreadable_host_or_port(void) {
+    static const char *const BAD[] = {
+        "amqps:///v", "amqps://u:p@/v", "amqps://:5671/v", "amqps://[]:5671",
+        "amqps://broker:99x", "amqps://broker:", "amqps://broker:+5", "amqps://broker: 5",
+        "amqps://broker:0", "amqps://broker:65536", "amqps://broker:4294967297",
+        "amqps://[::1]:99x", "amqps://[::1]99"};
+    for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++) {
+        axiam_amqps_endpoint_t endpoint;
+        axiam_error_t err;
+        TEST_ASSERT_EQUAL_INT_MESSAGE(
+            AXIAM_ERR_AUTH, axiam_amqps_endpoint(BAD[i], NULL, NULL, NULL, &endpoint, &err),
+            BAD[i]);
+        axiam_amqps_endpoint_dispose(&endpoint);
+    }
+    axiam_amqps_endpoint_t endpoint;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_amqps_endpoint("amqps://[::1]:65535", NULL, NULL, NULL,
+                                                         &endpoint, &err));
+    TEST_ASSERT_EQUAL_INT(65535, endpoint.port);
+    axiam_amqps_endpoint_dispose(&endpoint);
+}
+
 int main(void) {
     FILE *f = fopen(AXIAM_REACTOR_VECTORS, "rb");
     if (!f) {
@@ -1636,6 +1660,7 @@ int main(void) {
     RUN_TEST(test_amqps_guard_strips_userinfo_from_the_host);
     RUN_TEST(test_amqps_guard_keeps_an_ipv6_literal_intact);
     RUN_TEST(test_amqps_guard_fails_closed_on_an_unusable_endpoint);
+    RUN_TEST(test_amqps_guard_refuses_an_unreadable_host_or_port);
     int rc = UNITY_END();
     cJSON_Delete(g_vectors);
     return rc;
