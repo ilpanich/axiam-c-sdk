@@ -2737,6 +2737,56 @@ def emit_test() -> str:
                 cases.append("\n".join(shape))
                 extra_cases.append(f"{fn}_rejects_a_wrong_shaped_body")
 
+            # A case for every operation with a path value: "." and ".." would name another
+            # route and "" none, so each is refused, nothing is sent and nothing is returned.
+            if path_params(op):
+                implicit = implicit_of(namespace, op)
+                bad_case = [f"static void {fn}_refuses_a_bad_path_value(void) {{"]
+                bad_case.append("    axiam_client_t *c = mgmt_signed_in_client();")
+                bad_case.append("    axiam_error_t err;")
+                if any(p["kind"] == "body" for p in params):
+                    bmodel = pascal(op["request_schema"].lstrip("[]"))
+                    bad_case.append(f"    {model_type(bmodel)} body;")
+                    bad_case.append("    memset(&body, 0, sizeof(body));")
+                    for _line in PRECHECK_TEST_BODIES.get(f"{namespace}.{opname}", []):
+                        bad_case.append("    " + _line)
+                for p in params:
+                    if p["kind"] == "out":
+                        decl = p["decl"].rstrip(" *")
+                        bad_case.append(f"    {decl} *result = NULL;")
+                for target in path_params(op):
+                    for bad in (".", "..") if target in implicit else ("", ".", ".."):
+                        bad_args = ["c"]
+                        path_iter = iter(n for n in path_params(op) if n not in implicit)
+                        for p in params:
+                            if p["kind"] == "scope":
+                                bad_args.append("&scope" if target in implicit else "NULL")
+                            elif p["kind"] == "path":
+                                name = next(path_iter)
+                                bad_args.append(f'"{bad}"' if name == target else f'"{EXAMPLE_UUID}"')
+                            elif p["kind"] in ("query", "step_up"):
+                                bad_args.append(null_arg(p))
+                            else:
+                                bad_args.append({"body": "&body", "page": "NULL",
+                                                 "out": "&result", "err": "&err"}[p["kind"]])
+                        bad_case.append("    {")
+                        if target in implicit:
+                            bad_case.append("        axiam_mgmt_call_scope_t scope = {0};")
+                            bad_case.append(f'        scope.{target} = "{bad}";')
+                        bad_case.append("        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,")
+                        bad_case.append(f"            {op_symbol(namespace, opname)}("
+                                        + ", ".join(bad_args) + "));")
+                        bad_case.append(f'        TEST_ASSERT_NOT_NULL(strstr(err.message, "{target}"));')
+                        if any(p["kind"] == "out" for p in params):
+                            bad_case.append("        TEST_ASSERT_NULL(result);")
+                        bad_case.append("    }")
+                bad_case.extend(comment("The login is the one request made.", "    "))
+                bad_case.append("    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());")
+                bad_case.append("    axiam_client_free(c);")
+                bad_case.append("}")
+                cases.append("\n".join(bad_case))
+                extra_cases.append(f"{fn}_refuses_a_bad_path_value")
+
             # A fourth case, for the routes that substitute an implicit id: a client with
             # neither an org nor a tenant id must REFUSE rather than send an empty path
             # segment, which the server answers as an undiagnosable 404.

@@ -81,6 +81,31 @@ static void test_organizations_get_reaches_its_route_rejects_a_wrong_shaped_body
     axiam_client_free(c);
 }
 
+static void test_organizations_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_organization_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_organizations_get(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_organizations_get(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_organizations_get_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -137,6 +162,33 @@ static void test_organizations_update_reaches_its_route_rejects_a_wrong_shaped_b
     axiam_client_free(c);
 }
 
+static void test_organizations_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_organization_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_organization_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_organizations_update(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_organizations_update(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_organizations_update_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -174,6 +226,31 @@ static void test_tenants_list_reaches_its_route_discards_the_result(void) {
     axiam_error_kind_t rc = axiam_tenants_list(c, NULL, NULL, NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
+    axiam_client_free(c);
+}
+
+static void test_tenants_list_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_tenant_page_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_list(c, &scope, NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_list(c, &scope, NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -233,6 +310,33 @@ static void test_tenants_create_reaches_its_route_rejects_a_wrong_shaped_body(vo
     axiam_client_free(c);
 }
 
+static void test_tenants_create_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_create_tenant_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_tenant_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_create(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_create(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_tenants_create_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -282,6 +386,49 @@ static void test_tenants_get_reaches_its_route_rejects_a_wrong_shaped_body(void)
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_tenants_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_tenant_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_get(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_get(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_get(c, NULL, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_get(c, NULL, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_get(c, NULL, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -341,6 +488,51 @@ static void test_tenants_update_reaches_its_route_rejects_a_wrong_shaped_body(vo
     axiam_client_free(c);
 }
 
+static void test_tenants_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_tenant_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_tenant_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_update(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_update(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_update(c, NULL, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_update(c, NULL, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_update(c, NULL, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_tenants_update_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -366,6 +558,43 @@ static void test_tenants_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/organizations/11111111-1111-4111-8111-111111111111/tenants/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_tenants_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_delete(c, &scope, "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_delete(c, &scope, "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_delete(c, NULL, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_delete(c, NULL, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_delete(c, NULL, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -395,6 +624,49 @@ static void test_tenants_export_audit_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_STRING("/api/v1/organizations/11111111-1111-4111-8111-111111111111/tenants/11111111-1111-4111-8111-111111111111/audit-export", mgmt_last_path());
     TEST_ASSERT_EQUAL_STRING("line\n", (const char *) result->data);
     axiam_mgmt_bytes_free(result);
+    axiam_client_free(c);
+}
+
+static void test_tenants_export_audit_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_bytes_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_export_audit(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_export_audit(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_export_audit(c, NULL, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_export_audit(c, NULL, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_tenants_export_audit(c, NULL, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -514,6 +786,33 @@ static void test_users_get_reaches_its_route_rejects_a_wrong_shaped_body(void) {
     axiam_client_free(c);
 }
 
+static void test_users_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_user_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_get(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_get(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_get(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_users_update_reaches_its_route(void) {
     mgmt_mount(200, "{\"created_at\": \"2026-08-26T00:00:00Z\", \"email\": \"example\", \"email_verified\": true, \"failed_login_attempts\": 1, \"id\": \"11111111-1111-4111-8111-111111111111\", \"is_locked\": true, \"locked_until\": \"2026-08-26T00:00:00Z\", \"metadata\": {}, \"mfa_enabled\": true, \"status\": \"Active\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\", \"username\": \"example\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -556,6 +855,35 @@ static void test_users_update_reaches_its_route_rejects_a_wrong_shaped_body(void
     axiam_client_free(c);
 }
 
+static void test_users_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_user_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_user_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_update(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_update(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_update(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_users_delete_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -565,6 +893,29 @@ static void test_users_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/users/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_users_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_delete(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_delete(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_delete(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -592,6 +943,33 @@ static void test_users_list_mfa_methods_reaches_its_route_discards_the_result(vo
     axiam_client_free(c);
 }
 
+static void test_users_list_mfa_methods_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_mfa_method_response_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_list_mfa_methods(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_list_mfa_methods(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_list_mfa_methods(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_users_delete_mfa_method_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -604,6 +982,44 @@ static void test_users_delete_mfa_method_reaches_its_route(void) {
     axiam_client_free(c);
 }
 
+static void test_users_delete_mfa_method_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_delete_mfa_method(c, "", "11111111-1111-4111-8111-111111111111", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_delete_mfa_method(c, ".", "11111111-1111-4111-8111-111111111111", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_delete_mfa_method(c, "..", "11111111-1111-4111-8111-111111111111", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_delete_mfa_method(c, "11111111-1111-4111-8111-111111111111", "", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "method_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_delete_mfa_method(c, "11111111-1111-4111-8111-111111111111", ".", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "method_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_delete_mfa_method(c, "11111111-1111-4111-8111-111111111111", "..", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "method_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_users_reset_mfa_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -613,6 +1029,29 @@ static void test_users_reset_mfa_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("POST", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/users/11111111-1111-4111-8111-111111111111/reset-mfa", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_users_reset_mfa_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_reset_mfa(c, "", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_reset_mfa(c, ".", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_reset_mfa(c, "..", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -652,6 +1091,33 @@ static void test_users_unlock_reaches_its_route_rejects_a_wrong_shaped_body(void
     axiam_client_free(c);
 }
 
+static void test_users_unlock_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_user_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_unlock(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_unlock(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_unlock(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_users_list_roles_reaches_its_route(void) {
     mgmt_mount(200, "[{\"inherit\": true, \"resource_id\": \"11111111-1111-4111-8111-111111111111\", \"role\": {\"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"is_global\": true, \"name\": \"example\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}, \"tenant_scope\": [\"11111111-1111-4111-8111-111111111111\"], \"group_id\": \"11111111-1111-4111-8111-111111111111\", \"group_name\": \"example\", \"source\": \"direct\"}]");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -676,6 +1142,33 @@ static void test_users_list_roles_reaches_its_route_discards_the_result(void) {
     axiam_client_free(c);
 }
 
+static void test_users_list_roles_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_user_role_assignment_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_list_roles(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_list_roles(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_list_roles(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_users_list_sessions_reaches_its_route(void) {
     mgmt_mount(200, "[{\"amr\": [\"example\"], \"authenticated_at\": \"example\", \"created_at\": \"example\", \"expires_at\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"ip_address\": \"example\", \"refresh_replay_at\": \"example\", \"refresh_replay_grace_accepted\": 1, \"refresh_replay_refused\": 1, \"refresh_replay_verdict\": \"example\", \"user_agent\": \"example\"}]");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -697,6 +1190,33 @@ static void test_users_list_sessions_reaches_its_route_discards_the_result(void)
     axiam_error_kind_t rc = axiam_users_list_sessions(c, "11111111-1111-4111-8111-111111111111", NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
+    axiam_client_free(c);
+}
+
+static void test_users_list_sessions_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_session_response_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_list_sessions(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_list_sessions(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_list_sessions(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -760,6 +1280,33 @@ static void test_users_get_lock_report_reaches_its_route_rejects_a_wrong_shaped_
     axiam_client_free(c);
 }
 
+static void test_users_get_lock_report_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_account_lock_report_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_get_lock_report(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "report_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_get_lock_report(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "report_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_get_lock_report(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "report_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_users_resolve_lock_report_reaches_its_route(void) {
     mgmt_mount(200, "{\"account_status\": \"Active\", \"password_reset_sent\": true, \"report\": {\"address_history\": [{\"changed_at\": \"2026-08-26T00:00:00Z\", \"new_email\": \"example\", \"old_email\": \"example\"}], \"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"previous_status\": \"Active\", \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -802,6 +1349,35 @@ static void test_users_resolve_lock_report_reaches_its_route_rejects_a_wrong_sha
     axiam_client_free(c);
 }
 
+static void test_users_resolve_lock_report_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_unlock_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_unlock_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_resolve_lock_report(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "report_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_resolve_lock_report(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "report_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_resolve_lock_report(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "report_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_users_invite_provider_link_reaches_its_route(void) {
     mgmt_mount(200, "{\"expires_at\": \"2026-08-26T00:00:00Z\", \"federation_config_id\": \"11111111-1111-4111-8111-111111111111\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"mail_sent\": true, \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -841,6 +1417,35 @@ static void test_users_invite_provider_link_reaches_its_route_rejects_a_wrong_sh
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_users_invite_provider_link_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_create_federation_link_invitation_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_federation_link_invitation_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_invite_provider_link(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_invite_provider_link(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_users_invite_provider_link(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -946,6 +1551,33 @@ static void test_groups_get_reaches_its_route_rejects_a_wrong_shaped_body(void) 
     axiam_client_free(c);
 }
 
+static void test_groups_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_group_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_get(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_get(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_get(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_groups_update_reaches_its_route(void) {
     mgmt_mount(200, "{\"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"metadata\": {}, \"name\": \"example\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -988,6 +1620,35 @@ static void test_groups_update_reaches_its_route_rejects_a_wrong_shaped_body(voi
     axiam_client_free(c);
 }
 
+static void test_groups_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_group_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_group_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_update(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_update(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_update(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_groups_delete_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -997,6 +1658,29 @@ static void test_groups_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/groups/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_groups_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_delete(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_delete(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_delete(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -1024,6 +1708,33 @@ static void test_groups_list_members_reaches_its_route_discards_the_result(void)
     axiam_client_free(c);
 }
 
+static void test_groups_list_members_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_user_response_page_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_list_members(c, "", NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_list_members(c, ".", NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_list_members(c, "..", NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_groups_add_member_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1038,6 +1749,31 @@ static void test_groups_add_member_reaches_its_route(void) {
     axiam_client_free(c);
 }
 
+static void test_groups_add_member_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_add_member_request_t body;
+    memset(&body, 0, sizeof(body));
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_add_member(c, "", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_add_member(c, ".", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_add_member(c, "..", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_groups_remove_member_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1047,6 +1783,44 @@ static void test_groups_remove_member_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/groups/11111111-1111-4111-8111-111111111111/members/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_groups_remove_member_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_remove_member(c, "", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_remove_member(c, ".", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_remove_member(c, "..", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_remove_member(c, "11111111-1111-4111-8111-111111111111", "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_remove_member(c, "11111111-1111-4111-8111-111111111111", ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_remove_member(c, "11111111-1111-4111-8111-111111111111", "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -1074,6 +1848,33 @@ static void test_groups_list_roles_reaches_its_route_discards_the_result(void) {
     axiam_client_free(c);
 }
 
+static void test_groups_list_roles_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_role_assignment_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_list_roles(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_list_roles(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_list_roles(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_groups_list_service_accounts_reaches_its_route(void) {
     mgmt_mount(200, "{\"items\": [{\"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"status\": \"Active\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"tokens_valid_after\": \"2026-08-26T00:00:00Z\", \"updated_at\": \"2026-08-26T00:00:00Z\"}], \"total\": 1, \"offset\": 0, \"limit\": 50}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1098,6 +1899,33 @@ static void test_groups_list_service_accounts_reaches_its_route_discards_the_res
     axiam_client_free(c);
 }
 
+static void test_groups_list_service_accounts_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_service_account_response_page_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_list_service_accounts(c, "", NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_list_service_accounts(c, ".", NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_list_service_accounts(c, "..", NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_groups_add_service_account_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1112,6 +1940,31 @@ static void test_groups_add_service_account_reaches_its_route(void) {
     axiam_client_free(c);
 }
 
+static void test_groups_add_service_account_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_add_service_account_member_request_t body;
+    memset(&body, 0, sizeof(body));
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_add_service_account(c, "", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_add_service_account(c, ".", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_add_service_account(c, "..", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_groups_remove_service_account_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1121,6 +1974,44 @@ static void test_groups_remove_service_account_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/groups/11111111-1111-4111-8111-111111111111/service-accounts/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_groups_remove_service_account_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_remove_service_account(c, "", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_remove_service_account(c, ".", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_remove_service_account(c, "..", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_remove_service_account(c, "11111111-1111-4111-8111-111111111111", "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "service_account_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_remove_service_account(c, "11111111-1111-4111-8111-111111111111", ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "service_account_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_groups_remove_service_account(c, "11111111-1111-4111-8111-111111111111", "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "service_account_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -1226,6 +2117,33 @@ static void test_roles_get_reaches_its_route_rejects_a_wrong_shaped_body(void) {
     axiam_client_free(c);
 }
 
+static void test_roles_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_role_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_get(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_get(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_get(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_roles_update_reaches_its_route(void) {
     mgmt_mount(200, "{\"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"is_global\": true, \"name\": \"example\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1268,6 +2186,35 @@ static void test_roles_update_reaches_its_route_rejects_a_wrong_shaped_body(void
     axiam_client_free(c);
 }
 
+static void test_roles_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_role_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_role_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_update(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_update(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_update(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_roles_delete_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1277,6 +2224,29 @@ static void test_roles_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/roles/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_roles_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_delete(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_delete(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_delete(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -1304,6 +2274,33 @@ static void test_roles_list_users_reaches_its_route_discards_the_result(void) {
     axiam_client_free(c);
 }
 
+static void test_roles_list_users_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_role_user_assignment_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_list_users(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_list_users(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_list_users(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_roles_assign_to_user_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1318,6 +2315,31 @@ static void test_roles_assign_to_user_reaches_its_route(void) {
     axiam_client_free(c);
 }
 
+static void test_roles_assign_to_user_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_assign_role_to_user_request_t body;
+    memset(&body, 0, sizeof(body));
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_assign_to_user(c, "", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_assign_to_user(c, ".", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_assign_to_user(c, "..", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_roles_unassign_from_user_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1327,6 +2349,44 @@ static void test_roles_unassign_from_user_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/roles/11111111-1111-4111-8111-111111111111/users/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_roles_unassign_from_user_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_user(c, "", "11111111-1111-4111-8111-111111111111", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_user(c, ".", "11111111-1111-4111-8111-111111111111", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_user(c, "..", "11111111-1111-4111-8111-111111111111", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_user(c, "11111111-1111-4111-8111-111111111111", "", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_user(c, "11111111-1111-4111-8111-111111111111", ".", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_user(c, "11111111-1111-4111-8111-111111111111", "..", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -1354,6 +2414,33 @@ static void test_roles_list_groups_reaches_its_route_discards_the_result(void) {
     axiam_client_free(c);
 }
 
+static void test_roles_list_groups_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_role_group_assignment_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_list_groups(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_list_groups(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_list_groups(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_roles_assign_to_group_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1368,6 +2455,31 @@ static void test_roles_assign_to_group_reaches_its_route(void) {
     axiam_client_free(c);
 }
 
+static void test_roles_assign_to_group_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_assign_role_to_group_request_t body;
+    memset(&body, 0, sizeof(body));
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_assign_to_group(c, "", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_assign_to_group(c, ".", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_assign_to_group(c, "..", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_roles_unassign_from_group_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1377,6 +2489,44 @@ static void test_roles_unassign_from_group_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/roles/11111111-1111-4111-8111-111111111111/groups/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_roles_unassign_from_group_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_group(c, "", "11111111-1111-4111-8111-111111111111", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_group(c, ".", "11111111-1111-4111-8111-111111111111", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_group(c, "..", "11111111-1111-4111-8111-111111111111", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_group(c, "11111111-1111-4111-8111-111111111111", "", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_group(c, "11111111-1111-4111-8111-111111111111", ".", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_group(c, "11111111-1111-4111-8111-111111111111", "..", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "group_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -1404,6 +2554,33 @@ static void test_roles_list_permissions_reaches_its_route_discards_the_result(vo
     axiam_client_free(c);
 }
 
+static void test_roles_list_permissions_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_resolved_permission_grant_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_list_permissions(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_list_permissions(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_list_permissions(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_roles_grant_permission_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1418,6 +2595,31 @@ static void test_roles_grant_permission_reaches_its_route(void) {
     axiam_client_free(c);
 }
 
+static void test_roles_grant_permission_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_grant_permission_request_t body;
+    memset(&body, 0, sizeof(body));
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_grant_permission(c, "", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_grant_permission(c, ".", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_grant_permission(c, "..", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_roles_revoke_permission_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1427,6 +2629,44 @@ static void test_roles_revoke_permission_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/roles/11111111-1111-4111-8111-111111111111/permissions/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_roles_revoke_permission_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_revoke_permission(c, "", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_revoke_permission(c, ".", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_revoke_permission(c, "..", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_revoke_permission(c, "11111111-1111-4111-8111-111111111111", "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "permission_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_revoke_permission(c, "11111111-1111-4111-8111-111111111111", ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "permission_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_revoke_permission(c, "11111111-1111-4111-8111-111111111111", "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "permission_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -1454,6 +2694,33 @@ static void test_roles_list_service_accounts_reaches_its_route_discards_the_resu
     axiam_client_free(c);
 }
 
+static void test_roles_list_service_accounts_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_role_service_account_assignment_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_list_service_accounts(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_list_service_accounts(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_list_service_accounts(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_roles_assign_to_service_account_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1468,6 +2735,31 @@ static void test_roles_assign_to_service_account_reaches_its_route(void) {
     axiam_client_free(c);
 }
 
+static void test_roles_assign_to_service_account_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_assign_role_to_service_account_request_t body;
+    memset(&body, 0, sizeof(body));
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_assign_to_service_account(c, "", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_assign_to_service_account(c, ".", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_assign_to_service_account(c, "..", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_roles_unassign_from_service_account_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1477,6 +2769,44 @@ static void test_roles_unassign_from_service_account_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/roles/11111111-1111-4111-8111-111111111111/service-accounts/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_roles_unassign_from_service_account_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_service_account(c, "", "11111111-1111-4111-8111-111111111111", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_service_account(c, ".", "11111111-1111-4111-8111-111111111111", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_service_account(c, "..", "11111111-1111-4111-8111-111111111111", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "role_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_service_account(c, "11111111-1111-4111-8111-111111111111", "", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "service_account_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_service_account(c, "11111111-1111-4111-8111-111111111111", ".", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "service_account_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_roles_unassign_from_service_account(c, "11111111-1111-4111-8111-111111111111", "..", NULL, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "service_account_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -1582,6 +2912,33 @@ static void test_permissions_get_reaches_its_route_rejects_a_wrong_shaped_body(v
     axiam_client_free(c);
 }
 
+static void test_permissions_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_permission_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_permissions_get(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "permission_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_permissions_get(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "permission_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_permissions_get(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "permission_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_permissions_update_reaches_its_route(void) {
     mgmt_mount(200, "{\"action\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1624,6 +2981,35 @@ static void test_permissions_update_reaches_its_route_rejects_a_wrong_shaped_bod
     axiam_client_free(c);
 }
 
+static void test_permissions_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_permission_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_permission_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_permissions_update(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "permission_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_permissions_update(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "permission_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_permissions_update(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "permission_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_permissions_delete_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1633,6 +3019,29 @@ static void test_permissions_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/permissions/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_permissions_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_permissions_delete(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "permission_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_permissions_delete(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "permission_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_permissions_delete(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "permission_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -1738,6 +3147,33 @@ static void test_resources_get_reaches_its_route_rejects_a_wrong_shaped_body(voi
     axiam_client_free(c);
 }
 
+static void test_resources_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_resource_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_get(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_get(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_get(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_resources_update_reaches_its_route(void) {
     mgmt_mount(200, "{\"created_at\": \"2026-08-26T00:00:00Z\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"metadata\": {}, \"name\": \"example\", \"parent_id\": \"11111111-1111-4111-8111-111111111111\", \"resource_type\": \"example\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"uma_registered_by\": \"example\", \"updated_at\": \"2026-08-26T00:00:00Z\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1780,6 +3216,35 @@ static void test_resources_update_reaches_its_route_rejects_a_wrong_shaped_body(
     axiam_client_free(c);
 }
 
+static void test_resources_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_resource_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_resource_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_update(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_update(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_update(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_resources_delete_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1789,6 +3254,29 @@ static void test_resources_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/resources/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_resources_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_delete(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_delete(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_delete(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -1816,6 +3304,33 @@ static void test_resources_list_children_reaches_its_route_discards_the_result(v
     axiam_client_free(c);
 }
 
+static void test_resources_list_children_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_resource_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_list_children(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_list_children(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_list_children(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_resources_list_ancestors_reaches_its_route(void) {
     mgmt_mount(200, "[{\"created_at\": \"2026-08-26T00:00:00Z\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"metadata\": {}, \"name\": \"example\", \"parent_id\": \"11111111-1111-4111-8111-111111111111\", \"resource_type\": \"example\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"uma_registered_by\": \"example\", \"updated_at\": \"2026-08-26T00:00:00Z\"}]");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1840,6 +3355,33 @@ static void test_resources_list_ancestors_reaches_its_route_discards_the_result(
     axiam_client_free(c);
 }
 
+static void test_resources_list_ancestors_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_resource_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_list_ancestors(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_list_ancestors(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_resources_list_ancestors(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_scopes_list_reaches_its_route(void) {
     mgmt_mount(200, "[{\"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"resource_id\": \"11111111-1111-4111-8111-111111111111\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}]");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1861,6 +3403,33 @@ static void test_scopes_list_reaches_its_route_discards_the_result(void) {
     axiam_error_kind_t rc = axiam_scopes_list(c, "11111111-1111-4111-8111-111111111111", NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
+    axiam_client_free(c);
+}
+
+static void test_scopes_list_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_scope_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_list(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_list(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_list(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -1906,6 +3475,35 @@ static void test_scopes_create_reaches_its_route_rejects_a_wrong_shaped_body(voi
     axiam_client_free(c);
 }
 
+static void test_scopes_create_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_create_scope_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_scope_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_create(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_create(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_create(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_scopes_get_reaches_its_route(void) {
     mgmt_mount(200, "{\"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"resource_id\": \"11111111-1111-4111-8111-111111111111\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1939,6 +3537,51 @@ static void test_scopes_get_reaches_its_route_rejects_a_wrong_shaped_body(void) 
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_scopes_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_scope_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_get(c, "", "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_get(c, ".", "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_get(c, "..", "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_get(c, "11111111-1111-4111-8111-111111111111", "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "scope_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_get(c, "11111111-1111-4111-8111-111111111111", ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "scope_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_get(c, "11111111-1111-4111-8111-111111111111", "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "scope_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -1984,6 +3627,53 @@ static void test_scopes_update_reaches_its_route_rejects_a_wrong_shaped_body(voi
     axiam_client_free(c);
 }
 
+static void test_scopes_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_scope_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_scope_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_update(c, "", "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_update(c, ".", "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_update(c, "..", "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_update(c, "11111111-1111-4111-8111-111111111111", "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "scope_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_update(c, "11111111-1111-4111-8111-111111111111", ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "scope_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_update(c, "11111111-1111-4111-8111-111111111111", "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "scope_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_scopes_delete_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -1993,6 +3683,44 @@ static void test_scopes_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/resources/11111111-1111-4111-8111-111111111111/scopes/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_scopes_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_delete(c, "", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_delete(c, ".", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_delete(c, "..", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "resource_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_delete(c, "11111111-1111-4111-8111-111111111111", "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "scope_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_delete(c, "11111111-1111-4111-8111-111111111111", ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "scope_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scopes_delete(c, "11111111-1111-4111-8111-111111111111", "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "scope_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -2098,6 +3826,33 @@ static void test_service_accounts_get_reaches_its_route_rejects_a_wrong_shaped_b
     axiam_client_free(c);
 }
 
+static void test_service_accounts_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_service_account_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_get(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_get(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_get(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_service_accounts_update_reaches_its_route(void) {
     mgmt_mount(200, "{\"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"status\": \"Active\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"tokens_valid_after\": \"2026-08-26T00:00:00Z\", \"updated_at\": \"2026-08-26T00:00:00Z\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -2140,6 +3895,35 @@ static void test_service_accounts_update_reaches_its_route_rejects_a_wrong_shape
     axiam_client_free(c);
 }
 
+static void test_service_accounts_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_service_account_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_service_account_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_update(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_update(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_update(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_service_accounts_delete_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -2149,6 +3933,29 @@ static void test_service_accounts_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/service-accounts/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_service_accounts_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_delete(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_delete(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_delete(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -2188,6 +3995,33 @@ static void test_service_accounts_rotate_secret_reaches_its_route_rejects_a_wron
     axiam_client_free(c);
 }
 
+static void test_service_accounts_rotate_secret_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_rotate_secret_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_rotate_secret(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_rotate_secret(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_rotate_secret(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_service_accounts_bind_certificate_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -2199,6 +4033,31 @@ static void test_service_accounts_bind_certificate_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("POST", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/service-accounts/11111111-1111-4111-8111-111111111111/bind-certificate", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_service_accounts_bind_certificate_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_bind_certificate_t body;
+    memset(&body, 0, sizeof(body));
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_bind_certificate(c, "", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_bind_certificate(c, ".", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_bind_certificate(c, "..", &body, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sa_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -2226,6 +4085,33 @@ static void test_service_accounts_list_roles_reaches_its_route_discards_the_resu
     axiam_client_free(c);
 }
 
+static void test_service_accounts_list_roles_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_role_assignment_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_list_roles(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "service_account_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_list_roles(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "service_account_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_list_roles(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "service_account_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_service_accounts_list_groups_reaches_its_route(void) {
     mgmt_mount(200, "[{\"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"metadata\": {}, \"name\": \"example\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}]");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -2247,6 +4133,33 @@ static void test_service_accounts_list_groups_reaches_its_route_discards_the_res
     axiam_error_kind_t rc = axiam_service_accounts_list_groups(c, "11111111-1111-4111-8111-111111111111", NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
+    axiam_client_free(c);
+}
+
+static void test_service_accounts_list_groups_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_group_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_list_groups(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "service_account_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_list_groups(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "service_account_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_service_accounts_list_groups(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "service_account_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -2394,6 +4307,33 @@ static void test_certificates_get_reaches_its_route_rejects_a_wrong_shaped_body(
     axiam_client_free(c);
 }
 
+static void test_certificates_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_certificate_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_certificates_get(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_certificates_get(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_certificates_get(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_certificates_revoke_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -2403,6 +4343,29 @@ static void test_certificates_revoke_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("POST", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/certificates/11111111-1111-4111-8111-111111111111/revoke", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_certificates_revoke_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_certificates_revoke(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_certificates_revoke(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_certificates_revoke(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -2427,6 +4390,31 @@ static void test_ca_certificates_list_reaches_its_route_discards_the_result(void
     axiam_error_kind_t rc = axiam_ca_certificates_list(c, NULL, NULL, NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
+    axiam_client_free(c);
+}
+
+static void test_ca_certificates_list_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_ca_certificate_page_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_list(c, &scope, NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_list(c, &scope, NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -2483,6 +4471,33 @@ static void test_ca_certificates_generate_reaches_its_route_rejects_a_wrong_shap
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_ca_certificates_generate_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_create_ca_certificate_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_generated_ca_certificate_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_generate(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_generate(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -2544,6 +4559,33 @@ static void test_ca_certificates_import_ca_reaches_its_route_rejects_a_wrong_sha
     axiam_client_free(c);
 }
 
+static void test_ca_certificates_import_ca_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_import_ca_certificate_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_ca_certificate_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_import_ca(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_import_ca(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_ca_certificates_import_ca_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -2596,6 +4638,49 @@ static void test_ca_certificates_get_reaches_its_route_rejects_a_wrong_shaped_bo
     axiam_client_free(c);
 }
 
+static void test_ca_certificates_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_ca_certificate_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_get(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_get(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_get(c, NULL, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_get(c, NULL, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_get(c, NULL, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_ca_certificates_get_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -2619,6 +4704,43 @@ static void test_ca_certificates_revoke_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("POST", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/organizations/11111111-1111-4111-8111-111111111111/ca-certificates/11111111-1111-4111-8111-111111111111/revoke", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_ca_certificates_revoke_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_revoke(c, &scope, "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_revoke(c, &scope, "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_revoke(c, NULL, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_revoke(c, NULL, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_revoke(c, NULL, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -2669,6 +4791,49 @@ static void test_ca_certificates_migrate_custody_reaches_its_route_rejects_a_wro
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_ca_certificates_migrate_custody_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_migrate_custody_response_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_migrate_custody(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_migrate_custody(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_migrate_custody(c, NULL, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_migrate_custody(c, NULL, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_migrate_custody(c, NULL, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -2728,6 +4893,51 @@ static void test_ca_certificates_set_mtls_trust_anchor_reaches_its_route_rejects
     axiam_client_free(c);
 }
 
+static void test_ca_certificates_set_mtls_trust_anchor_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_set_mtls_trust_anchor_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_mtls_trust_anchor_response_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_set_mtls_trust_anchor(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_set_mtls_trust_anchor(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_set_mtls_trust_anchor(c, NULL, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_set_mtls_trust_anchor(c, NULL, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_set_mtls_trust_anchor(c, NULL, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_ca_certificates_set_mtls_trust_anchor_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -2765,6 +4975,49 @@ static void test_ca_certificates_list_signing_cas_reaches_its_route_discards_the
     axiam_error_kind_t rc = axiam_ca_certificates_list_signing_cas(c, NULL, "11111111-1111-4111-8111-111111111111", NULL, NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
+    axiam_client_free(c);
+}
+
+static void test_ca_certificates_list_signing_cas_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_ca_certificate_page_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_list_signing_cas(c, &scope, "11111111-1111-4111-8111-111111111111", NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_list_signing_cas(c, &scope, "11111111-1111-4111-8111-111111111111", NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_list_signing_cas(c, NULL, "", NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_list_signing_cas(c, NULL, ".", NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_list_signing_cas(c, NULL, "..", NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -2824,6 +5077,51 @@ static void test_ca_certificates_generate_signing_ca_reaches_its_route_rejects_a
     axiam_client_free(c);
 }
 
+static void test_ca_certificates_generate_signing_ca_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_create_intermediate_ca_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_generated_ca_certificate_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_generate_signing_ca(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_generate_signing_ca(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_generate_signing_ca(c, NULL, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_generate_signing_ca(c, NULL, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_generate_signing_ca(c, NULL, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_ca_certificates_generate_signing_ca_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -2879,6 +5177,51 @@ static void test_ca_certificates_sign_signing_ca_csr_reaches_its_route_rejects_a
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_ca_certificates_sign_signing_ca_csr_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_sign_intermediate_csr_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_ca_certificate_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_sign_signing_ca_csr(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_sign_signing_ca_csr(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_sign_signing_ca_csr(c, NULL, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_sign_signing_ca_csr(c, NULL, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ca_certificates_sign_signing_ca_csr(c, NULL, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -3000,6 +5343,33 @@ static void test_pgp_keys_get_reaches_its_route_rejects_a_wrong_shaped_body(void
     axiam_client_free(c);
 }
 
+static void test_pgp_keys_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_pgp_key_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_pgp_keys_get(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_pgp_keys_get(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_pgp_keys_get(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_pgp_keys_revoke_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -3009,6 +5379,29 @@ static void test_pgp_keys_revoke_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("POST", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/pgp-keys/11111111-1111-4111-8111-111111111111/revoke", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_pgp_keys_revoke_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_pgp_keys_revoke(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_pgp_keys_revoke(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_pgp_keys_revoke(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -3051,6 +5444,35 @@ static void test_pgp_keys_encrypt_reaches_its_route_rejects_a_wrong_shaped_body(
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_pgp_keys_encrypt_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_encrypt_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_encrypted_export_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_pgp_keys_encrypt(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_pgp_keys_encrypt(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_pgp_keys_encrypt(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -3198,6 +5620,33 @@ static void test_webhooks_get_reaches_its_route_rejects_a_wrong_shaped_body(void
     axiam_client_free(c);
 }
 
+static void test_webhooks_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_webhook_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webhooks_get(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webhooks_get(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webhooks_get(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_webhooks_update_reaches_its_route(void) {
     mgmt_mount(200, "{\"created_at\": \"2026-08-26T00:00:00Z\", \"enabled\": true, \"events\": [\"example\"], \"id\": \"11111111-1111-4111-8111-111111111111\", \"previous_secret_expires_at\": \"2026-08-26T00:00:00Z\", \"retry_policy\": {\"backoff_multiplier\": 1.5, \"initial_delay_secs\": 1, \"max_retries\": 1}, \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\", \"url\": \"example\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -3240,6 +5689,35 @@ static void test_webhooks_update_reaches_its_route_rejects_a_wrong_shaped_body(v
     axiam_client_free(c);
 }
 
+static void test_webhooks_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_webhook_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_webhook_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webhooks_update(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webhooks_update(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webhooks_update(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_webhooks_delete_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -3249,6 +5727,29 @@ static void test_webhooks_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/webhooks/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_webhooks_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webhooks_delete(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webhooks_delete(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webhooks_delete(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -3354,6 +5855,33 @@ static void test_oauth2_clients_get_reaches_its_route_rejects_a_wrong_shaped_bod
     axiam_client_free(c);
 }
 
+static void test_oauth2_clients_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_o_auth2_client_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_oauth2_clients_get(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_oauth2_clients_get(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_oauth2_clients_get(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_oauth2_clients_update_reaches_its_route(void) {
     mgmt_mount(200, "{\"allowed_resources\": [\"example\"], \"authn_request_params\": \"ignore\", \"backchannel_authentication_request_signing_alg\": \"PS256\", \"backchannel_client_notification_endpoint\": \"example\", \"backchannel_token_delivery_mode\": \"poll\", \"browser_sso\": true, \"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"default_idp\": \"11111111-1111-4111-8111-111111111111\", \"dpop_bound_access_tokens\": true, \"dpop_require_nonce\": true, \"grant_types\": [\"example\"], \"id\": \"11111111-1111-4111-8111-111111111111\", \"jwks\": \"example\", \"jwks_uri\": \"example\", \"last_authorized_at\": \"2026-08-26T00:00:00Z\", \"managed_by\": \"admin\", \"name\": \"example\", \"profile\": \"standard\", \"redirect_uris\": [\"example\"], \"require_par\": true, \"scopes\": [\"example\"], \"self_signed_tls_client_auth_thumbprints\": [\"example\"], \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"tls_client_auth_san_dns\": \"example\", \"tls_client_auth_san_uri\": \"example\", \"tls_client_auth_subject_dn\": \"example\", \"tls_client_certificate_bound_access_tokens\": true, \"token_endpoint_auth_method\": \"client_secret_post\", \"updated_at\": \"2026-08-26T00:00:00Z\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -3396,6 +5924,35 @@ static void test_oauth2_clients_update_reaches_its_route_rejects_a_wrong_shaped_
     axiam_client_free(c);
 }
 
+static void test_oauth2_clients_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_o_auth2_client_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_o_auth2_client_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_oauth2_clients_update(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_oauth2_clients_update(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_oauth2_clients_update(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_oauth2_clients_delete_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -3405,6 +5962,29 @@ static void test_oauth2_clients_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/oauth2-clients/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_oauth2_clients_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_oauth2_clients_delete(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_oauth2_clients_delete(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_oauth2_clients_delete(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -3483,6 +6063,29 @@ static void test_oauth2_clients_revoke_registration_token_reaches_its_route(void
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/oauth2-clients/registration-tokens/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_oauth2_clients_revoke_registration_token_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_oauth2_clients_revoke_registration_token(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "token_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_oauth2_clients_revoke_registration_token(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "token_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_oauth2_clients_revoke_registration_token(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "token_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -3588,6 +6191,33 @@ static void test_federation_get_config_reaches_its_route_rejects_a_wrong_shaped_
     axiam_client_free(c);
 }
 
+static void test_federation_get_config_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_federation_config_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_get_config(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_get_config(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_get_config(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_federation_update_config_reaches_its_route(void) {
     mgmt_mount(200, "{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"apple_key_id\": \"example\", \"apple_team_id\": \"example\", \"attribute_map\": {}, \"authorization_endpoint\": \"example\", \"button_icon\": \"example\", \"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"effective_scopes\": [\"example\"], \"enabled\": true, \"has_bundled_mark\": true, \"id\": \"11111111-1111-4111-8111-111111111111\", \"idp_metadata_signing_cert_pem\": \"example\", \"manages_accounts\": true, \"metadata_url\": \"example\", \"mints_client_secret\": true, \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"pkce_required\": true, \"protocol\": \"example\", \"provider\": \"example\", \"provider_kind\": \"example\", \"provider_slug\": \"example\", \"scopes\": [\"example\"], \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"token_endpoint\": \"example\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}, \"updated_at\": \"2026-08-26T00:00:00Z\", \"userinfo_endpoint\": \"example\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -3630,6 +6260,35 @@ static void test_federation_update_config_reaches_its_route_rejects_a_wrong_shap
     axiam_client_free(c);
 }
 
+static void test_federation_update_config_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_federation_config_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_federation_config_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_update_config(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_update_config(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_update_config(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_federation_delete_config_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -3639,6 +6298,29 @@ static void test_federation_delete_config_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/federation-configs/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_federation_delete_config_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_delete_config(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_delete_config(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_delete_config(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -3666,6 +6348,33 @@ static void test_federation_list_user_links_reaches_its_route_discards_the_resul
     axiam_client_free(c);
 }
 
+static void test_federation_list_user_links_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_federation_link_response_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_list_user_links(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_list_user_links(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_list_user_links(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "user_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_federation_delete_link_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -3675,6 +6384,29 @@ static void test_federation_delete_link_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/federation-links/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_federation_delete_link_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_delete_link(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_delete_link(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_federation_delete_link(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -3864,6 +6596,33 @@ static void test_notification_rules_get_reaches_its_route_rejects_a_wrong_shaped
     axiam_client_free(c);
 }
 
+static void test_notification_rules_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_notification_rule_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_notification_rules_get(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_notification_rules_get(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_notification_rules_get(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_notification_rules_update_reaches_its_route(void) {
     mgmt_mount(200, "{\"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"enabled\": true, \"events\": [\"login_failure\"], \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"recipient_emails\": [\"example\"], \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\", \"window_minutes\": 1}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -3906,6 +6665,35 @@ static void test_notification_rules_update_reaches_its_route_rejects_a_wrong_sha
     axiam_client_free(c);
 }
 
+static void test_notification_rules_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_notification_rule_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_notification_rule_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_notification_rules_update(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_notification_rules_update(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_notification_rules_update(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_notification_rules_delete_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -3915,6 +6703,29 @@ static void test_notification_rules_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/notification-rules/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_notification_rules_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_notification_rules_delete(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_notification_rules_delete(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_notification_rules_delete(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -3951,6 +6762,31 @@ static void test_email_config_get_org_reaches_its_route_rejects_a_wrong_shaped_b
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_email_config_get_org_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_email_config_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_get_org(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_get_org(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -4010,6 +6846,33 @@ static void test_email_config_set_org_reaches_its_route_rejects_a_wrong_shaped_b
     axiam_client_free(c);
 }
 
+static void test_email_config_set_org_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_set_org_email_config_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_email_config_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_set_org(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_set_org(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_email_config_set_org_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -4035,6 +6898,28 @@ static void test_email_config_delete_org_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/organizations/11111111-1111-4111-8111-111111111111/email-config", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_email_config_delete_org_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_delete_org(c, &scope, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_delete_org(c, &scope, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -4088,6 +6973,31 @@ static void test_email_config_test_org_reaches_its_route_rejects_a_wrong_shaped_
     axiam_client_free(c);
 }
 
+static void test_email_config_test_org_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_email_test_result_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_test_org(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_test_org(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_email_config_test_org_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -4135,6 +7045,31 @@ static void test_email_config_get_tenant_reaches_its_route_rejects_a_wrong_shape
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_email_config_get_tenant_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_email_config_override_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_get_tenant(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_get_tenant(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -4194,6 +7129,33 @@ static void test_email_config_set_tenant_reaches_its_route_rejects_a_wrong_shape
     axiam_client_free(c);
 }
 
+static void test_email_config_set_tenant_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_email_config_override_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_email_config_override_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_set_tenant(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_set_tenant(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_email_config_set_tenant_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -4219,6 +7181,28 @@ static void test_email_config_delete_tenant_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/tenants/11111111-1111-4111-8111-111111111111/email-config", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_email_config_delete_tenant_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_delete_tenant(c, &scope, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_delete_tenant(c, &scope, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -4272,6 +7256,31 @@ static void test_email_config_test_tenant_reaches_its_route_rejects_a_wrong_shap
     axiam_client_free(c);
 }
 
+static void test_email_config_test_tenant_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_email_test_result_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_test_tenant(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_config_test_tenant(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_email_config_test_tenant_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -4307,6 +7316,31 @@ static void test_email_templates_list_org_reaches_its_route_discards_the_result(
     axiam_error_kind_t rc = axiam_email_templates_list_org(c, NULL, NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
+    axiam_client_free(c);
+}
+
+static void test_email_templates_list_org_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_email_template_view_list_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_list_org(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_list_org(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -4357,6 +7391,49 @@ static void test_email_templates_get_org_reaches_its_route_rejects_a_wrong_shape
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_email_templates_get_org_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_email_template_view_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_get_org(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_get_org(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_get_org(c, NULL, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_get_org(c, NULL, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_get_org(c, NULL, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -4425,6 +7502,54 @@ static void test_email_templates_set_org_reaches_its_route_rejects_a_wrong_shape
     axiam_client_free(c);
 }
 
+static void test_email_templates_set_org_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_set_email_template_request_t body;
+    memset(&body, 0, sizeof(body));
+    body.subject = (char *) "example";
+    body.html_body = (char *) "example";
+    body.text_body = (char *) "example";
+    axiam_mgmt_email_template_view_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_set_org(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_set_org(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_set_org(c, NULL, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_set_org(c, NULL, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_set_org(c, NULL, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_email_templates_set_org_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -4453,6 +7578,43 @@ static void test_email_templates_delete_org_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/organizations/11111111-1111-4111-8111-111111111111/email-templates/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_email_templates_delete_org_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_delete_org(c, &scope, "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_delete_org(c, &scope, "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_delete_org(c, NULL, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_delete_org(c, NULL, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_delete_org(c, NULL, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -4494,6 +7656,33 @@ static void test_email_templates_list_tenant_reaches_its_route_discards_the_resu
     axiam_client_free(c);
 }
 
+static void test_email_templates_list_tenant_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_email_template_view_list_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_list_tenant(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_list_tenant(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_list_tenant(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_email_templates_get_tenant_reaches_its_route(void) {
     mgmt_mount(200, "{\"html_body\": \"example\", \"kind\": \"activation\", \"placeholders\": [\"example\"], \"required_placeholders\": [\"example\"], \"source\": \"tenant\", \"subject\": \"example\", \"text_body\": \"example\", \"updated_at\": \"2026-08-26T00:00:00Z\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -4527,6 +7716,51 @@ static void test_email_templates_get_tenant_reaches_its_route_rejects_a_wrong_sh
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_email_templates_get_tenant_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_email_template_view_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_get_tenant(c, "", "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_get_tenant(c, ".", "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_get_tenant(c, "..", "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_get_tenant(c, "11111111-1111-4111-8111-111111111111", "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_get_tenant(c, "11111111-1111-4111-8111-111111111111", ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_get_tenant(c, "11111111-1111-4111-8111-111111111111", "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -4581,6 +7815,56 @@ static void test_email_templates_set_tenant_reaches_its_route_rejects_a_wrong_sh
     axiam_client_free(c);
 }
 
+static void test_email_templates_set_tenant_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_set_email_template_request_t body;
+    memset(&body, 0, sizeof(body));
+    body.subject = (char *) "example";
+    body.html_body = (char *) "example";
+    body.text_body = (char *) "example";
+    axiam_mgmt_email_template_view_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_set_tenant(c, "", "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_set_tenant(c, ".", "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_set_tenant(c, "..", "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_set_tenant(c, "11111111-1111-4111-8111-111111111111", "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_set_tenant(c, "11111111-1111-4111-8111-111111111111", ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_set_tenant(c, "11111111-1111-4111-8111-111111111111", "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_email_templates_delete_tenant_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -4590,6 +7874,44 @@ static void test_email_templates_delete_tenant_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/tenants/11111111-1111-4111-8111-111111111111/email-templates/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_email_templates_delete_tenant_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_delete_tenant(c, "", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_delete_tenant(c, ".", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_delete_tenant(c, "..", "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_delete_tenant(c, "11111111-1111-4111-8111-111111111111", "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_delete_tenant(c, "11111111-1111-4111-8111-111111111111", ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_email_templates_delete_tenant(c, "11111111-1111-4111-8111-111111111111", "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "kind"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -4626,6 +7948,31 @@ static void test_directory_get_reaches_its_route_rejects_a_wrong_shaped_body(voi
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_directory_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_directory_config_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_directory_get(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_directory_get(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -4697,6 +8044,37 @@ static void test_directory_set_reaches_its_route_rejects_a_wrong_shaped_body(voi
     axiam_client_free(c);
 }
 
+static void test_directory_set_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_set_directory_config_t body;
+    memset(&body, 0, sizeof(body));
+    body.url = (char *) "ldaps://dc.example";
+    body.bind_dn = (char *) "cn=svc";
+    body.base_dn = (char *) "dc=example";
+    body.user_filter = (char *) "(uid={username})";
+    axiam_mgmt_directory_config_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_directory_set(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_directory_set(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_directory_set_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -4759,6 +8137,33 @@ static void test_directory_update_reaches_its_route_rejects_a_wrong_shaped_body(
     axiam_client_free(c);
 }
 
+static void test_directory_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_directory_config_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_directory_config_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_directory_update(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_directory_update(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_directory_update_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -4784,6 +8189,28 @@ static void test_directory_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/tenants/11111111-1111-4111-8111-111111111111/directory", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_directory_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_directory_delete(c, &scope, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_directory_delete(c, &scope, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -4843,6 +8270,33 @@ static void test_directory_link_account_reaches_its_route_rejects_a_wrong_shaped
     axiam_client_free(c);
 }
 
+static void test_directory_link_account_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_link_directory_account_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_directory_link_result_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_directory_link_account(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_directory_link_account(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_directory_link_account_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -4892,6 +8346,31 @@ static void test_directory_get_sync_status_reaches_its_route_rejects_a_wrong_sha
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_directory_get_sync_status_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_directory_sync_status_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_directory_get_sync_status(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_directory_get_sync_status(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -4945,6 +8424,31 @@ static void test_saml_get_idp_reaches_its_route_rejects_a_wrong_shaped_body(void
     axiam_client_free(c);
 }
 
+static void test_saml_get_idp_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_saml_idp_info_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_get_idp(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_get_idp(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_saml_get_idp_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -4980,6 +8484,31 @@ static void test_saml_list_service_providers_reaches_its_route_discards_the_resu
     axiam_error_kind_t rc = axiam_saml_list_service_providers(c, NULL, NULL, NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
+    axiam_client_free(c);
+}
+
+static void test_saml_list_service_providers_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_saml_service_provider_page_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_list_service_providers(c, &scope, NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_list_service_providers(c, &scope, NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -5051,6 +8580,37 @@ static void test_saml_create_service_provider_reaches_its_route_rejects_a_wrong_
     axiam_client_free(c);
 }
 
+static void test_saml_create_service_provider_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_saml_service_provider_input_t body;
+    memset(&body, 0, sizeof(body));
+    body.display_name = (char *) "example";
+    body.entity_id = (char *) "https://sp.example/metadata";
+    axiam_mgmt_acs_endpoint_t *pc_acs[1] = {NULL};
+    body.acs_urls = pc_acs;
+    axiam_mgmt_saml_service_provider_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_create_service_provider(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_create_service_provider(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_saml_create_service_provider_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -5104,6 +8664,49 @@ static void test_saml_get_service_provider_reaches_its_route_rejects_a_wrong_sha
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_saml_get_service_provider_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_saml_service_provider_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_get_service_provider(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_get_service_provider(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_get_service_provider(c, NULL, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sp_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_get_service_provider(c, NULL, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sp_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_get_service_provider(c, NULL, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sp_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -5175,6 +8778,55 @@ static void test_saml_update_service_provider_reaches_its_route_rejects_a_wrong_
     axiam_client_free(c);
 }
 
+static void test_saml_update_service_provider_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_saml_service_provider_input_t body;
+    memset(&body, 0, sizeof(body));
+    body.display_name = (char *) "example";
+    body.entity_id = (char *) "https://sp.example/metadata";
+    axiam_mgmt_acs_endpoint_t *pc_acs[1] = {NULL};
+    body.acs_urls = pc_acs;
+    axiam_mgmt_saml_service_provider_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_update_service_provider(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_update_service_provider(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_update_service_provider(c, NULL, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sp_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_update_service_provider(c, NULL, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sp_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_update_service_provider(c, NULL, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sp_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_saml_update_service_provider_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -5204,6 +8856,43 @@ static void test_saml_delete_service_provider_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/tenants/11111111-1111-4111-8111-111111111111/saml/service-providers/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_saml_delete_service_provider_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_delete_service_provider(c, &scope, "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_delete_service_provider(c, &scope, "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_delete_service_provider(c, NULL, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sp_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_delete_service_provider(c, NULL, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sp_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_delete_service_provider(c, NULL, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "sp_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -5266,6 +8955,34 @@ static void test_saml_parse_sp_metadata_reaches_its_route_rejects_a_wrong_shaped
     axiam_client_free(c);
 }
 
+static void test_saml_parse_sp_metadata_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_parse_saml_sp_metadata_t body;
+    memset(&body, 0, sizeof(body));
+    body.metadata_url = (char *) "https://sp.example/metadata";
+    axiam_mgmt_saml_sp_metadata_draft_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_parse_sp_metadata(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_parse_sp_metadata(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_saml_parse_sp_metadata_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -5304,6 +9021,31 @@ static void test_saml_list_idp_credentials_reaches_its_route_discards_the_result
     axiam_error_kind_t rc = axiam_saml_list_idp_credentials(c, NULL, NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
+    axiam_client_free(c);
+}
+
+static void test_saml_list_idp_credentials_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_saml_idp_credential_list_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_list_idp_credentials(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_list_idp_credentials(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -5363,6 +9105,33 @@ static void test_saml_issue_idp_credential_reaches_its_route_rejects_a_wrong_sha
     axiam_client_free(c);
 }
 
+static void test_saml_issue_idp_credential_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_issue_saml_idp_credential_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_saml_idp_credential_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_issue_idp_credential(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_issue_idp_credential(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_saml_issue_idp_credential_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -5412,6 +9181,49 @@ static void test_saml_promote_idp_credential_reaches_its_route_rejects_a_wrong_s
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_saml_promote_idp_credential_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_saml_idp_credential_promotion_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_promote_idp_credential(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_promote_idp_credential(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_promote_idp_credential(c, NULL, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "credential_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_promote_idp_credential(c, NULL, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "credential_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_promote_idp_credential(c, NULL, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "credential_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -5465,6 +9277,49 @@ static void test_saml_retire_idp_credential_reaches_its_route_rejects_a_wrong_sh
     axiam_client_free(c);
 }
 
+static void test_saml_retire_idp_credential_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_saml_idp_credential_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_retire_idp_credential(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_retire_idp_credential(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_retire_idp_credential(c, NULL, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "credential_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_retire_idp_credential(c, NULL, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "credential_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_saml_retire_idp_credential(c, NULL, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "credential_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_saml_retire_idp_credential_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -5500,6 +9355,31 @@ static void test_ssf_list_streams_reaches_its_route_discards_the_result(void) {
     axiam_error_kind_t rc = axiam_ssf_list_streams(c, NULL, NULL, NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
+    axiam_client_free(c);
+}
+
+static void test_ssf_list_streams_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_ssf_stream_page_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_list_streams(c, &scope, NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_list_streams(c, &scope, NULL, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -5568,6 +9448,36 @@ static void test_ssf_create_stream_reaches_its_route_rejects_a_wrong_shaped_body
     axiam_client_free(c);
 }
 
+static void test_ssf_create_stream_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_ssf_stream_input_t body;
+    memset(&body, 0, sizeof(body));
+    body.receiver_client_id = (char *) "example";
+    body.audience = (char *) "https://rp.example";
+    body.events_allowed = (char *) "[]";
+    axiam_mgmt_ssf_stream_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_create_stream(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_create_stream(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_ssf_create_stream_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -5620,6 +9530,49 @@ static void test_ssf_get_stream_reaches_its_route_rejects_a_wrong_shaped_body(vo
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_ssf_get_stream_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_ssf_stream_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_get_stream(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_get_stream(c, &scope, "11111111-1111-4111-8111-111111111111", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_get_stream(c, NULL, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "stream_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_get_stream(c, NULL, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "stream_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_get_stream(c, NULL, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "stream_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -5688,6 +9641,54 @@ static void test_ssf_update_stream_reaches_its_route_rejects_a_wrong_shaped_body
     axiam_client_free(c);
 }
 
+static void test_ssf_update_stream_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_ssf_stream_input_t body;
+    memset(&body, 0, sizeof(body));
+    body.receiver_client_id = (char *) "example";
+    body.audience = (char *) "https://rp.example";
+    body.events_allowed = (char *) "[]";
+    axiam_mgmt_ssf_stream_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_update_stream(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_update_stream(c, &scope, "11111111-1111-4111-8111-111111111111", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_update_stream(c, NULL, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "stream_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_update_stream(c, NULL, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "stream_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_update_stream(c, NULL, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "stream_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_ssf_update_stream_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -5716,6 +9717,43 @@ static void test_ssf_delete_stream_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/tenants/11111111-1111-4111-8111-111111111111/ssf/streams/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_ssf_delete_stream_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_delete_stream(c, &scope, "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_delete_stream(c, &scope, "11111111-1111-4111-8111-111111111111", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_delete_stream(c, NULL, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "stream_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_delete_stream(c, NULL, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "stream_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_ssf_delete_stream(c, NULL, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "stream_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -5853,6 +9891,33 @@ static void test_scim_targets_get_reaches_its_route_rejects_a_wrong_shaped_body(
     axiam_client_free(c);
 }
 
+static void test_scim_targets_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_scim_target_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_targets_get(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_targets_get(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_targets_get(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_scim_targets_update_reaches_its_route(void) {
     mgmt_mount(200, "{\"auth\": {}, \"base_url\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"deprovision\": \"deactivate\", \"enabled\": true, \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"push_groups\": true, \"scope\": {}, \"state\": {\"consecutive_failures\": 1, \"dead_lettered_total\": 1, \"last_failure_at\": \"2026-08-26T00:00:00Z\", \"last_failure_reason\": \"example\", \"last_reconciled_at\": \"2026-08-26T00:00:00Z\", \"last_success_at\": \"2026-08-26T00:00:00Z\"}, \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\", \"user_name_from\": \"username\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -5913,6 +9978,41 @@ static void test_scim_targets_update_reaches_its_route_rejects_a_wrong_shaped_bo
     axiam_client_free(c);
 }
 
+static void test_scim_targets_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_scim_target_input_t body;
+    memset(&body, 0, sizeof(body));
+    body.name = (char *) "example";
+    body.base_url = (char *) "https://scim.example/v2";
+    axiam_mgmt_scim_target_auth_t pc_auth = {(char *) "bearer", NULL};
+    axiam_mgmt_scim_target_scope_t pc_scope = {(char *) "all_users", NULL};
+    body.auth = &pc_auth;
+    body.scope = &pc_scope;
+    axiam_mgmt_scim_target_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_targets_update(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_targets_update(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_targets_update(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_scim_targets_delete_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -5922,6 +10022,29 @@ static void test_scim_targets_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/scim-targets/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_scim_targets_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_targets_delete(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_targets_delete(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_targets_delete(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -5958,6 +10081,33 @@ static void test_scim_targets_reconcile_reaches_its_route_rejects_a_wrong_shaped
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_scim_targets_reconcile_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_scim_reconcile_accepted_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_targets_reconcile(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_targets_reconcile(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_targets_reconcile(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -6063,6 +10213,33 @@ static void test_network_get_segment_reaches_its_route_rejects_a_wrong_shaped_bo
     axiam_client_free(c);
 }
 
+static void test_network_get_segment_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_network_segment_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_get_segment(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_get_segment(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_get_segment(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_network_replace_segment_reaches_its_route(void) {
     mgmt_mount(200, "{\"created_at\": \"2026-08-26T00:00:00Z\", \"created_by\": \"11111111-1111-4111-8111-111111111111\", \"enabled\": true, \"filter_ids\": [\"example\"], \"id\": \"11111111-1111-4111-8111-111111111111\", \"kind\": \"access\", \"name\": \"example\", \"path\": \"example\", \"rank\": 1, \"site_key\": \"example\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\", \"updated_by\": \"11111111-1111-4111-8111-111111111111\", \"version\": 1, \"vlan_id\": 1}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -6111,6 +10288,37 @@ static void test_network_replace_segment_reaches_its_route_rejects_a_wrong_shape
     axiam_client_free(c);
 }
 
+static void test_network_replace_segment_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_replace_network_segment_request_t body;
+    memset(&body, 0, sizeof(body));
+    char *pc_filter_ids[1] = {NULL};
+    body.filter_ids = pc_filter_ids;
+    axiam_mgmt_network_segment_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_replace_segment(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_replace_segment(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_replace_segment(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_network_delete_segment_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -6120,6 +10328,29 @@ static void test_network_delete_segment_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/network/segments/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_network_delete_segment_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_delete_segment(c, "", 0L, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_delete_segment(c, ".", 0L, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_delete_segment(c, "..", 0L, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -6225,6 +10456,33 @@ static void test_network_get_profile_reaches_its_route_rejects_a_wrong_shaped_bo
     axiam_client_free(c);
 }
 
+static void test_network_get_profile_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_network_reply_profile_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_get_profile(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "segment_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_get_profile(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "segment_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_get_profile(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "segment_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_network_replace_profile_reaches_its_route(void) {
     mgmt_mount(200, "{\"created_at\": \"2026-08-26T00:00:00Z\", \"created_by\": \"11111111-1111-4111-8111-111111111111\", \"dictionary\": \"example\", \"filter_id\": \"example\", \"idle_timeout_secs\": 1, \"segment_id\": \"11111111-1111-4111-8111-111111111111\", \"service_type\": \"framed_user\", \"session_timeout_clamped\": true, \"session_timeout_secs\": 1, \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"termination_action\": \"default\", \"updated_at\": \"2026-08-26T00:00:00Z\", \"updated_by\": \"11111111-1111-4111-8111-111111111111\", \"version\": 1}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -6276,6 +10534,38 @@ static void test_network_replace_profile_reaches_its_route_rejects_a_wrong_shape
     axiam_client_free(c);
 }
 
+static void test_network_replace_profile_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_replace_network_reply_profile_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_network_reply_profile_input_t pc_profile;
+    memset(&pc_profile, 0, sizeof pc_profile);
+    body.profile = &pc_profile;
+    axiam_mgmt_network_reply_profile_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_replace_profile(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "segment_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_replace_profile(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "segment_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_replace_profile(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "segment_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_network_delete_profile_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -6285,6 +10575,29 @@ static void test_network_delete_profile_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/network/profiles/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_network_delete_profile_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_delete_profile(c, "", 0L, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "segment_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_delete_profile(c, ".", 0L, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "segment_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_network_delete_profile(c, "..", 0L, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "segment_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -6402,6 +10715,31 @@ static void test_settings_get_org_reaches_its_route_rejects_a_wrong_shaped_body(
     axiam_client_free(c);
 }
 
+static void test_settings_get_org_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_security_settings_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_settings_get_org(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_settings_get_org(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_settings_get_org_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -6455,6 +10793,33 @@ static void test_settings_set_org_reaches_its_route_rejects_a_wrong_shaped_body(
 
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, rc);
     TEST_ASSERT_NULL(result);
+    axiam_client_free(c);
+}
+
+static void test_settings_set_org_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_set_org_settings_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_security_settings_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_settings_set_org(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.org_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_settings_set_org(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "org_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -6588,6 +10953,31 @@ static void test_settings_get_tenant_override_reaches_its_route_rejects_a_wrong_
     axiam_client_free(c);
 }
 
+static void test_settings_get_tenant_override_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_tenant_settings_override_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_settings_get_tenant_override(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_settings_get_tenant_override(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_settings_get_tenant_override_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -6644,6 +11034,33 @@ static void test_settings_set_tenant_override_reaches_its_route_rejects_a_wrong_
     axiam_client_free(c);
 }
 
+static void test_settings_set_tenant_override_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_tenant_settings_override_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_tenant_settings_override_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_settings_set_tenant_override(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_settings_set_tenant_override(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_settings_set_tenant_override_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -6669,6 +11086,28 @@ static void test_settings_delete_tenant_override_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/tenants/11111111-1111-4111-8111-111111111111/settings", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_settings_delete_tenant_override_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_settings_delete_tenant_override(c, &scope, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_settings_delete_tenant_override(c, &scope, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -6761,6 +11200,29 @@ static void test_scim_tokens_revoke_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/scim-tokens/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_scim_tokens_revoke_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_tokens_revoke(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_tokens_revoke(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_scim_tokens_revoke(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -6866,6 +11328,33 @@ static void test_reactors_get_reaches_its_route_rejects_a_wrong_shaped_body(void
     axiam_client_free(c);
 }
 
+static void test_reactors_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_reactor_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_reactors_get(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_reactors_get(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_reactors_get(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_reactors_update_reaches_its_route(void) {
     mgmt_mount(200, "{\"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"enabled\": true, \"events\": [\"example\"], \"failure_policy\": \"fail_closed\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"last_seen_at\": \"2026-08-26T00:00:00Z\", \"mode\": \"intercept\", \"name\": \"example\", \"priority\": 1, \"recent_timeout_count\": 1, \"recent_veto_count\": 1, \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"timeout_ms\": 1, \"updated_at\": \"2026-08-26T00:00:00Z\"}");
     axiam_client_t *c = mgmt_signed_in_client();
@@ -6908,6 +11397,35 @@ static void test_reactors_update_reaches_its_route_rejects_a_wrong_shaped_body(v
     axiam_client_free(c);
 }
 
+static void test_reactors_update_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_update_reactor_request_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_reactor_response_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_reactors_update(c, "", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_reactors_update(c, ".", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_reactors_update(c, "..", &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_reactors_delete_reaches_its_route(void) {
     mgmt_mount(204, NULL);
     axiam_client_t *c = mgmt_signed_in_client();
@@ -6917,6 +11435,29 @@ static void test_reactors_delete_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/reactors/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_reactors_delete_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_reactors_delete(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_reactors_delete(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_reactors_delete(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -6980,6 +11521,31 @@ static void test_webauthn_policy_get_reaches_its_route_rejects_a_wrong_shaped_bo
     axiam_client_free(c);
 }
 
+static void test_webauthn_policy_get_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_policy_response_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webauthn_policy_get(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webauthn_policy_get(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_webauthn_policy_get_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -7036,6 +11602,33 @@ static void test_webauthn_policy_set_reaches_its_route_rejects_a_wrong_shaped_bo
     axiam_client_free(c);
 }
 
+static void test_webauthn_policy_set_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_webauthn_attestation_policy_t body;
+    memset(&body, 0, sizeof(body));
+    axiam_mgmt_webauthn_attestation_policy_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webauthn_policy_set(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webauthn_policy_set(c, &scope, &body, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
+    axiam_client_free(c);
+}
+
 static void test_webauthn_policy_set_reaches_its_route_refuses_without_a_scope(void) {
     axiam_client_t *c = mgmt_unscoped_client();
     axiam_error_t err;
@@ -7073,6 +11666,31 @@ static void test_webauthn_policy_compliance_report_reaches_its_route_discards_th
     axiam_error_kind_t rc = axiam_webauthn_policy_compliance_report(c, NULL, NULL, &err);
 
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
+    axiam_client_free(c);
+}
+
+static void test_webauthn_policy_compliance_report_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_compliance_report_entry_list_t *result = NULL;
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = ".";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webauthn_policy_compliance_report(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        axiam_mgmt_call_scope_t scope = {0};
+        scope.tenant_id = "..";
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_webauthn_policy_compliance_report(c, &scope, &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "tenant_id"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -7162,6 +11780,33 @@ static void test_privacy_download_export_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_STRING("/api/v1/account/export/11111111-1111-4111-8111-111111111111", mgmt_last_path());
     TEST_ASSERT_EQUAL_STRING("line\n", (const char *) result->data);
     axiam_mgmt_bytes_free(result);
+    axiam_client_free(c);
+}
+
+static void test_privacy_download_export_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    axiam_mgmt_bytes_t *result = NULL;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_privacy_download_export(c, "", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "token"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_privacy_download_export(c, ".", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "token"));
+        TEST_ASSERT_NULL(result);
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_privacy_download_export(c, "..", &result, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "token"));
+        TEST_ASSERT_NULL(result);
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -7272,6 +11917,29 @@ static void test_privacy_withdraw_scope_consent_reaches_its_route(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, rc);
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_last_method());
     TEST_ASSERT_EQUAL_STRING("/api/v1/account/consents/oidc-scopes/11111111-1111-4111-8111-111111111111", mgmt_last_path());
+    axiam_client_free(c);
+}
+
+static void test_privacy_withdraw_scope_consent_reaches_its_route_refuses_a_bad_path_value(void) {
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_error_t err;
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_privacy_withdraw_scope_consent(c, "", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "client_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_privacy_withdraw_scope_consent(c, ".", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "client_id"));
+    }
+    {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+            axiam_privacy_withdraw_scope_consent(c, "..", &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "client_id"));
+    }
+    /* The login is the one request made. */
+    TEST_ASSERT_EQUAL_INT(1, mgmt_request_count());
     axiam_client_free(c);
 }
 
@@ -8951,97 +13619,162 @@ int main(void) {
     RUN_TEST(test_organizations_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_organizations_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_organizations_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_organizations_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_organizations_get_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_organizations_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_organizations_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_organizations_update_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_organizations_update_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_tenants_list_reaches_its_route_discards_the_result);
+    RUN_TEST(test_tenants_list_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_tenants_list_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_tenants_create_reaches_its_route_discards_the_result);
     RUN_TEST(test_tenants_create_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_tenants_create_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_tenants_create_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_tenants_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_tenants_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_tenants_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_tenants_get_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_tenants_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_tenants_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_tenants_update_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_tenants_update_reaches_its_route_refuses_without_a_scope);
+    RUN_TEST(test_tenants_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_tenants_delete_reaches_its_route_refuses_without_a_scope);
+    RUN_TEST(test_tenants_export_audit_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_tenants_export_audit_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_users_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_users_create_reaches_its_route_discards_the_result);
     RUN_TEST(test_users_create_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_users_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_users_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_users_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_users_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_users_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_users_update_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_users_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_users_list_mfa_methods_reaches_its_route_discards_the_result);
+    RUN_TEST(test_users_list_mfa_methods_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_users_delete_mfa_method_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_users_reset_mfa_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_users_unlock_reaches_its_route_discards_the_result);
     RUN_TEST(test_users_unlock_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_users_unlock_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_users_list_roles_reaches_its_route_discards_the_result);
+    RUN_TEST(test_users_list_roles_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_users_list_sessions_reaches_its_route_discards_the_result);
+    RUN_TEST(test_users_list_sessions_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_users_list_lock_reports_reaches_its_route_discards_the_result);
     RUN_TEST(test_users_get_lock_report_reaches_its_route_discards_the_result);
     RUN_TEST(test_users_get_lock_report_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_users_get_lock_report_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_users_resolve_lock_report_reaches_its_route_discards_the_result);
     RUN_TEST(test_users_resolve_lock_report_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_users_resolve_lock_report_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_users_invite_provider_link_reaches_its_route_discards_the_result);
     RUN_TEST(test_users_invite_provider_link_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_users_invite_provider_link_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_groups_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_groups_create_reaches_its_route_discards_the_result);
     RUN_TEST(test_groups_create_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_groups_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_groups_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_groups_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_groups_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_groups_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_groups_update_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_groups_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_groups_list_members_reaches_its_route_discards_the_result);
+    RUN_TEST(test_groups_list_members_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_groups_add_member_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_groups_remove_member_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_groups_list_roles_reaches_its_route_discards_the_result);
+    RUN_TEST(test_groups_list_roles_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_groups_list_service_accounts_reaches_its_route_discards_the_result);
+    RUN_TEST(test_groups_list_service_accounts_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_groups_add_service_account_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_groups_remove_service_account_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_roles_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_roles_create_reaches_its_route_discards_the_result);
     RUN_TEST(test_roles_create_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_roles_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_roles_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_roles_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_roles_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_roles_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_roles_update_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_roles_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_roles_list_users_reaches_its_route_discards_the_result);
+    RUN_TEST(test_roles_list_users_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_roles_assign_to_user_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_roles_unassign_from_user_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_roles_list_groups_reaches_its_route_discards_the_result);
+    RUN_TEST(test_roles_list_groups_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_roles_assign_to_group_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_roles_unassign_from_group_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_roles_list_permissions_reaches_its_route_discards_the_result);
+    RUN_TEST(test_roles_list_permissions_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_roles_grant_permission_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_roles_revoke_permission_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_roles_list_service_accounts_reaches_its_route_discards_the_result);
+    RUN_TEST(test_roles_list_service_accounts_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_roles_assign_to_service_account_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_roles_unassign_from_service_account_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_permissions_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_permissions_create_reaches_its_route_discards_the_result);
     RUN_TEST(test_permissions_create_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_permissions_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_permissions_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_permissions_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_permissions_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_permissions_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_permissions_update_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_permissions_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_resources_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_resources_create_reaches_its_route_discards_the_result);
     RUN_TEST(test_resources_create_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_resources_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_resources_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_resources_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_resources_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_resources_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_resources_update_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_resources_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_resources_list_children_reaches_its_route_discards_the_result);
+    RUN_TEST(test_resources_list_children_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_resources_list_ancestors_reaches_its_route_discards_the_result);
+    RUN_TEST(test_resources_list_ancestors_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_scopes_list_reaches_its_route_discards_the_result);
+    RUN_TEST(test_scopes_list_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_scopes_create_reaches_its_route_discards_the_result);
     RUN_TEST(test_scopes_create_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_scopes_create_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_scopes_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_scopes_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_scopes_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_scopes_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_scopes_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_scopes_update_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_scopes_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_service_accounts_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_service_accounts_create_reaches_its_route_discards_the_result);
     RUN_TEST(test_service_accounts_create_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_service_accounts_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_service_accounts_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_service_accounts_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_service_accounts_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_service_accounts_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_service_accounts_update_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_service_accounts_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_service_accounts_rotate_secret_reaches_its_route_discards_the_result);
     RUN_TEST(test_service_accounts_rotate_secret_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_service_accounts_rotate_secret_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_service_accounts_bind_certificate_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_service_accounts_list_roles_reaches_its_route_discards_the_result);
+    RUN_TEST(test_service_accounts_list_roles_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_service_accounts_list_groups_reaches_its_route_discards_the_result);
+    RUN_TEST(test_service_accounts_list_groups_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_certificates_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_certificates_generate_reaches_its_route_discards_the_result);
     RUN_TEST(test_certificates_generate_reaches_its_route_rejects_a_wrong_shaped_body);
@@ -9049,39 +13782,54 @@ int main(void) {
     RUN_TEST(test_certificates_sign_csr_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_certificates_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_certificates_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_certificates_get_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_certificates_revoke_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ca_certificates_list_reaches_its_route_discards_the_result);
+    RUN_TEST(test_ca_certificates_list_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ca_certificates_list_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_ca_certificates_generate_reaches_its_route_discards_the_result);
     RUN_TEST(test_ca_certificates_generate_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_ca_certificates_generate_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ca_certificates_generate_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_ca_certificates_import_ca_reaches_its_route_discards_the_result);
     RUN_TEST(test_ca_certificates_import_ca_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_ca_certificates_import_ca_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ca_certificates_import_ca_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_ca_certificates_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_ca_certificates_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_ca_certificates_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ca_certificates_get_reaches_its_route_refuses_without_a_scope);
+    RUN_TEST(test_ca_certificates_revoke_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ca_certificates_revoke_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_ca_certificates_migrate_custody_reaches_its_route_discards_the_result);
     RUN_TEST(test_ca_certificates_migrate_custody_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_ca_certificates_migrate_custody_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ca_certificates_migrate_custody_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_ca_certificates_set_mtls_trust_anchor_reaches_its_route_discards_the_result);
     RUN_TEST(test_ca_certificates_set_mtls_trust_anchor_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_ca_certificates_set_mtls_trust_anchor_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ca_certificates_set_mtls_trust_anchor_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_ca_certificates_list_signing_cas_reaches_its_route_discards_the_result);
+    RUN_TEST(test_ca_certificates_list_signing_cas_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ca_certificates_list_signing_cas_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_ca_certificates_generate_signing_ca_reaches_its_route_discards_the_result);
     RUN_TEST(test_ca_certificates_generate_signing_ca_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_ca_certificates_generate_signing_ca_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ca_certificates_generate_signing_ca_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_ca_certificates_sign_signing_ca_csr_reaches_its_route_discards_the_result);
     RUN_TEST(test_ca_certificates_sign_signing_ca_csr_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_ca_certificates_sign_signing_ca_csr_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ca_certificates_sign_signing_ca_csr_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_pgp_keys_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_pgp_keys_generate_reaches_its_route_discards_the_result);
     RUN_TEST(test_pgp_keys_generate_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_pgp_keys_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_pgp_keys_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_pgp_keys_get_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_pgp_keys_revoke_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_pgp_keys_encrypt_reaches_its_route_discards_the_result);
     RUN_TEST(test_pgp_keys_encrypt_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_pgp_keys_encrypt_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_pgp_keys_sign_audit_batch_reaches_its_route_discards_the_result);
     RUN_TEST(test_pgp_keys_sign_audit_batch_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_webhooks_list_reaches_its_route_discards_the_result);
@@ -9089,26 +13837,38 @@ int main(void) {
     RUN_TEST(test_webhooks_create_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_webhooks_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_webhooks_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_webhooks_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_webhooks_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_webhooks_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_webhooks_update_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_webhooks_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_oauth2_clients_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_oauth2_clients_create_reaches_its_route_discards_the_result);
     RUN_TEST(test_oauth2_clients_create_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_oauth2_clients_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_oauth2_clients_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_oauth2_clients_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_oauth2_clients_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_oauth2_clients_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_oauth2_clients_update_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_oauth2_clients_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_oauth2_clients_create_registration_token_reaches_its_route_discards_the_result);
     RUN_TEST(test_oauth2_clients_create_registration_token_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_oauth2_clients_list_registration_tokens_reaches_its_route_discards_the_result);
+    RUN_TEST(test_oauth2_clients_revoke_registration_token_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_federation_list_configs_reaches_its_route_discards_the_result);
     RUN_TEST(test_federation_create_config_reaches_its_route_discards_the_result);
     RUN_TEST(test_federation_create_config_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_federation_get_config_reaches_its_route_discards_the_result);
     RUN_TEST(test_federation_get_config_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_federation_get_config_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_federation_update_config_reaches_its_route_discards_the_result);
     RUN_TEST(test_federation_update_config_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_federation_update_config_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_federation_delete_config_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_federation_list_user_links_reaches_its_route_discards_the_result);
+    RUN_TEST(test_federation_list_user_links_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_federation_delete_link_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_federation_oidc_authorize_reaches_its_route_discards_the_result);
     RUN_TEST(test_federation_oidc_authorize_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_federation_oidc_callback_reaches_its_route_discards_the_result);
@@ -9118,131 +13878,184 @@ int main(void) {
     RUN_TEST(test_notification_rules_create_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_notification_rules_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_notification_rules_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_notification_rules_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_notification_rules_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_notification_rules_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_notification_rules_update_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_notification_rules_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_config_get_org_reaches_its_route_discards_the_result);
     RUN_TEST(test_email_config_get_org_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_email_config_get_org_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_config_get_org_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_email_config_set_org_reaches_its_route_discards_the_result);
     RUN_TEST(test_email_config_set_org_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_email_config_set_org_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_config_set_org_reaches_its_route_refuses_without_a_scope);
+    RUN_TEST(test_email_config_delete_org_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_config_delete_org_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_email_config_test_org_reaches_its_route_discards_the_result);
     RUN_TEST(test_email_config_test_org_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_email_config_test_org_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_config_test_org_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_email_config_get_tenant_reaches_its_route_discards_the_result);
     RUN_TEST(test_email_config_get_tenant_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_email_config_get_tenant_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_config_get_tenant_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_email_config_set_tenant_reaches_its_route_discards_the_result);
     RUN_TEST(test_email_config_set_tenant_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_email_config_set_tenant_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_config_set_tenant_reaches_its_route_refuses_without_a_scope);
+    RUN_TEST(test_email_config_delete_tenant_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_config_delete_tenant_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_email_config_test_tenant_reaches_its_route_discards_the_result);
     RUN_TEST(test_email_config_test_tenant_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_email_config_test_tenant_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_config_test_tenant_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_email_templates_list_org_reaches_its_route_discards_the_result);
+    RUN_TEST(test_email_templates_list_org_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_templates_list_org_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_email_templates_get_org_reaches_its_route_discards_the_result);
     RUN_TEST(test_email_templates_get_org_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_email_templates_get_org_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_templates_get_org_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_email_templates_set_org_reaches_its_route_discards_the_result);
     RUN_TEST(test_email_templates_set_org_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_email_templates_set_org_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_templates_set_org_reaches_its_route_refuses_without_a_scope);
+    RUN_TEST(test_email_templates_delete_org_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_templates_delete_org_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_email_templates_list_tenant_reaches_its_route_discards_the_result);
+    RUN_TEST(test_email_templates_list_tenant_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_templates_get_tenant_reaches_its_route_discards_the_result);
     RUN_TEST(test_email_templates_get_tenant_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_email_templates_get_tenant_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_email_templates_set_tenant_reaches_its_route_discards_the_result);
     RUN_TEST(test_email_templates_set_tenant_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_email_templates_set_tenant_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_email_templates_delete_tenant_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_directory_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_directory_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_directory_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_directory_get_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_directory_set_reaches_its_route_discards_the_result);
     RUN_TEST(test_directory_set_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_directory_set_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_directory_set_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_directory_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_directory_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_directory_update_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_directory_update_reaches_its_route_refuses_without_a_scope);
+    RUN_TEST(test_directory_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_directory_delete_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_directory_link_account_reaches_its_route_discards_the_result);
     RUN_TEST(test_directory_link_account_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_directory_link_account_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_directory_link_account_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_directory_get_sync_status_reaches_its_route_discards_the_result);
     RUN_TEST(test_directory_get_sync_status_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_directory_get_sync_status_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_directory_get_sync_status_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_saml_get_idp_reaches_its_route_discards_the_result);
     RUN_TEST(test_saml_get_idp_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_saml_get_idp_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_saml_get_idp_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_saml_list_service_providers_reaches_its_route_discards_the_result);
+    RUN_TEST(test_saml_list_service_providers_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_saml_list_service_providers_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_saml_create_service_provider_reaches_its_route_discards_the_result);
     RUN_TEST(test_saml_create_service_provider_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_saml_create_service_provider_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_saml_create_service_provider_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_saml_get_service_provider_reaches_its_route_discards_the_result);
     RUN_TEST(test_saml_get_service_provider_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_saml_get_service_provider_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_saml_get_service_provider_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_saml_update_service_provider_reaches_its_route_discards_the_result);
     RUN_TEST(test_saml_update_service_provider_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_saml_update_service_provider_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_saml_update_service_provider_reaches_its_route_refuses_without_a_scope);
+    RUN_TEST(test_saml_delete_service_provider_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_saml_delete_service_provider_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_saml_parse_sp_metadata_reaches_its_route_discards_the_result);
     RUN_TEST(test_saml_parse_sp_metadata_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_saml_parse_sp_metadata_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_saml_parse_sp_metadata_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_saml_list_idp_credentials_reaches_its_route_discards_the_result);
+    RUN_TEST(test_saml_list_idp_credentials_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_saml_list_idp_credentials_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_saml_issue_idp_credential_reaches_its_route_discards_the_result);
     RUN_TEST(test_saml_issue_idp_credential_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_saml_issue_idp_credential_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_saml_issue_idp_credential_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_saml_promote_idp_credential_reaches_its_route_discards_the_result);
     RUN_TEST(test_saml_promote_idp_credential_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_saml_promote_idp_credential_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_saml_promote_idp_credential_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_saml_retire_idp_credential_reaches_its_route_discards_the_result);
     RUN_TEST(test_saml_retire_idp_credential_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_saml_retire_idp_credential_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_saml_retire_idp_credential_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_ssf_list_streams_reaches_its_route_discards_the_result);
+    RUN_TEST(test_ssf_list_streams_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ssf_list_streams_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_ssf_create_stream_reaches_its_route_discards_the_result);
     RUN_TEST(test_ssf_create_stream_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_ssf_create_stream_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ssf_create_stream_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_ssf_get_stream_reaches_its_route_discards_the_result);
     RUN_TEST(test_ssf_get_stream_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_ssf_get_stream_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ssf_get_stream_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_ssf_update_stream_reaches_its_route_discards_the_result);
     RUN_TEST(test_ssf_update_stream_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_ssf_update_stream_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ssf_update_stream_reaches_its_route_refuses_without_a_scope);
+    RUN_TEST(test_ssf_delete_stream_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_ssf_delete_stream_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_scim_targets_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_scim_targets_create_reaches_its_route_discards_the_result);
     RUN_TEST(test_scim_targets_create_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_scim_targets_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_scim_targets_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_scim_targets_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_scim_targets_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_scim_targets_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_scim_targets_update_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_scim_targets_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_scim_targets_reconcile_reaches_its_route_discards_the_result);
     RUN_TEST(test_scim_targets_reconcile_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_scim_targets_reconcile_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_network_list_segments_reaches_its_route_discards_the_result);
     RUN_TEST(test_network_create_segment_reaches_its_route_discards_the_result);
     RUN_TEST(test_network_create_segment_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_network_get_segment_reaches_its_route_discards_the_result);
     RUN_TEST(test_network_get_segment_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_network_get_segment_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_network_replace_segment_reaches_its_route_discards_the_result);
     RUN_TEST(test_network_replace_segment_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_network_replace_segment_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_network_delete_segment_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_network_list_profiles_reaches_its_route_discards_the_result);
     RUN_TEST(test_network_create_profile_reaches_its_route_discards_the_result);
     RUN_TEST(test_network_create_profile_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_network_get_profile_reaches_its_route_discards_the_result);
     RUN_TEST(test_network_get_profile_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_network_get_profile_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_network_replace_profile_reaches_its_route_discards_the_result);
     RUN_TEST(test_network_replace_profile_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_network_replace_profile_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_network_delete_profile_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_network_get_policy_reaches_its_route_discards_the_result);
     RUN_TEST(test_network_get_policy_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_network_replace_policy_reaches_its_route_discards_the_result);
     RUN_TEST(test_network_replace_policy_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_settings_get_org_reaches_its_route_discards_the_result);
     RUN_TEST(test_settings_get_org_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_settings_get_org_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_settings_get_org_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_settings_set_org_reaches_its_route_discards_the_result);
     RUN_TEST(test_settings_set_org_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_settings_set_org_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_settings_set_org_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_settings_get_effective_reaches_its_route_discards_the_result);
     RUN_TEST(test_settings_get_effective_reaches_its_route_rejects_a_wrong_shaped_body);
@@ -9250,35 +14063,47 @@ int main(void) {
     RUN_TEST(test_settings_set_effective_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_settings_get_tenant_override_reaches_its_route_discards_the_result);
     RUN_TEST(test_settings_get_tenant_override_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_settings_get_tenant_override_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_settings_get_tenant_override_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_settings_set_tenant_override_reaches_its_route_discards_the_result);
     RUN_TEST(test_settings_set_tenant_override_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_settings_set_tenant_override_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_settings_set_tenant_override_reaches_its_route_refuses_without_a_scope);
+    RUN_TEST(test_settings_delete_tenant_override_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_settings_delete_tenant_override_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_scim_tokens_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_scim_tokens_create_reaches_its_route_discards_the_result);
     RUN_TEST(test_scim_tokens_create_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_scim_tokens_revoke_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_reactors_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_reactors_create_reaches_its_route_discards_the_result);
     RUN_TEST(test_reactors_create_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_reactors_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_reactors_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_reactors_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_reactors_update_reaches_its_route_discards_the_result);
     RUN_TEST(test_reactors_update_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_reactors_update_reaches_its_route_refuses_a_bad_path_value);
+    RUN_TEST(test_reactors_delete_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_reactors_list_events_reaches_its_route_discards_the_result);
     RUN_TEST(test_webauthn_policy_get_reaches_its_route_discards_the_result);
     RUN_TEST(test_webauthn_policy_get_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_webauthn_policy_get_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_webauthn_policy_get_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_webauthn_policy_set_reaches_its_route_discards_the_result);
     RUN_TEST(test_webauthn_policy_set_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_webauthn_policy_set_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_webauthn_policy_set_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_webauthn_policy_compliance_report_reaches_its_route_discards_the_result);
+    RUN_TEST(test_webauthn_policy_compliance_report_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_webauthn_policy_compliance_report_reaches_its_route_refuses_without_a_scope);
     RUN_TEST(test_audit_list_reaches_its_route_discards_the_result);
     RUN_TEST(test_audit_list_system_reaches_its_route_discards_the_result);
+    RUN_TEST(test_privacy_download_export_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_privacy_list_consents_reaches_its_route_discards_the_result);
     RUN_TEST(test_privacy_get_oidc_consent_client_reaches_its_route_discards_the_result);
     RUN_TEST(test_privacy_get_oidc_consent_client_reaches_its_route_rejects_a_wrong_shaped_body);
+    RUN_TEST(test_privacy_withdraw_scope_consent_reaches_its_route_refuses_a_bad_path_value);
     RUN_TEST(test_platform_health_reaches_its_route_discards_the_result);
     RUN_TEST(test_platform_health_reaches_its_route_rejects_a_wrong_shaped_body);
     RUN_TEST(test_platform_ready_reaches_its_route_discards_the_result);

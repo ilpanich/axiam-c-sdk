@@ -104,12 +104,13 @@ static void assert_refused(axiam_error_kind_t rc, const axiam_error_t *err) {
 }
 
 static void test_a_redirected_read_is_not_followed(void) {
-    static const char *const HOSTS[] = {"127.0.0.1", "localhost"}; /* other port, other host */
+    /* Other port, other host: both are this machine. */
+    static const char *const LOCATIONS[] = {"http://127.0.0.1:%d/elsewhere",
+                                            "http://localhost:%d/elsewhere"};
     for (size_t i = 0; i < 2; i++) {
         server_t target = {0}, origin = {0};
         start(&target);
-        snprintf(origin.location, sizeof origin.location, "http://%s:%d/elsewhere", HOSTS[i],
-                 target.port);
+        snprintf(origin.location, sizeof origin.location, LOCATIONS[i], target.port);
         start(&origin);
 
         char base[64];
