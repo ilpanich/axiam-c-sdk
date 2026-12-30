@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Re-vendored `openapi.json` and `management-registry.json`. The spec gains the browser-only
+  `POST /oauth2/authorize/logout`, AXIAM's own sign-out confirmation, which no SDK operation calls.
+  The SDK's API and `CONTRACT.md` (1.75) are unchanged.
+
 ## [1.8.0] - 2026-12-28
 
 ### Fixed: a manifest plan never drops a tenant scope it cannot carry (CONTRACT §27.6.1)
