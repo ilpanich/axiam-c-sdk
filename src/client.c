@@ -543,7 +543,7 @@ int axiam_client_exchange(axiam_client_t *c, const axiam_http_request_t *req,
 static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
                              const char *method, const char *path,
                              const char *body, int state_changing, int replayable,
-                             size_t max_response_bytes, int discard_body,
+                             size_t max_response_bytes, int raw_body, int anonymous,
                              const char *if_none_match, axiam_http_response_t *resp) {
     memset(resp, 0, sizeof(*resp));
     char *url = build_url(c, path);
@@ -555,11 +555,24 @@ static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
      * bearer of the session before it; the bundled transport leaves its cookies out as well.
      * The cookies of a transport of the caller's own are out of the SDK's reach. */
     int signin = signing_in && signing_in->client == c;
+    /* §12.1 rule 3: a /.well-known/ document is public, so no bearer goes with it. */
+    int public_document = strncmp(path, "/.well-known/", 13) == 0;
     axiam_kv_t *headers = build_headers(c, state_changing && !oauth2 && !signin, body != NULL,
-                                        oauth2 || signin);
-    if (oauth2)
+                                        oauth2 || public_document || signin || anonymous);
+    if (oauth2 || anonymous)
         headers = axiam_kv_append(headers, "Cookie", ""); /* withhold the jar */
     if (if_none_match) headers = axiam_kv_append(headers, "If-None-Match", if_none_match);
+
+    /* §27.8: a raw body is not JSON (the audit trail is NDJSON), so nothing may refuse it for
+     * its media type. */
+    for (axiam_kv_t *kv = headers; raw_body && kv; kv = kv->next) {
+        if (!kv->key || strcmp(kv->key, "Accept") != 0) continue;
+        char *any = axiam_strdup0("*/*");
+        if (any) {
+            free(kv->value);
+            kv->value = any;
+        }
+    }
 
     axiam_http_request_t req = {0};
     req.method = method;
@@ -569,9 +582,9 @@ static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
     req.body_len = body ? strlen(body) : 0;
     req.replayable = replayable;
     req.max_response_bytes = max_response_bytes;
-    req.discard_body = discard_body;
 
-    int rc = exchange_under(c, made_under, &req, resp, 1);
+    /* An anonymous answer is nobody's session: its CSRF token is not kept. */
+    int rc = exchange_under(c, made_under, &req, resp, !anonymous);
 
     axiam_kv_free(headers);
     free(url);
@@ -583,7 +596,7 @@ static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
 static int transport_once(axiam_client_t *c, const char *method, const char *path,
                           const char *body, int state_changing,
                           axiam_http_response_t *resp) {
-    return transport_once_ex(c, axiam_client_epoch(c), method, path, body, state_changing, 0, 0, 0,
+    return transport_once_ex(c, axiam_client_epoch(c), method, path, body, state_changing, 0, 0, 0, 0,
                              NULL, resp);
 }
 
@@ -592,12 +605,23 @@ int axiam_client_send_raw(axiam_client_t *c, const char *method, const char *pat
     return transport_once(c, method, path, body, 1, resp);
 }
 
+void axiam_scrub_transport_msg(axiam_http_response_t *resp, const char *token) {
+    const char *msg = resp->transport_msg;
+    if (!msg) return;
+    if (!(token && *token && strstr(msg, token)) && !strstr(msg, "token=") &&
+        !strstr(msg, "/export/"))
+        return;
+    free(resp->transport_msg);
+    /* NULL reads as "network failure" wherever the message is used. */
+    resp->transport_msg = axiam_strdup0("network failure (the transport's message held a secret)");
+}
+
 int axiam_client_send_raw_capped(axiam_client_t *c, unsigned long made_under,
                                  const char *method, const char *path,
-                                 const char *body, size_t max_response_bytes, int discard_body,
+                                 const char *body, size_t max_response_bytes, int raw_body, int anonymous,
                                  axiam_http_response_t *resp) {
     return transport_once_ex(c, made_under, method, path, body, 1, 0, max_response_bytes,
-                             discard_body, NULL, resp);
+                             raw_body, anonymous, NULL, resp);
 }
 
 int axiam_client_get_conditional(axiam_client_t *c, const char *path, const char *etag,
@@ -605,7 +629,7 @@ int axiam_client_get_conditional(axiam_client_t *c, const char *path, const char
     memset(resp, 0, sizeof(*resp));
     if (!c || !path) return -1;
     if (client_is_closed(c)) return -1;   /* callers name the §18.1 rule 4 cause themselves */
-    return transport_once_ex(c, axiam_client_epoch(c), "GET", path, NULL, 0, 0, 0, 0, etag, resp);
+    return transport_once_ex(c, axiam_client_epoch(c), "GET", path, NULL, 0, 0, 0, 0, 0, etag, resp);
 }
 
 char *axiam_client_url(const axiam_client_t *c, const char *path) {
@@ -713,7 +737,7 @@ static axiam_error_kind_t perform_refresh(axiam_client_t *c, unsigned long epoch
     }
     axiam_http_response_t resp;
     /* Made under `epoch`: a refresh still queued when the session changes is not sent. */
-    int rc = transport_once_ex(c, epoch, "POST", "/api/v1/auth/refresh", body, 1, 0, 0, 0, NULL,
+    int rc = transport_once_ex(c, epoch, "POST", "/api/v1/auth/refresh", body, 1, 0, 0, 0, 0, NULL,
                                &resp);
     free(body);
     pthread_mutex_lock(&c->state_mtx);
@@ -859,7 +883,7 @@ static char *jwt_claim_dup(const char *jwt, const char *claim) {
     if (!dot2) return NULL;
     size_t payload_len = (size_t)(dot2 - (dot1 + 1));
     size_t out_len = 0;
-    unsigned char *raw = axiam_b64url_decode(dot1 + 1, payload_len, &out_len);
+    unsigned char *raw = axiam_jose_b64url_decode(dot1 + 1, payload_len, &out_len);
     if (!raw) return NULL;
     char *json = malloc(out_len + 1);
     if (!json) { free(raw); return NULL; }
@@ -904,6 +928,27 @@ static void ids_from_login(const axiam_http_response_t *resp, char **tid, char *
     *tid = jwt_claim_dup(jwt, "tenant_id");
     *oid = jwt_claim_dup(jwt, "org_id");
     free(jwt);
+}
+
+void axiam_client_drop_account_token(axiam_client_t *c, const char *account_id) {
+    if (!c || !account_id) return;
+    pthread_mutex_lock(&c->state_mtx);
+    char *sub = c->device_access_token
+                    ? jwt_claim_dup(axiam_sensitive_reveal(c->device_access_token), "sub")
+                    : NULL;
+    /* A change of session: no token is left and nothing is sent for it, as after a logout. */
+    if (sub && axiam_str_ieq(sub, account_id)) {
+        axiam_sensitive_free(c->device_access_token);
+        c->device_access_token = NULL;
+        c->device_session = 0;
+        c->authenticated = 0;
+        c->signed_out = 1;
+        c->commits++;
+        c->cred_epoch++;
+        axiam_memo_clear(&c->memo);
+    }
+    pthread_mutex_unlock(&c->state_mtx);
+    free(sub);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2185,7 +2230,7 @@ static int transport_retrying(axiam_client_t *c, unsigned long epoch, unsigned l
 
         if (refresh_mark) *refresh_mark = axiam_client_refresh_mark(c);
         /* replayable: this loop is the §16 retry, and the request is an authorization check. */
-        rc = transport_once_ex(c, epoch, "POST", path, body, 1, 1, 0, 0, NULL, resp);
+        rc = transport_once_ex(c, epoch, "POST", path, body, 1, 1, 0, 0, 0, NULL, resp);
 
         int transport_failed = (rc != 0);
         long status = resp->status;
@@ -2255,7 +2300,7 @@ int axiam_client_carries_proof(const char *path, const char *body) {
                                           "\"state_token\"", "\"setup_token\""};
     /* Operations whose `code` and `state` are spent by one attempt. */
     static const char *const PATHS[] = {"/oidc/callback", "/oauth2/callback",
-                                        "/federation/handoff"};
+                                        "/federation/handoff", "/account/delete/cancel"};
     for (size_t i = 0; path && i < sizeof(PATHS) / sizeof(PATHS[0]); i++)
         if (strstr(path, PATHS[i])) return 1;
     for (size_t i = 0; body && i < sizeof(MEMBERS) / sizeof(MEMBERS[0]); i++)
@@ -2269,7 +2314,7 @@ axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *meth
     unsigned long epoch = axiam_client_epoch(c);
     unsigned long sent_under = axiam_client_generation(c);
     unsigned long mark = axiam_client_refresh_mark(c);
-    *rc = transport_once_ex(c, epoch, method, path, body, 1, 0, 0, 0, NULL, resp);
+    *rc = transport_once_ex(c, epoch, method, path, body, 1, 0, 0, 0, 0, NULL, resp);
     /* §5.2 rule 4: a wrong password counts against the lockout, and a single-use proof is
      * spent by the attempt: neither is sent twice, and their 401 starts no refresh. */
     if (*rc != 0 || resp->status != 401 || !needs_session(path) ||
@@ -2279,7 +2324,7 @@ axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *meth
     if (again == 0) return AXIAM_OK;
     axiam_http_response_dispose(resp);
     if (again < 0) return err ? err->kind : AXIAM_ERR_AUTH;
-    *rc = transport_once_ex(c, epoch, method, path, body, 1, 0, 0, 0, NULL, resp);
+    *rc = transport_once_ex(c, epoch, method, path, body, 1, 0, 0, 0, 0, NULL, resp);
     return AXIAM_OK;
 }
 

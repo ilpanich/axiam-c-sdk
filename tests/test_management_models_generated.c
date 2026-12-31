@@ -31,6 +31,8 @@ axiam_mgmt_add_member_request_t *axiam_mgmt_add_member_request_parse(const cJSON
 cJSON *axiam_mgmt_add_member_request_build(const axiam_mgmt_add_member_request_t *value);
 axiam_mgmt_add_service_account_member_request_t *axiam_mgmt_add_service_account_member_request_parse(const cJSON *src);
 cJSON *axiam_mgmt_add_service_account_member_request_build(const axiam_mgmt_add_service_account_member_request_t *value);
+axiam_mgmt_address_change_t *axiam_mgmt_address_change_parse(const cJSON *src);
+cJSON *axiam_mgmt_address_change_build(const axiam_mgmt_address_change_t *value);
 axiam_mgmt_api_provider_config_t *axiam_mgmt_api_provider_config_parse(const cJSON *src);
 cJSON *axiam_mgmt_api_provider_config_build(const axiam_mgmt_api_provider_config_t *value);
 axiam_mgmt_assign_role_to_group_request_t *axiam_mgmt_assign_role_to_group_request_parse(const cJSON *src);
@@ -55,6 +57,8 @@ axiam_mgmt_cimd_policy_t *axiam_mgmt_cimd_policy_parse(const cJSON *src);
 cJSON *axiam_mgmt_cimd_policy_build(const axiam_mgmt_cimd_policy_t *value);
 axiam_mgmt_compliance_report_entry_t *axiam_mgmt_compliance_report_entry_parse(const cJSON *src);
 cJSON *axiam_mgmt_compliance_report_entry_build(const axiam_mgmt_compliance_report_entry_t *value);
+axiam_mgmt_consent_client_info_t *axiam_mgmt_consent_client_info_parse(const cJSON *src);
+cJSON *axiam_mgmt_consent_client_info_build(const axiam_mgmt_consent_client_info_t *value);
 axiam_mgmt_consent_view_t *axiam_mgmt_consent_view_parse(const cJSON *src);
 cJSON *axiam_mgmt_consent_view_build(const axiam_mgmt_consent_view_t *value);
 axiam_mgmt_create_ca_certificate_request_t *axiam_mgmt_create_ca_certificate_request_parse(const cJSON *src);
@@ -115,6 +119,8 @@ axiam_mgmt_email_config_t *axiam_mgmt_email_config_parse(const cJSON *src);
 cJSON *axiam_mgmt_email_config_build(const axiam_mgmt_email_config_t *value);
 axiam_mgmt_email_config_override_t *axiam_mgmt_email_config_override_parse(const cJSON *src);
 cJSON *axiam_mgmt_email_config_override_build(const axiam_mgmt_email_config_override_t *value);
+axiam_mgmt_email_template_view_t *axiam_mgmt_email_template_view_parse(const cJSON *src);
+cJSON *axiam_mgmt_email_template_view_build(const axiam_mgmt_email_template_view_t *value);
 axiam_mgmt_email_test_result_t *axiam_mgmt_email_test_result_parse(const cJSON *src);
 cJSON *axiam_mgmt_email_test_result_build(const axiam_mgmt_email_test_result_t *value);
 axiam_mgmt_email_verification_policy_t *axiam_mgmt_email_verification_policy_parse(const cJSON *src);
@@ -289,6 +295,8 @@ axiam_mgmt_session_response_t *axiam_mgmt_session_response_parse(const cJSON *sr
 cJSON *axiam_mgmt_session_response_build(const axiam_mgmt_session_response_t *value);
 axiam_mgmt_set_directory_config_t *axiam_mgmt_set_directory_config_parse(const cJSON *src);
 cJSON *axiam_mgmt_set_directory_config_build(const axiam_mgmt_set_directory_config_t *value);
+axiam_mgmt_set_email_template_request_t *axiam_mgmt_set_email_template_request_parse(const cJSON *src);
+cJSON *axiam_mgmt_set_email_template_request_build(const axiam_mgmt_set_email_template_request_t *value);
 axiam_mgmt_set_mtls_trust_anchor_t *axiam_mgmt_set_mtls_trust_anchor_parse(const cJSON *src);
 cJSON *axiam_mgmt_set_mtls_trust_anchor_build(const axiam_mgmt_set_mtls_trust_anchor_t *value);
 axiam_mgmt_set_org_email_config_t *axiam_mgmt_set_org_email_config_parse(const cJSON *src);
@@ -371,7 +379,7 @@ void tearDown(void) {}
 
 /* `AccountLockReport`: a full wire object parses, builds back and frees. */
 static void test_account_lock_report_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"previous_status\": \"Active\", \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
+    cJSON *src = cJSON_Parse("{\"address_history\": [{\"changed_at\": \"2026-08-26T00:00:00Z\", \"new_email\": \"example\", \"old_email\": \"example\"}], \"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"previous_status\": \"Active\", \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_account_lock_report_t *model = axiam_mgmt_account_lock_report_parse(src);
@@ -622,6 +630,59 @@ static void test_add_service_account_member_request_rejects_a_non_object(void) {
     cJSON *scalar = cJSON_CreateString("nope");
     TEST_ASSERT_NULL(axiam_mgmt_add_service_account_member_request_parse(scalar));
     axiam_mgmt_add_service_account_member_request_free(NULL);
+    cJSON_Delete(scalar);
+}
+
+/* `AddressChange`: a full wire object parses, builds back and frees. */
+static void test_address_change_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"changed_at\": \"2026-08-26T00:00:00Z\", \"new_email\": \"example\", \"old_email\": \"example\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_address_change_t *model = axiam_mgmt_address_change_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_address_change_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_address_change_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `AddressChange`: an EMPTY object parses without crashing. A server that omits a field
+ * openapi.json marks required is malformed, and this SDK's answer is a model with that
+ * member unset rather than an abort -- the caller is in a position to decide, and a parser
+ * that segfaults on a bad response is a worse failure than one that hands back a null. This
+ * also reaches the ABSENT arm of every field guard, required ones included, which no
+ * well-formed fixture can.
+ */
+static void test_address_change_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_address_change_t *model = axiam_mgmt_address_change_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_address_change_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_address_change_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_address_change_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_address_change_parse(scalar));
+    axiam_mgmt_address_change_free(NULL);
     cJSON_Delete(scalar);
 }
 
@@ -1433,7 +1494,7 @@ static void test_cimd_policy_rejects_a_non_object(void) {
 
 /* `ComplianceReportEntry`: a full wire object parses, builds back and frees. */
 static void test_compliance_report_entry_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"aaguid\": \"11111111-1111-4111-8111-111111111111\", \"authenticator_name\": \"example\", \"compliant\": true, \"credential_id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"reason\": \"example\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
+    cJSON *src = cJSON_Parse("{\"aaguid\": \"11111111-1111-4111-8111-111111111111\", \"algorithm\": \"example\", \"authenticator_name\": \"example\", \"compliant\": true, \"credential_id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"reason\": \"example\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_compliance_report_entry_t *model = axiam_mgmt_compliance_report_entry_parse(src);
@@ -1503,6 +1564,59 @@ static void test_compliance_report_entry_rejects_a_non_object(void) {
     cJSON *scalar = cJSON_CreateString("nope");
     TEST_ASSERT_NULL(axiam_mgmt_compliance_report_entry_parse(scalar));
     axiam_mgmt_compliance_report_entry_free(NULL);
+    cJSON_Delete(scalar);
+}
+
+/* `ConsentClientInfo`: a full wire object parses, builds back and frees. */
+static void test_consent_client_info_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"client_id\": \"example\", \"name\": \"example\", \"redirect_origins\": [\"example\"], \"verified\": true}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_consent_client_info_t *model = axiam_mgmt_consent_client_info_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_consent_client_info_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_consent_client_info_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `ConsentClientInfo`: an EMPTY object parses without crashing. A server that omits a field
+ * openapi.json marks required is malformed, and this SDK's answer is a model with that
+ * member unset rather than an abort -- the caller is in a position to decide, and a parser
+ * that segfaults on a bad response is a worse failure than one that hands back a null. This
+ * also reaches the ABSENT arm of every field guard, required ones included, which no
+ * well-formed fixture can.
+ */
+static void test_consent_client_info_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_consent_client_info_t *model = axiam_mgmt_consent_client_info_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_consent_client_info_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_consent_client_info_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_consent_client_info_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_consent_client_info_parse(scalar));
+    axiam_mgmt_consent_client_info_free(NULL);
     cJSON_Delete(scalar);
 }
 
@@ -3197,7 +3311,7 @@ static void test_create_webhook_request_rejects_a_non_object(void) {
 
 /* `DirectoryConfig`: a full wire object parses, builds back and frees. */
 static void test_directory_config_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"base_dn\": \"example\", \"bind_dn\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"enabled\": true, \"group_base_dn\": \"example\", \"group_filter\": \"example\", \"group_mappings\": [{\"directory_group_dn\": \"example\", \"group_id\": \"11111111-1111-4111-8111-111111111111\"}], \"group_member_attribute\": \"example\", \"group_nesting_depth\": 1, \"id\": \"11111111-1111-4111-8111-111111111111\", \"jit_provisioning\": true, \"kind\": \"open_ldap\", \"start_tls\": true, \"sync_interval_secs\": 1, \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"trust_anchors_pem\": [\"example\"], \"updated_at\": \"2026-08-26T00:00:00Z\", \"url\": \"example\", \"user_attribute_map\": {\"display_name\": \"example\", \"email\": \"example\", \"external_id\": \"example\", \"username\": \"example\"}, \"user_filter\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"base_dn\": \"example\", \"bind_dn\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"enabled\": true, \"group_base_dn\": \"example\", \"group_filter\": \"example\", \"group_mappings\": [{\"directory_group_dn\": \"example\", \"group_id\": \"11111111-1111-4111-8111-111111111111\"}], \"group_member_attribute\": \"example\", \"group_nesting_depth\": 1, \"id\": \"11111111-1111-4111-8111-111111111111\", \"jit_provisioning\": true, \"kind\": \"open_ldap\", \"link_deletion_grace_days\": 1, \"start_tls\": true, \"sync_interval_secs\": 1, \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"trust_anchors_pem\": [\"example\"], \"updated_at\": \"2026-08-26T00:00:00Z\", \"url\": \"example\", \"user_attribute_map\": {\"display_name\": \"example\", \"email\": \"example\", \"external_id\": \"example\", \"username\": \"example\"}, \"user_filter\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_directory_config_t *model = axiam_mgmt_directory_config_parse(src);
@@ -3545,6 +3659,81 @@ static void test_email_config_override_rejects_a_non_object(void) {
     cJSON *scalar = cJSON_CreateString("nope");
     TEST_ASSERT_NULL(axiam_mgmt_email_config_override_parse(scalar));
     axiam_mgmt_email_config_override_free(NULL);
+    cJSON_Delete(scalar);
+}
+
+/* `EmailTemplateView`: a full wire object parses, builds back and frees. */
+static void test_email_template_view_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"html_body\": \"example\", \"kind\": \"activation\", \"placeholders\": [\"example\"], \"required_placeholders\": [\"example\"], \"source\": \"tenant\", \"subject\": \"example\", \"text_body\": \"example\", \"updated_at\": \"2026-08-26T00:00:00Z\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_email_template_view_t *model = axiam_mgmt_email_template_view_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_email_template_view_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_email_template_view_free(model);
+    cJSON_Delete(src);
+}
+
+/* `EmailTemplateView`: the server omitting every OPTIONAL field is not an error. */
+static void test_email_template_view_parses_without_optionals(void) {
+    cJSON *src = cJSON_Parse("{\"html_body\": \"example\", \"kind\": \"activation\", \"placeholders\": [\"example\"], \"required_placeholders\": [\"example\"], \"source\": \"tenant\", \"subject\": \"example\", \"text_body\": \"example\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_email_template_view_t *model = axiam_mgmt_email_template_view_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    /*
+     * Building it back must not invent the fields that were absent: an unset member is
+     * OMITTED, not emitted as null (27.4 rule 5).
+     */
+    cJSON *rebuilt = axiam_mgmt_email_template_view_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    for (const cJSON *f = rebuilt->child; f; f = f->next)
+        TEST_ASSERT_FALSE_MESSAGE(cJSON_IsNull(f), f->string);
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_email_template_view_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `EmailTemplateView`: an EMPTY object parses without crashing. A server that omits a field
+ * openapi.json marks required is malformed, and this SDK's answer is a model with that
+ * member unset rather than an abort -- the caller is in a position to decide, and a parser
+ * that segfaults on a bad response is a worse failure than one that hands back a null. This
+ * also reaches the ABSENT arm of every field guard, required ones included, which no
+ * well-formed fixture can.
+ */
+static void test_email_template_view_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_email_template_view_t *model = axiam_mgmt_email_template_view_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_email_template_view_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_email_template_view_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_email_template_view_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_email_template_view_parse(scalar));
+    axiam_mgmt_email_template_view_free(NULL);
     cJSON_Delete(scalar);
 }
 
@@ -4905,7 +5094,7 @@ static void test_mds_status_response_rejects_a_non_object(void) {
 
 /* `MfaMethodResponse`: a full wire object parses, builds back and frees. */
 static void test_mfa_method_response_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"created_at\": \"example\", \"last_used_at\": \"example\", \"method_id\": \"example\", \"method_type\": \"Totp\", \"name\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"algorithm\": \"example\", \"created_at\": \"example\", \"last_used_at\": \"example\", \"method_id\": \"example\", \"method_type\": \"Totp\", \"name\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_mfa_method_response_t *model = axiam_mgmt_mfa_method_response_parse(src);
@@ -7593,7 +7782,7 @@ static void test_role_group_assignment_rejects_a_non_object(void) {
 
 /* `RoleServiceAccountAssignment`: a full wire object parses, builds back and frees. */
 static void test_role_service_account_assignment_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"inherit\": true, \"resource_id\": \"11111111-1111-4111-8111-111111111111\", \"service_account\": {\"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"status\": \"Active\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}, \"tenant_scope\": [\"11111111-1111-4111-8111-111111111111\"]}");
+    cJSON *src = cJSON_Parse("{\"inherit\": true, \"resource_id\": \"11111111-1111-4111-8111-111111111111\", \"service_account\": {\"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"status\": \"Active\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"tokens_valid_after\": \"2026-08-26T00:00:00Z\", \"updated_at\": \"2026-08-26T00:00:00Z\"}, \"tenant_scope\": [\"11111111-1111-4111-8111-111111111111\"]}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_role_service_account_assignment_t *model = axiam_mgmt_role_service_account_assignment_parse(src);
@@ -7618,7 +7807,7 @@ static void test_role_service_account_assignment_round_trips(void) {
 
 /* `RoleServiceAccountAssignment`: the server omitting every OPTIONAL field is not an error. */
 static void test_role_service_account_assignment_parses_without_optionals(void) {
-    cJSON *src = cJSON_Parse("{\"inherit\": true, \"service_account\": {\"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"status\": \"Active\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}}");
+    cJSON *src = cJSON_Parse("{\"inherit\": true, \"service_account\": {\"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"status\": \"Active\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"tokens_valid_after\": \"2026-08-26T00:00:00Z\", \"updated_at\": \"2026-08-26T00:00:00Z\"}}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_role_service_account_assignment_t *model = axiam_mgmt_role_service_account_assignment_parse(src);
@@ -8805,7 +8994,7 @@ static void test_service_account_created_response_rejects_a_non_object(void) {
 
 /* `ServiceAccountResponse`: a full wire object parses, builds back and frees. */
 static void test_service_account_response_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"status\": \"Active\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"updated_at\": \"2026-08-26T00:00:00Z\"}");
+    cJSON *src = cJSON_Parse("{\"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"description\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"name\": \"example\", \"status\": \"Active\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"tokens_valid_after\": \"2026-08-26T00:00:00Z\", \"updated_at\": \"2026-08-26T00:00:00Z\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_service_account_response_t *model = axiam_mgmt_service_account_response_parse(src);
@@ -8955,7 +9144,7 @@ static void test_session_response_rejects_a_non_object(void) {
 
 /* `SetDirectoryConfig`: a full wire object parses, builds back and frees. */
 static void test_set_directory_config_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"base_dn\": \"example\", \"bind_dn\": \"example\", \"bind_secret\": \"example\", \"enabled\": true, \"group_base_dn\": \"example\", \"group_filter\": \"example\", \"group_mappings\": [{\"directory_group_dn\": \"example\", \"group_id\": \"11111111-1111-4111-8111-111111111111\"}], \"group_member_attribute\": \"example\", \"group_nesting_depth\": 1, \"jit_provisioning\": true, \"kind\": \"open_ldap\", \"start_tls\": true, \"sync_interval_secs\": 1, \"trust_anchors_pem\": [\"example\"], \"url\": \"example\", \"user_attribute_map\": {\"display_name\": \"example\", \"email\": \"example\", \"external_id\": \"example\", \"username\": \"example\"}, \"user_filter\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"base_dn\": \"example\", \"bind_dn\": \"example\", \"bind_secret\": \"example\", \"enabled\": true, \"group_base_dn\": \"example\", \"group_filter\": \"example\", \"group_mappings\": [{\"directory_group_dn\": \"example\", \"group_id\": \"11111111-1111-4111-8111-111111111111\"}], \"group_member_attribute\": \"example\", \"group_nesting_depth\": 1, \"jit_provisioning\": true, \"kind\": \"open_ldap\", \"link_deletion_grace_days\": 1, \"start_tls\": true, \"sync_interval_secs\": 1, \"trust_anchors_pem\": [\"example\"], \"url\": \"example\", \"user_attribute_map\": {\"display_name\": \"example\", \"email\": \"example\", \"external_id\": \"example\", \"username\": \"example\"}, \"user_filter\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_set_directory_config_t *model = axiam_mgmt_set_directory_config_parse(src);
@@ -9025,6 +9214,59 @@ static void test_set_directory_config_rejects_a_non_object(void) {
     cJSON *scalar = cJSON_CreateString("nope");
     TEST_ASSERT_NULL(axiam_mgmt_set_directory_config_parse(scalar));
     axiam_mgmt_set_directory_config_free(NULL);
+    cJSON_Delete(scalar);
+}
+
+/* `SetEmailTemplateRequest`: a full wire object parses, builds back and frees. */
+static void test_set_email_template_request_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"html_body\": \"example\", \"subject\": \"example\", \"text_body\": \"example\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_set_email_template_request_t *model = axiam_mgmt_set_email_template_request_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_set_email_template_request_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_set_email_template_request_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `SetEmailTemplateRequest`: an EMPTY object parses without crashing. A server that omits a
+ * field openapi.json marks required is malformed, and this SDK's answer is a model with
+ * that member unset rather than an abort -- the caller is in a position to decide, and a
+ * parser that segfaults on a bad response is a worse failure than one that hands back a
+ * null. This also reaches the ABSENT arm of every field guard, required ones included,
+ * which no well-formed fixture can.
+ */
+static void test_set_email_template_request_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_set_email_template_request_t *model = axiam_mgmt_set_email_template_request_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_set_email_template_request_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_set_email_template_request_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_set_email_template_request_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_set_email_template_request_parse(scalar));
+    axiam_mgmt_set_email_template_request_free(NULL);
     cJSON_Delete(scalar);
 }
 
@@ -10098,7 +10340,7 @@ static void test_unlock_request_rejects_a_non_object(void) {
 
 /* `UnlockResponse`: a full wire object parses, builds back and frees. */
 static void test_unlock_response_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"account_status\": \"Active\", \"password_reset_sent\": true, \"report\": {\"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"previous_status\": \"Active\", \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}}");
+    cJSON *src = cJSON_Parse("{\"account_status\": \"Active\", \"password_reset_sent\": true, \"report\": {\"address_history\": [{\"changed_at\": \"2026-08-26T00:00:00Z\", \"new_email\": \"example\", \"old_email\": \"example\"}], \"change_id\": \"11111111-1111-4111-8111-111111111111\", \"changed_at\": \"2026-08-26T00:00:00Z\", \"current_email\": \"example\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"lock_incomplete\": true, \"new_email\": \"example\", \"old_email\": \"example\", \"outcome\": \"restore_previous\", \"previous_address_restored\": true, \"previous_status\": \"Active\", \"reported_at\": \"2026-08-26T00:00:00Z\", \"resolution_note\": \"example\", \"resolved_at\": \"2026-08-26T00:00:00Z\", \"resolved_by\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"open\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"user_id\": \"11111111-1111-4111-8111-111111111111\"}}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_unlock_response_t *model = axiam_mgmt_unlock_response_parse(src);
@@ -10151,7 +10393,7 @@ static void test_unlock_response_rejects_a_non_object(void) {
 
 /* `UpdateDirectoryConfig`: a full wire object parses, builds back and frees. */
 static void test_update_directory_config_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"base_dn\": \"example\", \"bind_dn\": \"example\", \"bind_secret\": \"example\", \"enabled\": true, \"group_base_dn\": \"example\", \"group_filter\": \"example\", \"group_mappings\": [{\"directory_group_dn\": \"example\", \"group_id\": \"11111111-1111-4111-8111-111111111111\"}], \"group_member_attribute\": \"example\", \"group_nesting_depth\": 1, \"jit_provisioning\": true, \"kind\": \"open_ldap\", \"start_tls\": true, \"sync_interval_secs\": 1, \"trust_anchors_pem\": [\"example\"], \"url\": \"example\", \"user_attribute_map\": {\"display_name\": \"example\", \"email\": \"example\", \"external_id\": \"example\", \"username\": \"example\"}, \"user_filter\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"base_dn\": \"example\", \"bind_dn\": \"example\", \"bind_secret\": \"example\", \"enabled\": true, \"group_base_dn\": \"example\", \"group_filter\": \"example\", \"group_mappings\": [{\"directory_group_dn\": \"example\", \"group_id\": \"11111111-1111-4111-8111-111111111111\"}], \"group_member_attribute\": \"example\", \"group_nesting_depth\": 1, \"jit_provisioning\": true, \"kind\": \"open_ldap\", \"link_deletion_grace_days\": 1, \"start_tls\": true, \"sync_interval_secs\": 1, \"trust_anchors_pem\": [\"example\"], \"url\": \"example\", \"user_attribute_map\": {\"display_name\": \"example\", \"email\": \"example\", \"external_id\": \"example\", \"username\": \"example\"}, \"user_filter\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_update_directory_config_t *model = axiam_mgmt_update_directory_config_parse(src);
@@ -13059,6 +13301,92 @@ static void test_ssf_subject_format_enum_round_trips(void) {
 }
 
 /*
+ * `TemplateKind`: every wire value round-trips through its constant, an unrecognised value
+ * decodes to UNKNOWN (27.11 rule 1) and encodes as the empty string, and a NULL argument is
+ * refused.
+ */
+static void test_template_kind_enum_round_trips(void) {
+    static const char *const wire[] = {
+        "activation",
+        "password_reset",
+        "mfa_setup_reminder",
+        "admin_notification",
+        "deletion_scheduled",
+        "export_ready",
+        "ciba_approval",
+        "email_change_notice",
+        "federation_linked",
+        "federation_link_invitation",
+        "federation_unlinked",
+        "password_changed",
+    };
+    static const axiam_mgmt_template_kind_t constant[] = {
+        AXIAM_MGMT_TEMPLATE_KIND_ACTIVATION,
+        AXIAM_MGMT_TEMPLATE_KIND_PASSWORD_RESET,
+        AXIAM_MGMT_TEMPLATE_KIND_MFA_SETUP_REMINDER,
+        AXIAM_MGMT_TEMPLATE_KIND_ADMIN_NOTIFICATION,
+        AXIAM_MGMT_TEMPLATE_KIND_DELETION_SCHEDULED,
+        AXIAM_MGMT_TEMPLATE_KIND_EXPORT_READY,
+        AXIAM_MGMT_TEMPLATE_KIND_CIBA_APPROVAL,
+        AXIAM_MGMT_TEMPLATE_KIND_EMAIL_CHANGE_NOTICE,
+        AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_LINKED,
+        AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_LINK_INVITATION,
+        AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_UNLINKED,
+        AXIAM_MGMT_TEMPLATE_KIND_PASSWORD_CHANGED,
+    };
+    axiam_mgmt_template_kind_t got;
+    for (size_t i = 0; i < sizeof wire / sizeof wire[0]; i++) {
+        TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_template_kind_from_wire(wire[i], &got));
+        TEST_ASSERT_EQUAL_INT(constant[i], got);
+        TEST_ASSERT_EQUAL_STRING(wire[i], axiam_mgmt_template_kind_to_wire(constant[i]));
+    }
+    TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_template_kind_from_wire("not-a-server-value", &got));
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_TEMPLATE_KIND_UNKNOWN, got);
+    TEST_ASSERT_EQUAL_STRING("", axiam_mgmt_template_kind_to_wire(got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_template_kind_from_wire(NULL, &got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_template_kind_from_wire(wire[0], NULL));
+    /*
+     * A value outside the enumeration (a corrupted struct) encodes as the first wire value
+     * rather than reading past a table.
+     */
+    TEST_ASSERT_EQUAL_STRING(wire[0], axiam_mgmt_template_kind_to_wire((axiam_mgmt_template_kind_t) 0x7fff));
+}
+
+/*
+ * `TemplateSource`: every wire value round-trips through its constant, an unrecognised
+ * value decodes to UNKNOWN (27.11 rule 1) and encodes as the empty string, and a NULL
+ * argument is refused.
+ */
+static void test_template_source_enum_round_trips(void) {
+    static const char *const wire[] = {
+        "tenant",
+        "organization",
+        "builtin",
+    };
+    static const axiam_mgmt_template_source_t constant[] = {
+        AXIAM_MGMT_TEMPLATE_SOURCE_TENANT,
+        AXIAM_MGMT_TEMPLATE_SOURCE_ORGANIZATION,
+        AXIAM_MGMT_TEMPLATE_SOURCE_BUILTIN,
+    };
+    axiam_mgmt_template_source_t got;
+    for (size_t i = 0; i < sizeof wire / sizeof wire[0]; i++) {
+        TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_template_source_from_wire(wire[i], &got));
+        TEST_ASSERT_EQUAL_INT(constant[i], got);
+        TEST_ASSERT_EQUAL_STRING(wire[i], axiam_mgmt_template_source_to_wire(constant[i]));
+    }
+    TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_template_source_from_wire("not-a-server-value", &got));
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_TEMPLATE_SOURCE_UNKNOWN, got);
+    TEST_ASSERT_EQUAL_STRING("", axiam_mgmt_template_source_to_wire(got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_template_source_from_wire(NULL, &got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_template_source_from_wire(wire[0], NULL));
+    /*
+     * A value outside the enumeration (a corrupted struct) encodes as the first wire value
+     * rather than reading past a table.
+     */
+    TEST_ASSERT_EQUAL_STRING(wire[0], axiam_mgmt_template_source_to_wire((axiam_mgmt_template_source_t) 0x7fff));
+}
+
+/*
  * `TenantKind`: every wire value round-trips through its constant, an unrecognised value
  * decodes to UNKNOWN (27.11 rule 1) and encodes as the empty string, and a NULL argument is
  * refused.
@@ -13332,6 +13660,8 @@ int main(void) {
     RUN_TEST(test_ssf_status_actor_enum_round_trips);
     RUN_TEST(test_ssf_stream_status_enum_round_trips);
     RUN_TEST(test_ssf_subject_format_enum_round_trips);
+    RUN_TEST(test_template_kind_enum_round_trips);
+    RUN_TEST(test_template_source_enum_round_trips);
     RUN_TEST(test_tenant_kind_enum_round_trips);
     RUN_TEST(test_tenant_status_enum_round_trips);
     RUN_TEST(test_unknown_aaguid_action_enum_round_trips);
@@ -13353,6 +13683,9 @@ int main(void) {
     RUN_TEST(test_add_service_account_member_request_round_trips);
     RUN_TEST(test_add_service_account_member_request_parses_an_empty_object);
     RUN_TEST(test_add_service_account_member_request_rejects_a_non_object);
+    RUN_TEST(test_address_change_round_trips);
+    RUN_TEST(test_address_change_parses_an_empty_object);
+    RUN_TEST(test_address_change_rejects_a_non_object);
     RUN_TEST(test_api_provider_config_round_trips);
     RUN_TEST(test_api_provider_config_parses_without_optionals);
     RUN_TEST(test_api_provider_config_parses_an_empty_object);
@@ -13400,6 +13733,9 @@ int main(void) {
     RUN_TEST(test_compliance_report_entry_parses_without_optionals);
     RUN_TEST(test_compliance_report_entry_parses_an_empty_object);
     RUN_TEST(test_compliance_report_entry_rejects_a_non_object);
+    RUN_TEST(test_consent_client_info_round_trips);
+    RUN_TEST(test_consent_client_info_parses_an_empty_object);
+    RUN_TEST(test_consent_client_info_rejects_a_non_object);
     RUN_TEST(test_consent_view_round_trips);
     RUN_TEST(test_consent_view_parses_an_empty_object);
     RUN_TEST(test_consent_view_rejects_a_non_object);
@@ -13510,6 +13846,10 @@ int main(void) {
     RUN_TEST(test_email_config_override_parses_without_optionals);
     RUN_TEST(test_email_config_override_parses_an_empty_object);
     RUN_TEST(test_email_config_override_rejects_a_non_object);
+    RUN_TEST(test_email_template_view_round_trips);
+    RUN_TEST(test_email_template_view_parses_without_optionals);
+    RUN_TEST(test_email_template_view_parses_an_empty_object);
+    RUN_TEST(test_email_template_view_rejects_a_non_object);
     RUN_TEST(test_email_test_result_round_trips);
     RUN_TEST(test_email_test_result_parses_without_optionals);
     RUN_TEST(test_email_test_result_parses_an_empty_object);
@@ -13808,6 +14148,9 @@ int main(void) {
     RUN_TEST(test_set_directory_config_parses_without_optionals);
     RUN_TEST(test_set_directory_config_parses_an_empty_object);
     RUN_TEST(test_set_directory_config_rejects_a_non_object);
+    RUN_TEST(test_set_email_template_request_round_trips);
+    RUN_TEST(test_set_email_template_request_parses_an_empty_object);
+    RUN_TEST(test_set_email_template_request_rejects_a_non_object);
     RUN_TEST(test_set_mtls_trust_anchor_round_trips);
     RUN_TEST(test_set_mtls_trust_anchor_parses_an_empty_object);
     RUN_TEST(test_set_mtls_trust_anchor_rejects_a_non_object);

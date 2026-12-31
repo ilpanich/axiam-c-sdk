@@ -765,6 +765,28 @@ void test_huge_uma_numbers_are_clamped(void) {
 }
 
 
+/* A resource id that would leave its segment is refused before the rreg call (§34.20). */
+void test_a_dot_or_empty_resource_id_is_refused_with_no_wire_call(void) {
+    static const char *const BAD[] = { "", ".", ".." };
+    axiam_client_t *c = make_client();
+    axiam_sensitive_t *pat = axiam_sensitive_new(UMA_PAT);
+    axiam_error_t err;
+    for (size_t i = 0; i < 3; i++) {
+        axiam_uma_resource_set_t rs;
+        TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK, axiam_uma_delete_resource(c, pat, BAD[i], &err));
+        TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK, axiam_uma_read_resource(c, pat, BAD[i], &rs, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "uma_read_resource"));
+        TEST_ASSERT_NULL(rs.id);
+        TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK, axiam_uma_update_resource(c, pat, BAD[i], "name", NULL,
+                                                                       NULL, 0, &rs, &err));
+        TEST_ASSERT_NOT_NULL(strstr(err.message, "uma_update_resource"));
+        TEST_ASSERT_NULL(rs.id);
+    }
+    TEST_ASSERT_EQUAL_INT(0, g.rreg_calls);
+    axiam_sensitive_free(pat);
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_registration_round_trips_and_the_id_is_a_ticket_resource_id);
@@ -794,5 +816,6 @@ int main(void) {
     RUN_TEST(test_no_secret_renders_through_the_public_surface);
     RUN_TEST(test_a_failed_exchange_never_echoes_the_ticket_or_claim_token);
     RUN_TEST(test_huge_uma_numbers_are_clamped);
+    RUN_TEST(test_a_dot_or_empty_resource_id_is_refused_with_no_wire_call);
     return UNITY_END();
 }

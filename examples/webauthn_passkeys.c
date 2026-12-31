@@ -92,8 +92,10 @@ static void enrol_a_passkey(axiam_client_t *client) {
     free(response);
 
     if (kind == AXIAM_OK) {
-        printf("  enrolled %s (%s), created %s\n", credential.name,
-               credential.credential_type, credential.created_at);
+        /* `algorithm` comes from AXIAM 1.9.0 or later, and only once recorded. */
+        printf("  enrolled %s (%s, %s), created %s\n", credential.name, credential.credential_type,
+               credential.algorithm ? credential.algorithm : "algorithm not recorded",
+               credential.created_at);
     } else {
         /*
          * The one error whose BODY matters (§24.4 rule 1). A 403 here means the

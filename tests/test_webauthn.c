@@ -326,6 +326,8 @@ void test_register_finish_splices_the_response_verbatim(void) {
     TEST_ASSERT_EQUAL_STRING("passkey", cred.credential_type);
     /* A credential never used comes back with a null, and null is not "". */
     TEST_ASSERT_NULL(cred.last_used_at);
+    /* Contract 1.76: absent while the server has not recorded it. */
+    TEST_ASSERT_NULL(cred.algorithm);
 
     axiam_webauthn_credential_dispose(&cred);
     axiam_sensitive_free(state);
@@ -1404,6 +1406,21 @@ void test_a_huge_webauthn_session_lifetime_is_clamped(void) {
 }
 
 
+/* §24.3, contract 1.76: `algorithm` is an open set, decoded whatever it says. */
+void test_register_finish_decodes_the_algorithm(void) {
+    g.body_register_finish = "{\"id\":\"c\",\"algorithm\":\"ML-LATER\"}";
+    axiam_client_t *c = make_signed_in_client();
+    axiam_error_t err;
+    axiam_sensitive_t *state = axiam_sensitive_new(WA_STATE);
+    axiam_webauthn_credential_t cred;
+    TEST_ASSERT_EQUAL(AXIAM_OK,
+        axiam_webauthn_register_finish(c, state, "laptop", WA_RESPONSE, NULL, &cred, &err));
+    TEST_ASSERT_EQUAL_STRING("ML-LATER", cred.algorithm);
+    axiam_webauthn_credential_dispose(&cred);
+    axiam_sensitive_free(state);
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_register_start_returns_the_options_untouched);
@@ -1461,5 +1478,6 @@ int main(void) {
     RUN_TEST(test_the_workspace_prefers_ids_over_slugs_when_both_are_given);
     RUN_TEST(test_the_workspace_falls_back_to_a_configured_tenant_slug);
     RUN_TEST(test_a_huge_webauthn_session_lifetime_is_clamped);
+    RUN_TEST(test_register_finish_decodes_the_algorithm);
     return UNITY_END();
 }

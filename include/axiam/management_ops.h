@@ -208,15 +208,21 @@ axiam_error_kind_t axiam_tenants_delete(axiam_client_t *c, const axiam_mgmt_call
  *
  * `POST /api/v1/organizations/{org_id}/tenants/{tenant_id}/audit-export`.
  *
- * Returns nothing; the server answers with an empty body.
+ * Returns the response body byte for byte (27.8), whatever its media type. It holds
+ * personal data: keep it out of logs. The request timeout covers the transfer: a large
+ * export can need a longer one (axiam_client_config_set_timeout_ms()).
+ *
+ * The whole audit trail is held in memory; for a very large one, send the request directly
+ * and stream it to disk.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param scope Per-call `{org_id}`/`{tenant_id}` override, or NULL for the client's own (27.4 rule 3).
  * @param tenant_id The `{tenant_id}` path parameter.
+ * @param out Receives the body exactly as the server sent it; free with axiam_mgmt_bytes_free(), which wipes it. Required. Set to NULL on failure.
  * @param err Filled on failure; may be NULL.
  * @return AXIAM_OK on success, or the failing kind.
  */
-axiam_error_kind_t axiam_tenants_export_audit(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *tenant_id, axiam_error_t *err);
+axiam_error_kind_t axiam_tenants_export_audit(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *tenant_id, axiam_mgmt_bytes_t **out, axiam_error_t *err);
 
 /* ============================================================================ */
 /*
@@ -2668,6 +2674,139 @@ axiam_error_kind_t axiam_email_config_test_tenant(axiam_client_t *c, const axiam
 
 /* ============================================================================ */
 /*
+ * email_templates -- The texts of AXIAM's mails (contract 1.76, §27.18 (f)): the effective
+ * template of each kind, and its replacement at organization level or per tenant.
+ */
+/* ============================================================================ */
+
+/**
+ * `GET /api/v1/organizations/{org_id}/email-templates`
+ *
+ * `GET /api/v1/organizations/{org_id}/email-templates`.
+ *
+ * Returns the server's complete list. This endpoint is NOT paginated, so the result is a
+ * plain list and never a page (27.4 rule 4).
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param scope Per-call `{org_id}`/`{tenant_id}` override, or NULL for the client's own (27.4 rule 3).
+ * @param out Receives the list on success; free with axiam_mgmt_email_template_view_list_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_email_templates_list_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, axiam_mgmt_email_template_view_list_t **out, axiam_error_t *err);
+
+/**
+ * `GET /api/v1/organizations/{org_id}/email-templates/{kind}`
+ *
+ * `GET /api/v1/organizations/{org_id}/email-templates/{kind}`.
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param scope Per-call `{org_id}`/`{tenant_id}` override, or NULL for the client's own (27.4 rule 3).
+ * @param kind The `{kind}` path parameter.
+ * @param out Receives the object on success; free with axiam_mgmt_email_template_view_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_email_templates_get_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *kind, axiam_mgmt_email_template_view_t **out, axiam_error_t *err);
+
+/**
+ * `PUT /api/v1/organizations/{org_id}/email-templates/{kind}`
+ *
+ * `PUT /api/v1/organizations/{org_id}/email-templates/{kind}`.
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param scope Per-call `{org_id}`/`{tenant_id}` override, or NULL for the client's own (27.4 rule 3).
+ * @param kind The `{kind}` path parameter.
+ * @param body The request body.
+ * @param out Receives the object on success; free with axiam_mgmt_email_template_view_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_email_templates_set_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *kind, const axiam_mgmt_set_email_template_request_t *body, axiam_mgmt_email_template_view_t **out, axiam_error_t *err);
+
+/**
+ * `DELETE /api/v1/organizations/{org_id}/email-templates/{kind}`
+ *
+ * `DELETE /api/v1/organizations/{org_id}/email-templates/{kind}`.
+ *
+ * Returns nothing; the server answers with an empty body.
+ *
+ * NOT idempotent (27.4 rule 6): deleting something already deleted fails with
+ * AXIAM_MGMT_ERR_NOT_FOUND rather than succeeding quietly.
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param scope Per-call `{org_id}`/`{tenant_id}` override, or NULL for the client's own (27.4 rule 3).
+ * @param kind The `{kind}` path parameter.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_email_templates_delete_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *kind, axiam_error_t *err);
+
+/**
+ * `GET /api/v1/tenants/{tenant_id}/email-templates`
+ *
+ * `GET /api/v1/tenants/{tenant_id}/email-templates`.
+ *
+ * Returns the server's complete list. This endpoint is NOT paginated, so the result is a
+ * plain list and never a page (27.4 rule 4).
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param tenant_id The `{tenant_id}` path parameter.
+ * @param out Receives the list on success; free with axiam_mgmt_email_template_view_list_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_email_templates_list_tenant(axiam_client_t *c, const char *tenant_id, axiam_mgmt_email_template_view_list_t **out, axiam_error_t *err);
+
+/**
+ * `GET /api/v1/tenants/{tenant_id}/email-templates/{kind}`
+ *
+ * `GET /api/v1/tenants/{tenant_id}/email-templates/{kind}`.
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param tenant_id The `{tenant_id}` path parameter.
+ * @param kind The `{kind}` path parameter.
+ * @param out Receives the object on success; free with axiam_mgmt_email_template_view_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_email_templates_get_tenant(axiam_client_t *c, const char *tenant_id, const char *kind, axiam_mgmt_email_template_view_t **out, axiam_error_t *err);
+
+/**
+ * `PUT /api/v1/tenants/{tenant_id}/email-templates/{kind}`
+ *
+ * `PUT /api/v1/tenants/{tenant_id}/email-templates/{kind}`.
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param tenant_id The `{tenant_id}` path parameter.
+ * @param kind The `{kind}` path parameter.
+ * @param body The request body.
+ * @param out Receives the object on success; free with axiam_mgmt_email_template_view_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_email_templates_set_tenant(axiam_client_t *c, const char *tenant_id, const char *kind, const axiam_mgmt_set_email_template_request_t *body, axiam_mgmt_email_template_view_t **out, axiam_error_t *err);
+
+/**
+ * `DELETE /api/v1/tenants/{tenant_id}/email-templates/{kind}`
+ *
+ * `DELETE /api/v1/tenants/{tenant_id}/email-templates/{kind}`.
+ *
+ * Returns nothing; the server answers with an empty body.
+ *
+ * NOT idempotent (27.4 rule 6): deleting something already deleted fails with
+ * AXIAM_MGMT_ERR_NOT_FOUND rather than succeeding quietly.
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param tenant_id The `{tenant_id}` path parameter.
+ * @param kind The `{kind}` path parameter.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_email_templates_delete_tenant(axiam_client_t *c, const char *tenant_id, const char *kind, axiam_error_t *err);
+
+/* ============================================================================ */
+/*
  * directory -- A tenant's LDAP / Active Directory identity source (CONTRACT §30): the one
  * configuration, the explicit act that links an existing local account to its directory
  * entry, and a read-only view of the sync job. Signing in needs nothing new -- a directory
@@ -4004,14 +4143,20 @@ axiam_error_kind_t axiam_privacy_request_export(axiam_client_t *c, axiam_error_t
  *
  * `GET /api/v1/account/export/{token}`.
  *
- * Returns nothing; the server answers with an empty body.
+ * Returns the response body byte for byte (27.8), whatever its media type. It holds
+ * personal data: keep it out of logs. The request timeout covers the transfer: a large
+ * export can need a longer one (axiam_client_config_set_timeout_ms()).
+ *
+ * The download link works once, so this call is never retried (§16): store the result, and
+ * request a new export if the answer was lost.
  *
  * @param c The client. Must have an active session (27.4 rule 1).
  * @param token The `{token}` path parameter.
+ * @param out Receives the body exactly as the server sent it; free with axiam_mgmt_bytes_free(), which wipes it. Required. Set to NULL on failure.
  * @param err Filled on failure; may be NULL.
  * @return AXIAM_OK on success, or the failing kind.
  */
-axiam_error_kind_t axiam_privacy_download_export(axiam_client_t *c, const char *token, axiam_error_t *err);
+axiam_error_kind_t axiam_privacy_download_export(axiam_client_t *c, const char *token, axiam_mgmt_bytes_t **out, axiam_error_t *err);
 
 /**
  * `POST /api/v1/account/delete`
@@ -4033,7 +4178,9 @@ axiam_error_kind_t axiam_privacy_request_delete(axiam_client_t *c, axiam_error_t
  *
  * Returns nothing; the server answers with an empty body.
  *
- * @param c The client. Must have an active session (27.4 rule 1).
+ * Needs no session: without one it is sent with no credential.
+ *
+ * @param c The client. A session is optional.
  * @param token The `token` query parameter.
  * @param err Filled on failure; may be NULL.
  * @return AXIAM_OK on success, or the failing kind.
@@ -4054,6 +4201,20 @@ axiam_error_kind_t axiam_privacy_cancel_delete(axiam_client_t *c, const char *to
  * @return AXIAM_OK on success, or the failing kind.
  */
 axiam_error_kind_t axiam_privacy_list_consents(axiam_client_t *c, axiam_mgmt_consent_view_list_t **out, axiam_error_t *err);
+
+/**
+ * `GET /api/v1/account/consents/oidc-client` — what the consent screen shows.
+ *
+ * `GET /api/v1/account/consents/oidc-client`.
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param client_id The `client_id` query parameter.
+ * @param redirect_uri The `redirect_uri` query parameter, or NULL to omit it.
+ * @param out Receives the object on success; free with axiam_mgmt_consent_client_info_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_privacy_get_oidc_consent_client(axiam_client_t *c, const char *client_id, const char *redirect_uri, axiam_mgmt_consent_client_info_t **out, axiam_error_t *err);
 
 /**
  * `POST /api/v1/account/consents/oidc-scopes` — record a scope-release consent.
@@ -4098,7 +4259,9 @@ axiam_error_kind_t axiam_privacy_withdraw_scope_consent(axiam_client_t *c, const
  *
  * `GET /health`.
  *
- * @param c The client. Must have an active session (27.4 rule 1).
+ * Needs no session: without one it is sent with no credential.
+ *
+ * @param c The client. A session is optional.
  * @param out Receives the object on success; free with axiam_mgmt_health_response_free(). Set to NULL on failure.
  * @param err Filled on failure; may be NULL.
  * @return AXIAM_OK on success, or the failing kind.
@@ -4110,7 +4273,9 @@ axiam_error_kind_t axiam_platform_health(axiam_client_t *c, axiam_mgmt_health_re
  *
  * `GET /ready`.
  *
- * @param c The client. Must have an active session (27.4 rule 1).
+ * Needs no session: without one it is sent with no credential.
+ *
+ * @param c The client. A session is optional.
  * @param out Receives the object on success; free with axiam_mgmt_ready_response_free(). Set to NULL on failure.
  * @param err Filled on failure; may be NULL.
  * @return AXIAM_OK on success, or the failing kind.

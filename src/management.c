@@ -201,6 +201,16 @@ const char *axiam_mgmt_resolved_tenant_id(axiam_client_t *c, const axiam_mgmt_ca
 /* Path building                                                    */
 /* ---------------------------------------------------------------- */
 
+int axiam_mgmt_refuse_segment(const char *operation, const char *const *names,
+                              const char *const *values, size_t count, axiam_error_t *err) {
+    for (size_t i = 0; i < count; i++) {
+        if (!axiam_bad_segment(values[i])) continue;
+        axiam_local_refusal(err, operation, names[i], "must not be empty, \".\" or \"..\"");
+        return 1;
+    }
+    return 0;
+}
+
 char *axiam_mgmt_path(const char *template_, const char *const *names,
                       const char *const *values, size_t count) {
     if (!template_) return NULL;
@@ -392,15 +402,17 @@ axiam_mgmt_pin_t axiam_mgmt_pin_begin(axiam_client_t *c) {
 
 void axiam_mgmt_pin_end(axiam_mgmt_pin_t previous) { mgmt_pin = previous; }
 
-axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
-                                   const char *operation,
-                                   const char *method,
-                                   const char *path_template,
-                                   const char *path,
-                                   const char *body_json,
-                                   cJSON **out_json,
-                                   axiam_error_t *err) {
-    if (out_json) *out_json = NULL;
+/* The one request loop. At most one of `out_json` and `out_bytes` takes a 2xx body. */
+static axiam_error_kind_t send_request(axiam_client_t *c,
+                                       const char *operation,
+                                       const char *method,
+                                       const char *path_template,
+                                       const char *path,
+                                       const char *body_json,
+                                       cJSON **out_json,
+                                       axiam_mgmt_bytes_t *out_bytes,
+                                       int needs_no_session,
+                                       axiam_error_t *err) {
 
     if (!c || !method || !path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
@@ -411,7 +423,10 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
     /* Rule 1: no session, no wire call. Checked before the request is built rather than
      * left to the server's 401 -- it costs the caller nothing, cannot be counted against
      * a rate limit, and the message names the operation. */
-    if (!axiam_client_has_session(c)) {
+    /* An operation the registry marks `authenticated: false` is sent without one too, and then
+     * with no credential at all. With a session it is an operation like any other. */
+    int anonymous = !axiam_client_has_session(c);
+    if (anonymous && !needs_no_session) {
         char msg[256];
         snprintf(msg, sizeof msg,
                  "%s: no active session -- management operations require an "
@@ -428,28 +443,25 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
      * A GET is retried the §16 way (contract 1.59 R-30): the client's switch decides
      * whether at all, §16.3 which failures (transport, 408, 429, 5xx -- never a 409 or
      * another 4xx), and §16.1 the wait (full-jitter backoff, `Retry-After` as a floor). */
-    int retryable = strcmp(method, "GET") == 0;
+    /* §16.2: two GETs spend a single-use token. Neither is retried, and each goes on a fresh
+     * connection, which the transport does for a GET that names its own response bound. */
+    int spends_token = strcmp(method, "GET") == 0 &&
+                       (out_bytes || strcmp(operation, "privacy.cancel_delete") == 0);
+    int retryable = strcmp(method, "GET") == 0 && !spends_token;
     int attempts = (retryable && c->retry_enabled) ? AXIAM_RETRY_MAX_ATTEMPTS : 1;
 
     axiam_error_kind_t kind = AXIAM_ERR_NETWORK;
 
-    /* The two export operations return a whole archive, far past an ordinary JSON body. */
-    size_t max_response = 0;
-    int discard_body = 0;
-    if (operation && (strcmp(operation, "tenants.export_audit") == 0 ||
-                      strcmp(operation, "privacy.download_export") == 0)) {
-        /* The C API hands the archive to nobody: count it against the bound and drop it as it
-         * arrives instead of holding up to 1 GiB (and a parse tree of it). */
-        max_response = AXIAM_MAX_EXPORT_RESPONSE_BYTES;
-        discard_body = 1;
-    }
+    /* An export is a whole archive, far past an ordinary JSON body. */
+    size_t max_response = out_bytes ? AXIAM_MAX_EXPORT_RESPONSE_BYTES
+                                    : spends_token ? AXIAM_MAX_RESPONSE_BYTES : 0;
 
     unsigned long sent_under = axiam_client_generation(c);
     unsigned long made_under = axiam_client_epoch(c);
     if (mgmt_pin.client == c) sent_under = mgmt_pin.generation;
     /* §5.2 rule 4: a password or single-use proof is never sent twice, and its 401 starts no
      * refresh (as if the one replay were already spent). */
-    int replayed = axiam_client_carries_proof(path_template, body_json);
+    int replayed = anonymous || axiam_client_carries_proof(path_template, body_json);
     for (int attempt = 1; attempt <= attempts; attempt++) {
         /* §9 rules 8 and 10: not sent under another session. */
         if ((attempt > 1 || mgmt_pin.client == c) && axiam_client_generation(c) != sent_under) {
@@ -467,7 +479,7 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
         axiam_http_response_t resp;
         unsigned long mark = axiam_client_refresh_mark(c);
         int rc = axiam_client_send_raw_capped(c, made_under, method, path, body_json, max_response,
-                                              discard_body, &resp);
+                                              out_bytes != NULL, anonymous, &resp);
         long status = (rc == 0) ? resp.status : 0;
 
         axiam_telemetry_request_end(&c->telemetry, operation, method,
@@ -478,6 +490,10 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
                                         : AXIAM_TELEMETRY_FAILURE);
 
         if (rc != 0 || status == 0) {
+            if (spends_token) {
+                const char *token = strstr(path, "token=");
+                axiam_scrub_transport_msg(&resp, token ? token + 6 : strrchr(path, '/') + 1);
+            }
             axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
                             resp.transport_msg ? resp.transport_msg : "network failure");
             kind = AXIAM_ERR_NETWORK;
@@ -492,8 +508,19 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
         }
 
         if (status >= 200 && status < 300) {
-            /* A discarded body is never parsed, even from a custom transport that kept it. */
-            if (out_json && !discard_body && resp.body && *resp.body) {
+            if (out_bytes) {
+                /* Handed over, not copied: no second buffer of personal data to wipe. */
+                size_t len = resp.body_len ? resp.body_len : (resp.body ? strlen(resp.body) : 0);
+                if (!resp.body) resp.body = calloc(1, 1);
+                if (!resp.body) {
+                    axiam_error_set(err, AXIAM_ERR_NETWORK, status, "out of memory");
+                    axiam_http_response_dispose(&resp);
+                    return AXIAM_ERR_NETWORK;
+                }
+                out_bytes->data = (unsigned char *) resp.body;
+                out_bytes->len = len;
+                resp.body = NULL;
+            } else if (out_json && resp.body && *resp.body) {
                 *out_json = cJSON_Parse(resp.body);
                 if (!*out_json) {
                     axiam_error_set(err, AXIAM_ERR_NETWORK, status,
@@ -537,4 +564,47 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
     }
 
     return kind;
+}
+
+axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c, const char *operation, const char *method,
+                                   const char *path_template, const char *path,
+                                   const char *body_json, cJSON **out_json, axiam_error_t *err) {
+    if (out_json) *out_json = NULL;
+    return send_request(c, operation, method, path_template, path, body_json, out_json, NULL, 0,
+                        err);
+}
+
+axiam_error_kind_t axiam_mgmt_send_public(axiam_client_t *c, const char *operation,
+                                          const char *method, const char *path_template,
+                                          const char *path, const char *body_json,
+                                          cJSON **out_json, axiam_error_t *err) {
+    if (out_json) *out_json = NULL;
+    return send_request(c, operation, method, path_template, path, body_json, out_json, NULL, 1,
+                        err);
+}
+
+axiam_error_kind_t axiam_mgmt_send_bytes(axiam_client_t *c, const char *operation,
+                                         const char *method, const char *path_template,
+                                         const char *path, axiam_mgmt_bytes_t **out,
+                                         axiam_error_t *err) {
+    axiam_mgmt_bytes_t *result = calloc(1, sizeof(*result));
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
+        return AXIAM_ERR_NETWORK;
+    }
+    axiam_error_kind_t rc =
+        send_request(c, operation, method, path_template, path, NULL, NULL, result, 0, err);
+    if (rc != AXIAM_OK) {
+        axiam_mgmt_bytes_free(result);
+        return rc;
+    }
+    *out = result;
+    return AXIAM_OK;
+}
+
+void axiam_mgmt_bytes_free(axiam_mgmt_bytes_t *bytes) {
+    if (!bytes) return;
+    if (bytes->data) axiam_secure_zero(bytes->data, bytes->len);
+    free(bytes->data);
+    free(bytes);
 }

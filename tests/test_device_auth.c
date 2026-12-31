@@ -16,6 +16,7 @@
 
 #include "unity.h"
 #include "axiam/axiam.h"
+#include "axiam/management_ops.h"
 #include "internal.h"
 #include "test_util.h"
 
@@ -387,6 +388,59 @@ static void test_later_401_on_cookie_session_is_refreshed(void) {
     axiam_client_free(c);
 }
 
+/* §12.1, contract 1.76: rotating the secret of the account whose token the client holds ends that
+ * token, so the client drops it; another account's rotation leaves it. */
+static void device_token_of(const char *sub, char *body, size_t n) {
+    char claims[128];
+    snprintf(claims, sizeof claims, "{\"sub\":\"%s\"}", sub);
+    char *payload = axiam_b64url_encode((const unsigned char *) claims, strlen(claims));
+    snprintf(body, n, "{\"access_token\":\"eyJhbGciOiJFZERTQSJ9.%s.sig\",\"token_type\":"
+                      "\"Bearer\",\"expires_in\":900}", payload);
+    free(payload);
+}
+
+static void rotate_after_device_login(const char *held_sub, const char *rotated, int dropped) {
+    memset(&g_fake, 0, sizeof g_fake);
+    char login[512];
+    device_token_of(held_sub, login, sizeof login);
+    g_fake.queue_status[0] = 200;
+    g_fake.queue_body[0] = login;
+    g_fake.queue_status[1] = 200;
+    g_fake.queue_body[1] = "{}";
+    g_fake.queue_len = 2;
+    g_fake.next_status = 200;
+    g_fake.next_body = "{\"allowed\":true}";
+    axiam_client_t *c = make_client_with_cert();
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, axiam_authenticate_device(c, NULL, &err));
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK,
+                          axiam_service_accounts_rotate_secret(c, rotated, NULL, &err));
+    int before = g_fake.request_count;
+    axiam_check_result_t res;
+    axiam_error_kind_t kind = axiam_check_access(c, "read", "r1", NULL, NULL, &res, &err);
+    if (dropped) {
+        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, kind);
+        TEST_ASSERT_EQUAL_INT(before, g_fake.request_count);
+    } else {
+        TEST_ASSERT_EQUAL_INT(AXIAM_OK, kind);
+        TEST_ASSERT_EQUAL_INT(0, strncmp(g_fake.last_authorization, "Bearer ", 7));
+    }
+    axiam_check_result_dispose(&res);
+    axiam_client_free(c);
+}
+
+#define SA_A "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+#define SA_B "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+
+static void test_rotating_the_held_accounts_secret_drops_its_token(void) {
+    rotate_after_device_login(SA_A, SA_A, 1);
+    rotate_after_device_login(SA_A, "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA", 1);
+}
+
+static void test_rotating_another_accounts_secret_keeps_the_token(void) {
+    rotate_after_device_login(SA_A, SA_B, 0);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_unreachable_without_client_cert_zero_wire_calls);
@@ -402,5 +456,7 @@ int main(void) {
     RUN_TEST(test_adopted_token_rides_as_bearer_on_check_access);
     RUN_TEST(test_later_401_on_device_credential_is_not_refreshed);
     RUN_TEST(test_later_401_on_cookie_session_is_refreshed);
+    RUN_TEST(test_rotating_the_held_accounts_secret_drops_its_token);
+    RUN_TEST(test_rotating_another_accounts_secret_keeps_the_token);
     return UNITY_END();
 }

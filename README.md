@@ -13,7 +13,7 @@ framework-agnostic route guard and declarative authorization helpers.
 
 **Platform documentation:** <https://ilpanich.github.io/axiam/> — getting started, the authorization model, the OAuth2/OIDC surface, and the operations guides. This README covers the SDK; the site covers the server it talks to.
 
-> **This SDK conforms to CONTRACT.md 1.75 (§34.19) over §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
+> **This SDK conforms to CONTRACT.md 1.76 (§34.20) over §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
 >
 > Sections are named individually rather than folded into ranges: widening a
 > range silently turns a statement that was true when written into a different
@@ -33,13 +33,23 @@ framework-agnostic route guard and declarative authorization helpers.
 > independently of the package's Semantic Version: a 1.1.x release is `libaxiam.so.1.1.x` and
 > ships SONAME `libaxiam.so.2`; the next release, the contract-1.65 one (the 1.2 line, D-N32), ships
 > `libaxiam.so.3`, the contract-1.71 one ships `libaxiam.so.4` (an enum constant renumbered) and
-> the contract-1.75 one ships `libaxiam.so.5` (structs grew).
+> the contract-1.75 one ships `libaxiam.so.5` (structs grew). The unreleased one ships
+> `libaxiam.so.6`: `axiam_mgmt_apply_report_t` gained `restore_error`,
+> `axiam_webauthn_credential_t` gained `algorithm` and several §27 models gained members
+> ([change log](CHANGELOG.md)), so **recompile your application** against the new headers.
 > A binary built against 1.0.x keeps loading `libaxiam.so.1` and one built against
 > 1.1.x keeps loading `libaxiam.so.2`, and the loader refuses to run either against a library with a
 > newer SONAME until it is rebuilt.
 >
 > **Manifest pruning: not offered in any namespace** (§27.10; §27.6 rule 4 makes it a MAY).
 > Omission from a manifest is never deletion.
+>
+> **Contract 1.76** (§34.20; AXIAM 1.9.0). `management-registry.json` holds 216 operations in 30
+> namespaces. New: `axiam_email_templates_*()` (eight) and `axiam_privacy_get_oidc_consent_client()`,
+> which need **AXIAM 1.9.0 or later**, as do the new optional members. A device-login token is
+> dropped when this client rotates that account's secret (§12.1). A management path value of `""`,
+> `"."` or `".."` is refused before the request. Nothing in this SDK can cancel
+> `axiam_mgmt_apply()`, so the §27.6.1 cancellation rule has nothing to do here.
 >
 > **Contract 1.75** (§34.19). This SDK conforms to the clauses of §34.19 that bind a C SDK; one
 > operation is new, `axiam_oauth2_clients_revoke_registration_token()`. It is not bound by §38's
@@ -458,6 +468,9 @@ Strict server verification is **always on** and cannot be disabled — there is 
   retries nothing either way. The token is certificate-bound; see
   [Sender-constrained tokens and DPoP](#sender-constrained-tokens-and-dpop-§101-rule-9-§2173)
   below for how a resource server must verify it.
+  `axiam_service_accounts_rotate_secret()` for the account that token belongs to ends it (contract
+  1.76), so the client drops it: the next call that needs a session is `AXIAM_ERR_AUTH` with no
+  request, until you sign in again.
 
   **Decline (§6.1 rule 7 as a typestate, C-1's precedent).** The contract lets
   an SDK express "unreachable without a certificate" either as a client-side
@@ -1624,6 +1637,19 @@ what diagnostics call, and still answers `"[SENSITIVE]"` whatever the content.
 Call the accessor at the point of use — building one header, one form field —
 and never let the result reach a log or a serialization sink.
 
+### Sign-out (§12.7)
+
+```c
+/* No network I/O; `doc` is the discovery document. NULL on OOM or missing input. */
+char *url = axiam_logout_url(&doc, axiam_sensitive_reveal(tokens.id_token),
+                             post_logout_redirect_uri, state); /* both may be NULL */
+/* Redirect the browser to url (do not log it: it embeds the ID token), then free(url). */
+```
+
+Without a valid `id_token_hint` for the browser's current session, AXIAM (1.9.0) asks
+the person "Do you want to sign out?". They may stay signed in, so your
+`post_logout_redirect_uri` is not certain to be called.
+
 ## §24 WebAuthn / passkeys
 
 The six relying-party wire operations plus [§24.6a](CONTRACT.md)'s JSON bridge.
@@ -2146,7 +2172,11 @@ Worked example, including a transport skeleton:
 
 ## §27 Management API
 
-207 administrative operations across 29 namespaces (190 across 28 before contract 1.62; 202 before contract 1.74; 206 before contract 1.75), as **flat symbols** —
+Three operations need no session: `axiam_platform_health()`, `axiam_platform_ready()` and
+`axiam_privacy_cancel_delete()`, so the owner of an account marked for deletion, who cannot sign
+in, can cancel it. Without a session they are sent with no credential.
+
+216 administrative operations across 30 namespaces (190 across 28 before contract 1.62; 202 before contract 1.74; 206 before contract 1.75; 207 across 29 before contract 1.76), as **flat symbols** —
 `axiam_<namespace>_<operation>()`, the exact shape CONTRACT.md **§27.3's** per-language
 table gives C (its row reads `axiam_service_accounts_rotate_secret(client, id, &out)`).
 C is the only SDK that takes it; every other language in that table, C++ included, gets a
@@ -2184,7 +2214,7 @@ axiam_mgmt_call_scope_t scope = { other_org_id, NULL };
 axiam_ca_certificates_list(c, &scope, NULL, &cas, &err);
 ```
 
-**Searching a list (§27.4 rule 4).** All twenty paginated operations take an optional
+**Searching a list (§27.4 rule 4).** All 27 paginated operations take an optional
 free-text term, matched case-insensitively by the **server** against the identifying
 fields of whatever is being listed — a name or username, plus the record id, so a UUID
 pasted out of a log line finds its row. `total` then counts *matches*, not rows.
@@ -2283,7 +2313,7 @@ the same accommodation `axiam_error_t::oauth_error` already makes for §12's
 
 A **local** refusal — a request this SDK can already tell it must not send, such as
 `saml.parse_sp_metadata` with both members set, or a replacement body missing a required
-member — is the same `AXIAM_ERR_NETWORK` with `transport_cause` 400, so it classifies as
+member, or a path value of `""`, `"."` or `".."` — is the same `AXIAM_ERR_NETWORK` with `transport_cause` 400, so it classifies as
 `AXIAM_MGMT_ERR_VALIDATION` too; its message ends in "no request was sent". This is the C
 row of "the SDK's local `ValidationError`" (§28.7): C reports through its `axiam_error_t`.
 
@@ -2306,6 +2336,35 @@ third-party type in the installed ABI.
 **Secrets (§27.5).** A one-time secret is an `axiam_sensitive_t`: it stringifies as
 `[SENSITIVE]`, and `axiam_sensitive_reveal()` is the single explicit way to obtain it.
 The one place the SDK reveals one is on the way to the wire.
+
+### The two exports (§27.8 "Raw bodies")
+
+`axiam_privacy_download_export()` and `axiam_tenants_export_audit()` hand back the response body
+byte for byte, as an `axiam_mgmt_bytes_t` with its length: the personal export (JSON) and the
+tenant's audit trail (NDJSON). Both hold personal data. Free them with `axiam_mgmt_bytes_free()`,
+which wipes the bytes first; libcurl's own buffers are out of its reach. The request timeout covers
+the transfer, so a large export can need a longer one (`axiam_client_config_set_timeout_ms()`).
+
+```c
+/* The download link works once: it is never retried. Store the bytes; if the answer was lost,
+ * request a new export. */
+axiam_mgmt_bytes_t *personal = NULL;
+if (axiam_privacy_download_export(client, token, &personal, &err) == AXIAM_OK) {
+    fwrite(personal->data, 1, personal->len, file);
+    axiam_mgmt_bytes_free(personal);
+}
+
+/* The whole trail is held in memory (up to 1 GiB); for a very large one, make the request
+ * yourself and stream it to disk. */
+axiam_mgmt_bytes_t *trail = NULL;
+if (axiam_tenants_export_audit(client, NULL, tenant_id, &trail, &err) == AXIAM_OK) {
+    fwrite(trail->data, 1, trail->len, audit_file);
+    axiam_mgmt_bytes_free(trail);
+}
+```
+
+A transport of your own sets `axiam_http_response_t::body_len`, so that a body is not cut at a
+NUL byte.
 
 ### Declarative manifests (§27.6, §27.7)
 
@@ -2405,7 +2464,9 @@ manifest.network_policy = &cap;
 **A failed `inherit` change (`AXIAM_MGMT_BINDING_UPDATE`) leaves the subject in one of two
 states, reported as data.** One scope holds one assignment, so the change is
 unassign-then-assign; when the assign half fails, `apply()` attempts to restore the previous
-assignment and sets `restore_attempted` and `restore_succeeded` on the report.
+assignment and sets `restore_attempted` and `restore_succeeded` on the report. When the restore
+fails too, `restore_error` carries its own error (the assign's is the one `apply()` returns);
+otherwise `restore_error.kind` is `AXIAM_OK`. The report owns it and there is nothing to free.
 
 A `404` on an unassign means the assignment is already gone (AXIAM 1.8.0 or later answers it for a scope
 the subject does not hold the role on): `axiam_mgmt_apply()` counts the step as done and goes on, and
@@ -2415,6 +2476,11 @@ direct `axiam_roles_unassign_from_*` call still reports the `404`.
 
 If the process ends between the two calls, the subject holds neither assignment until the next
 `apply()`. While a role carrying a deny is missing, the subject's access is wider than before.
+
+**Never run two `plan` / `apply` calls at once on one client, or against one tenant** (§27.6.1); the
+SDK does not make them wait for each other. The second can read the gap of an `inherit` change and
+plan a `Create` without the binding's `tenant_scope`, which widens the role. For the same reason,
+after a change whose assign and restore both failed, run `plan` and look before you apply again.
 
 See `examples/management_basics.c`, `examples/management_manifest.c` and
 `examples/device_mtls_provisioning.c` — the last a full operator/device split that mints
@@ -2856,8 +2922,8 @@ The three meanings of `events_requested` on an update — **absent resets** to e
 `events_allowed` — are stated at `axiam_ssf_update_stream()`; a raw API client is bound by them
 too.
 
-The four replacement bodies (`SetDirectoryConfig`, `SamlServiceProviderInput`,
-`ScimTargetInput`, `SsfStreamInput`) are checked for their required *pointer* members
+Five replacement bodies (`SetDirectoryConfig`, `SamlServiceProviderInput`,
+`ScimTargetInput`, `SsfStreamInput`, `SetEmailTemplateRequest`) are checked for their required *pointer* members
 before any request — C cannot refuse to compile a struct without them, so the operation
 refuses to send it. No write in these namespaces is ever retried.
 

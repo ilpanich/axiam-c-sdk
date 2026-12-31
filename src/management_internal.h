@@ -10,6 +10,13 @@
 #include "axiam/management_ops.h"
 #include "cJSON.h"
 
+/** axiam_mgmt_send() for an operation whose answer is data for the caller, not a model: the
+ *  body is handed back as received. `out` is required. */
+axiam_error_kind_t axiam_mgmt_send_bytes(axiam_client_t *c, const char *operation,
+                                         const char *method, const char *path_template,
+                                         const char *path, axiam_mgmt_bytes_t **out,
+                                         axiam_error_t *err);
+
 /*
  * One management request, through the same transport every other REST call uses
  * (CONTRACT.md §27.8).
@@ -43,6 +50,13 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
                                    cJSON **out_json,
                                    axiam_error_t *err);
 
+/** axiam_mgmt_send() for an operation the registry marks `authenticated: false`: with no
+ *  session it is sent without a credential instead of being refused (§27.4 rule 1). */
+axiam_error_kind_t axiam_mgmt_send_public(axiam_client_t *c, const char *operation,
+                                          const char *method, const char *path_template,
+                                          const char *path, const char *body_json,
+                                          cJSON **out_json, axiam_error_t *err);
+
 /*
  * Build a request path from a template by substituting {name} placeholders.
  *
@@ -54,6 +68,11 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
  * value is NULL/empty (which is how a missing implicit scope id surfaces — see
  * axiam_mgmt_resolved_org_id).
  */
+/* 1, with a local refusal in `err`, when a path value is "", "." or "..": it would leave its
+ * segment. */
+int axiam_mgmt_refuse_segment(const char *operation, const char *const *names,
+                              const char *const *values, size_t count, axiam_error_t *err);
+
 char *axiam_mgmt_path(const char *template_, const char *const *names,
                       const char *const *values, size_t count);
 

@@ -60,6 +60,7 @@ void axiam_webauthn_credential_dispose(axiam_webauthn_credential_t *c) {
     free(c->name);
     free(c->credential_type);
     free(c->created_at);
+    free(c->algorithm);
     free(c->last_used_at);
     memset(c, 0, sizeof(*c));
 }
@@ -645,6 +646,8 @@ axiam_error_kind_t axiam_webauthn_register_finish(axiam_client_t *client,
         const cJSON *name = cJSON_GetObjectItemCaseSensitive(root, "name");
         const cJSON *type = cJSON_GetObjectItemCaseSensitive(root, "credential_type");
         const cJSON *created = cJSON_GetObjectItemCaseSensitive(root, "created_at");
+        const cJSON *algorithm = cJSON_GetObjectItemCaseSensitive(root, "algorithm");
+        out->algorithm = cJSON_IsString(algorithm) ? axiam_strdup0(algorithm->valuestring) : NULL;
         out->id = axiam_strdup0(cJSON_IsString(id) ? id->valuestring : "");
         out->credential_id = axiam_strdup0(cJSON_IsString(cred) ? cred->valuestring : "");
         out->name = axiam_strdup0(cJSON_IsString(name) ? name->valuestring : "");

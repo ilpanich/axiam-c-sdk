@@ -169,7 +169,7 @@ double axiam_now_ms(void);
  *  tenant's complete audit trail as NDJSON) and `privacy.download_export` (a single-use
  *  account-export download). The bound is a documented ceiling
  *  rather than "unlimited": 1 GiB. The body is counted against it while it is read and
- *  dropped, never buffered whole (the C API hands the archive to nobody). */
+ *  held in memory whole and handed to the caller. */
 #define AXIAM_MAX_EXPORT_RESPONSE_BYTES ((size_t)1024 * 1024 * 1024)
 
 /** `transport_err` the libcurl transport reports when a body exceeded its cap. Equal to
@@ -191,12 +191,16 @@ extern long long axiam_reactor_timeout_limit;
 /** With `discard_body` the transport keeps only this much of a body (a JSON error envelope). */
 #define AXIAM_DISCARD_BODY_KEEP_BYTES ((size_t)64 * 1024)
 
-/** As axiam_client_send_raw(), with an explicit response-size bound (0 = the default) and, when
- *  `discard_body` is nonzero, a response body that is counted against the bound and dropped
- *  rather than buffered (`axiam_http_request_t.discard_body`). */
+/** §12.1 rule 3 "A secret in a URL": a transport may quote the URL, or the token, in its own
+ *  message, which becomes the error text. Replaces such a message. */
+void axiam_scrub_transport_msg(axiam_http_response_t *resp, const char *token);
+
+/** axiam_client_send_raw() with its own response-size bound (0: the default). With `raw_body`
+ *  the answer is data for the caller, not JSON, and any media type is accepted. With `anonymous`
+ *  no credential goes with it: no bearer and no cookie. */
 int axiam_client_send_raw_capped(axiam_client_t *c, unsigned long made_under,
                                  const char *method, const char *path,
-                                 const char *body, size_t max_response_bytes, int discard_body,
+                                 const char *body, size_t max_response_bytes, int raw_body, int anonymous,
                                  axiam_http_response_t *resp);
 
 /* ---- §16 bounded read-only retry ---- */
@@ -806,6 +810,14 @@ int axiam_url_origin(const char *url, axiam_url_origin_t *out);
 /* 1 when `host` (as axiam_url_origin() renders it) is localhost / 127.0.0.1 / [::1]. */
 int axiam_host_is_loopback(const char *host);
 
+/* 1 for a path value that is not one segment of its own: "", "." and "..". NULL is 0, the
+ * caller says what a missing value means. */
+int axiam_bad_segment(const char *value);
+
+/* §12.1 (contract 1.76): drop the held device token when it is `account_id`'s, whose secret
+ * was just rotated. Nothing changes for another account's. */
+void axiam_client_drop_account_token(axiam_client_t *c, const char *account_id);
+
 /* RFC 3986 percent-encode every byte outside the unreserved set. Returns a
  * malloc'd string, or NULL on OOM/NULL input. Used wherever a caller-supplied
  * value goes into a URL: a token spliced in raw can end the query early or land
@@ -827,6 +839,8 @@ char *axiam_b64url_encode(const unsigned char *data, size_t len);
 
 /* base64url decode; returns malloc'd buffer + sets *out_len, or NULL. */
 unsigned char *axiam_b64url_decode(const char *in, size_t in_len, size_t *out_len);
+/* The same for a JWS part or JWK member, which carries no padding (RFC 7515 §2). */
+unsigned char *axiam_jose_b64url_decode(const char *in, size_t in_len, size_t *out_len);
 
 /* JSON string escaping into a cJSON-built object is used directly; these are
  * the request builders (return malloc'd JSON strings). */

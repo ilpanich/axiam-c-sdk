@@ -479,7 +479,8 @@ void axiam_reactor_nonce_set_free(axiam_reactor_nonce_set_t *set) {
     free(set);
 }
 
-/** 1 when the nonce was unseen and has now been claimed. */
+/** 1 when the nonce was unseen and has now been claimed; 0 for a replay and for a nonce that
+ *  cannot be recorded, which would otherwise be accepted again. */
 static int nonce_claim(axiam_reactor_nonce_set_t *set, const char *nonce, long now) {
     size_t kept = 0;
     for (size_t i = 0; i < set->len; i++) {
@@ -496,12 +497,12 @@ static int nonce_claim(axiam_reactor_nonce_set_t *set, const char *nonce, long n
     if (set->len == set->cap) {
         size_t next = set->cap ? set->cap * 2 : 16;
         struct entry *grown = realloc(set->entries, next * sizeof(*grown));
-        if (!grown) return 1; /* cannot record it; do not turn OOM into a refusal */
+        if (!grown) return 0;
         set->entries = grown;
         set->cap = next;
     }
     set->entries[set->len].nonce = axiam_strdup0(nonce);
-    if (!set->entries[set->len].nonce) return 1;
+    if (!set->entries[set->len].nonce) return 0;
     /* One second past 2 x skew: the window is closed at both ends. */
     set->entries[set->len].expires_at = now + 2 * REACTOR_FRESHNESS_SKEW_SECS + 1;
     set->len++;
@@ -979,6 +980,13 @@ void axiam_amqps_endpoint_dispose(axiam_amqps_endpoint_t *endpoint) {
     memset(endpoint, 0, sizeof(*endpoint));
 }
 
+/* A port is a whole number from 1 to 65535; 0 for anything else. */
+static int port_number(const char *s) {
+    long port = 0;
+    for (; *s >= '0' && *s <= '9' && port <= 65535; s++) port = port * 10 + (*s - '0');
+    return (*s || port > 65535) ? 0 : (int) port;
+}
+
 axiam_error_kind_t axiam_amqps_endpoint(const char *url, const char *ca_pem,
                                         const char *client_cert_pem, const char *client_key_pem,
                                         axiam_amqps_endpoint_t *out, axiam_error_t *err) {
@@ -1062,16 +1070,19 @@ axiam_error_kind_t axiam_amqps_endpoint(const char *url, const char *ca_pem,
         }
         *close = '\0';
         snprintf(host, sizeof(host), "%s", authority + 1);
-        if (close[1] == ':') port = atoi(close + 2);
+        if (close[1] == ':')
+            port = port_number(close + 2);
+        else if (close[1])
+            port = 0;
     } else {
         char *colon = strrchr(authority, ':');
         if (colon) {
             *colon = '\0';
-            port = atoi(colon + 1);
+            port = port_number(colon + 1);
         }
         snprintf(host, sizeof(host), "%s", authority);
     }
-    if (!host[0] || port <= 0 || port > 65535) {
+    if (!host[0] || port == 0) {
         axiam_error_set(err, AXIAM_ERR_AUTH, 0,
                         "axiam_amqps_endpoint: the URL names no usable broker endpoint "
                         "(CONTRACT.md §8b)");

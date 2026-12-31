@@ -609,7 +609,34 @@ static void test_an_inherit_change_restores_the_previous_binding_when_assign_fai
     TEST_ASSERT_EQUAL_STRING("DELETE", mgmt_method_at(before + 4));
     TEST_ASSERT_EQUAL_INT(1, report.restore_attempted);
     TEST_ASSERT_EQUAL_INT(1, report.restore_succeeded);
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, report.restore_error.kind);
+    TEST_ASSERT_EQUAL_STRING("", report.restore_error.message);
     TEST_ASSERT_NULL(strstr(mgmt_last_body(), "\"inherit\":false"));
+    axiam_mgmt_apply_report_dispose(&report);
+    axiam_client_free(c);
+}
+
+/* §27.6.1: when the restore fails too, the report carries the restore's own error, apart from
+ * the assign's. */
+static void test_an_inherit_change_reports_the_restores_own_error(void) {
+    static const axiam_mgmt_role_binding_t here_only[] = { { "role1", "res1", 1 } };
+    axiam_mgmt_manifest_entity_t entities[3];
+    axiam_mgmt_manifest_t m = move_manifest(entities, here_only, 1);
+    mount_move("[{\"inherit\":true,\"resource_id\":\"" RES_ID "\"," EDITOR "}]");
+    mgmt_mount_next(204, NULL); /* unassign */
+    mgmt_mount_next(500, "{}"); /* assign: FAILS */
+    mgmt_mount_next(403, "{}"); /* restore: FAILS differently */
+
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_mgmt_apply_report_t report;
+    axiam_error_t err;
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err));
+    TEST_ASSERT_EQUAL_INT(1, report.restore_attempted);
+    TEST_ASSERT_EQUAL_INT(0, report.restore_succeeded);
+    TEST_ASSERT_EQUAL_INT(500, (int) err.transport_cause);
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTHZ, report.restore_error.kind);
+    TEST_ASSERT_EQUAL_INT(403, (int) report.restore_error.transport_cause);
+    TEST_ASSERT_NOT_EQUAL(0, (int) strlen(report.restore_error.message));
     axiam_mgmt_apply_report_dispose(&report);
     axiam_client_free(c);
 }
@@ -1154,6 +1181,7 @@ int main(void) {
     RUN_TEST(test_removes_are_ordered_and_stable);
     RUN_TEST(test_differing_tenant_scope_fails_the_plan);
     RUN_TEST(test_an_inherit_change_restores_the_previous_binding_when_assign_fails);
+    RUN_TEST(test_an_inherit_change_reports_the_restores_own_error);
     RUN_TEST(test_binding_an_undeclared_role_refused_zero_wire_calls);
     RUN_TEST(test_binding_an_undeclared_resource_refused_zero_wire_calls);
     RUN_TEST(test_inherit_false_without_a_resource_refused_zero_wire_calls);

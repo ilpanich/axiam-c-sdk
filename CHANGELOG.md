@@ -6,11 +6,96 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added: the management surface of contract 1.76 (AXIAM 1.9.0)
+
+- Re-vendored `CONTRACT.md` (1.76), `openapi.json` and `management-registry.json` and regenerated
+  the §27 layer: 216 operations in 30 namespaces. New: `axiam_email_templates_*()` (eight
+  operations) and `axiam_privacy_get_oidc_consent_client()`. They need AXIAM 1.9.0.
+- New optional members: `tokens_valid_after` (service account), `address_history` (account-lock
+  report; empty when the server sends none), `link_deletion_grace_days` (directory configuration,
+  set and update) and `algorithm` (MFA method, compliance report entry).
+- **Upgrade note, recompile required:** `axiam_mgmt_account_lock_report_t`,
+  `..._directory_config_t`, `..._set_directory_config_t`, `..._update_directory_config_t`,
+  `..._service_account_response_t`, `..._mfa_method_response_t` and
+  `..._compliance_report_entry_t` grew, and the generator places a member by name, not at the
+  end. So did the hand-written `axiam_webauthn_credential_t` (`algorithm`, last; the caller
+  allocates it). The SONAME is `libaxiam.so.6`, the one this unreleased version already has.
+
+### Changed: the two exports return their content (CONTRACT §27.8 "Raw bodies")
+
+- `axiam_privacy_download_export()` and `axiam_tenants_export_audit()` take a new
+  `axiam_mgmt_bytes_t **out` before `err` and hand back the body byte for byte; free it with
+  `axiam_mgmt_bytes_free()`. Before, both threw the body away, which lost the personal export (its
+  link works once).
+- `download_export` is never retried (§16), and its `GET` goes on a fresh connection.
+- **Upgrade note:** the two signatures changed, so calls have to be edited and the application
+  recompiled. `axiam_http_response_t` gained `body_len` (last). The SONAME stays `libaxiam.so.6`,
+  the one this unreleased version already has.
+
+### Fixed: reading a large response body was quadratic with some allocators
+
+- The transport regrew the body once per chunk from libcurl, which copies it each time wherever
+  `realloc` cannot extend a block in place. A 16 MiB body took about 6 s under AddressSanitizer
+  (past the 20 s client timeout on a busy machine). The buffer now doubles.
+
+### Fixed: three operations need no session (CONTRACT §27.4 rule 1)
+
+- `axiam_privacy_cancel_delete()`, `axiam_platform_health()` and `axiam_platform_ready()` were
+  refused with `AXIAM_ERR_AUTH` when the client had no session, so the owner of an account marked
+  for deletion, who cannot sign in, could not cancel. They are sent now, with no credential.
+
+### Fixed: single-use tokens in URLs, and discovery (CONTRACT §12.1, §16.2)
+
+- `privacy.cancel_delete` is no longer retried and goes on a fresh connection: a retry reported
+  a used token although the first request had worked. Its `401` starts no refresh either.
+- The error of `cancel_delete`, `download_export` and `password_reset_context` no longer repeats
+  a custom transport's text when that names the URL or the token.
+- No bearer token goes with a request for a `/.well-known/` document.
+
+### Fixed: a broker port that is not a number is refused (CONTRACT §8b)
+
+- **Upgrade note:** `axiam_amqps_endpoint()` read the port with `atoi`, so `amqps://host:99x`
+  connected to port 99. A port that is not a whole number from 1 to 65535, an empty one and
+  text after a bracketed IPv6 host are now refused.
+
+### Changed: the client-side clauses of contract 1.76
+
+- `axiam_service_accounts_rotate_secret()` drops the device-login token the client holds when it
+  belongs to the rotated account (CONTRACT §12.1). The rotation ends that token; before, the client
+  went on sending it.
+- A management path value of `""`, `"."` or `".."` is refused before the request, as are such a
+  UMA resource id and SSF stream id. `"."` and `".."` are dot segments, which the HTTP stack
+  resolves, so the request could reach another route.
+- `axiam_email_templates_set_org()` / `_set_tenant()` refuse a body without all three texts.
+
 ### Changed
 
 - Re-vendored `openapi.json` and `management-registry.json`. The spec gains the browser-only
   `POST /oauth2/authorize/logout`, AXIAM's own sign-out confirmation, which no SDK operation calls.
-  The SDK's API and `CONTRACT.md` (1.75) are unchanged.
+  That re-vendor changed neither the SDK's API nor `CONTRACT.md`; the one below replaces both.
+
+### Fixed: the reactor refuses a nonce it cannot record (H-048, CONTRACT §22)
+
+- When memory for the seen-set entry could not be allocated, the delivery was accepted and the
+  nonce forgotten, so a replay of it passed. It is now refused as `AXIAM_REACTOR_REPLAY`.
+
+### Fixed: stricter base64url decoding (H-050)
+
+- A JWS part or JWK member with `=` padding is refused: JOSE base64url has none (RFC 7515 §2).
+  This covers tokens, JWKS keys and security event tokens. Elsewhere padding is still optional,
+  but wrong padding is now refused.
+### Fixed: a failed role restore reports its own error (CONTRACT §27.6.1)
+
+- `axiam_mgmt_apply_report_t` gains `restore_error` (appended at the end, held by value). It
+  carries the error of the restore that failed; its `kind` is `AXIAM_OK` when the restore
+  succeeded or was not attempted. Before, that error was thrown away.
+- **Upgrade note, recompile required:** the report is caller-allocated and grew, so the SONAME
+  is now `libaxiam.so.6` (was `libaxiam.so.5`). Applications must be recompiled against the new
+  headers.
+
+### Documentation
+
+- README and examples: AXIAM (1.9.0) asks the person before it signs them out without a valid `id_token_hint` for the current session.
 
 ## [1.8.0] - 2026-12-28
 

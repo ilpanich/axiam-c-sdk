@@ -503,6 +503,10 @@ axiam_error_kind_t axiam_uma_read_resource(axiam_client_t *client,
         return AXIAM_ERR_NETWORK;
     }
     memset(out, 0, sizeof(*out));
+    if (axiam_bad_segment(id)) {
+        axiam_local_refusal(err, "uma_read_resource", "id", "must not be empty, \".\" or \"..\"");
+        return AXIAM_ERR_NETWORK;
+    }
     if (client_unusable(client, err)) return AXIAM_ERR_NETWORK;
 
     axiam_uma_config_t cfg;
@@ -533,6 +537,10 @@ axiam_error_kind_t axiam_uma_update_resource(axiam_client_t *client,
         return AXIAM_ERR_NETWORK;
     }
     memset(out, 0, sizeof(*out));
+    if (axiam_bad_segment(id)) {
+        axiam_local_refusal(err, "uma_update_resource", "id", "must not be empty, \".\" or \"..\"");
+        return AXIAM_ERR_NETWORK;
+    }
     if (client_unusable(client, err)) return AXIAM_ERR_NETWORK;
 
     axiam_uma_config_t cfg;
@@ -563,6 +571,10 @@ axiam_error_kind_t axiam_uma_delete_resource(axiam_client_t *client,
                                              axiam_error_t *err) {
     if (!id) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (axiam_bad_segment(id)) {
+        axiam_local_refusal(err, "uma_delete_resource", "id", "must not be empty, \".\" or \"..\"");
         return AXIAM_ERR_NETWORK;
     }
     if (client_unusable(client, err)) return AXIAM_ERR_NETWORK;

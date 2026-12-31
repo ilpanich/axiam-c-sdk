@@ -459,12 +459,15 @@ axiam_error_kind_t axiam_password_reset_context(axiam_client_t *client,
         return AXIAM_ERR_NETWORK;
     }
     snprintf(path, path_len, "%s?token=%s", PATH_RESET_CONTEXT, encoded);
-    free(encoded);
 
     axiam_http_response_t resp;
     int rc = axiam_client_send_raw(client, "GET", path, NULL, &resp);
     axiam_secure_zero(path, strlen(path)); /* the path carried the token. */
     free(path);
+    axiam_scrub_transport_msg(&resp, raw);
+    axiam_scrub_transport_msg(&resp, encoded);
+    axiam_secure_zero(encoded, strlen(encoded));
+    free(encoded);
 
     axiam_error_kind_t kind;
     if (rc != 0 || resp.status == 0) {

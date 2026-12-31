@@ -26,6 +26,8 @@ axiam_mgmt_add_member_request_t *axiam_mgmt_add_member_request_parse(const cJSON
 cJSON *axiam_mgmt_add_member_request_build(const axiam_mgmt_add_member_request_t *value);
 axiam_mgmt_add_service_account_member_request_t *axiam_mgmt_add_service_account_member_request_parse(const cJSON *src);
 cJSON *axiam_mgmt_add_service_account_member_request_build(const axiam_mgmt_add_service_account_member_request_t *value);
+axiam_mgmt_address_change_t *axiam_mgmt_address_change_parse(const cJSON *src);
+cJSON *axiam_mgmt_address_change_build(const axiam_mgmt_address_change_t *value);
 axiam_mgmt_api_provider_config_t *axiam_mgmt_api_provider_config_parse(const cJSON *src);
 cJSON *axiam_mgmt_api_provider_config_build(const axiam_mgmt_api_provider_config_t *value);
 axiam_mgmt_assign_role_to_group_request_t *axiam_mgmt_assign_role_to_group_request_parse(const cJSON *src);
@@ -51,6 +53,8 @@ axiam_mgmt_cimd_policy_t *axiam_mgmt_cimd_policy_parse(const cJSON *src);
 cJSON *axiam_mgmt_cimd_policy_build(const axiam_mgmt_cimd_policy_t *value);
 axiam_mgmt_compliance_report_entry_t *axiam_mgmt_compliance_report_entry_parse(const cJSON *src);
 cJSON *axiam_mgmt_compliance_report_entry_build(const axiam_mgmt_compliance_report_entry_t *value);
+axiam_mgmt_consent_client_info_t *axiam_mgmt_consent_client_info_parse(const cJSON *src);
+cJSON *axiam_mgmt_consent_client_info_build(const axiam_mgmt_consent_client_info_t *value);
 axiam_mgmt_consent_view_t *axiam_mgmt_consent_view_parse(const cJSON *src);
 cJSON *axiam_mgmt_consent_view_build(const axiam_mgmt_consent_view_t *value);
 axiam_mgmt_create_ca_certificate_request_t *axiam_mgmt_create_ca_certificate_request_parse(const cJSON *src);
@@ -119,6 +123,8 @@ axiam_mgmt_email_config_t *axiam_mgmt_email_config_parse(const cJSON *src);
 cJSON *axiam_mgmt_email_config_build(const axiam_mgmt_email_config_t *value);
 axiam_mgmt_email_config_override_t *axiam_mgmt_email_config_override_parse(const cJSON *src);
 cJSON *axiam_mgmt_email_config_override_build(const axiam_mgmt_email_config_override_t *value);
+axiam_mgmt_email_template_view_t *axiam_mgmt_email_template_view_parse(const cJSON *src);
+cJSON *axiam_mgmt_email_template_view_build(const axiam_mgmt_email_template_view_t *value);
 axiam_mgmt_email_test_result_t *axiam_mgmt_email_test_result_parse(const cJSON *src);
 cJSON *axiam_mgmt_email_test_result_build(const axiam_mgmt_email_test_result_t *value);
 axiam_mgmt_email_verification_policy_t *axiam_mgmt_email_verification_policy_parse(const cJSON *src);
@@ -300,6 +306,8 @@ cJSON *axiam_mgmt_session_response_build(const axiam_mgmt_session_response_t *va
 axiam_mgmt_set_directory_config_t *axiam_mgmt_set_directory_config_parse(const cJSON *src);
 cJSON *axiam_mgmt_set_directory_config_build(const axiam_mgmt_set_directory_config_t *value);
 const char *axiam_mgmt_set_directory_config_unsendable(const axiam_mgmt_set_directory_config_t *value);
+axiam_mgmt_set_email_template_request_t *axiam_mgmt_set_email_template_request_parse(const cJSON *src);
+cJSON *axiam_mgmt_set_email_template_request_build(const axiam_mgmt_set_email_template_request_t *value);
 axiam_mgmt_set_mtls_trust_anchor_t *axiam_mgmt_set_mtls_trust_anchor_parse(const cJSON *src);
 cJSON *axiam_mgmt_set_mtls_trust_anchor_build(const axiam_mgmt_set_mtls_trust_anchor_t *value);
 axiam_mgmt_set_org_email_config_t *axiam_mgmt_set_org_email_config_parse(const cJSON *src);
@@ -497,6 +505,8 @@ axiam_error_kind_t axiam_organizations_get(axiam_client_t *c, const axiam_mgmt_c
     const char *path_values[1];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("organizations.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}", path_names, path_values, 1);
     if (!path) {
         /*
@@ -532,6 +542,8 @@ axiam_error_kind_t axiam_organizations_update(axiam_client_t *c, const axiam_mgm
     const char *path_values[1];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("organizations.update", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}", path_names, path_values, 1);
     if (!path) {
         /*
@@ -567,6 +579,8 @@ axiam_error_kind_t axiam_tenants_list(axiam_client_t *c, const axiam_mgmt_call_s
     const char *path_values[1];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("tenants.list", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/tenants", path_names, path_values, 1);
     if (!path) {
         /*
@@ -675,6 +689,8 @@ axiam_error_kind_t axiam_tenants_create(axiam_client_t *c, const axiam_mgmt_call
     const char *path_values[1];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("tenants.create", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/tenants", path_names, path_values, 1);
     if (!path) {
         /*
@@ -712,6 +728,8 @@ axiam_error_kind_t axiam_tenants_get(axiam_client_t *c, const axiam_mgmt_call_sc
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
+    if (axiam_mgmt_refuse_segment("tenants.get", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/tenants/{tenant_id}", path_names, path_values, 2);
     if (!path) {
         /*
@@ -755,6 +773,8 @@ axiam_error_kind_t axiam_tenants_update(axiam_client_t *c, const axiam_mgmt_call
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
+    if (axiam_mgmt_refuse_segment("tenants.update", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/tenants/{tenant_id}", path_names, path_values, 2);
     if (!path) {
         /*
@@ -791,6 +811,8 @@ axiam_error_kind_t axiam_tenants_delete(axiam_client_t *c, const axiam_mgmt_call
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
+    if (axiam_mgmt_refuse_segment("tenants.delete", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/tenants/{tenant_id}", path_names, path_values, 2);
     if (!path) {
         /*
@@ -813,13 +835,20 @@ axiam_error_kind_t axiam_tenants_delete(axiam_client_t *c, const axiam_mgmt_call
     return AXIAM_OK;
 }
 
-axiam_error_kind_t axiam_tenants_export_audit(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *tenant_id, axiam_error_t *err) {
+axiam_error_kind_t axiam_tenants_export_audit(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *tenant_id, axiam_mgmt_bytes_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    if (!out) {
+        axiam_local_refusal(err, "tenants.export_audit", "out", "the body needs somewhere to go");
+        return AXIAM_ERR_NETWORK;
+    }
     const char *path_names[2];
     const char *path_values[2];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
+    if (axiam_mgmt_refuse_segment("tenants.export_audit", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/tenants/{tenant_id}/audit-export", path_names, path_values, 2);
     if (!path) {
         /*
@@ -830,16 +859,10 @@ axiam_error_kind_t axiam_tenants_export_audit(axiam_client_t *c, const axiam_mgm
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "tenants.export_audit: missing an organization or tenant id -- configure one on the client or pass a scope (27.4 rule 3)");
         return AXIAM_ERR_NETWORK;
     }
-    char *body_json = NULL;
-    cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "tenants.export_audit", "POST", "/api/v1/organizations/{org_id}/tenants/{tenant_id}/audit-export", path, body_json,
-        &json, err);
+    axiam_error_kind_t rc = axiam_mgmt_send_bytes(
+        c, "tenants.export_audit", "POST", "/api/v1/organizations/{org_id}/tenants/{tenant_id}/audit-export", path, out, err);
     free(path);
-    axiam_mgmt_body_free(body_json);
-    if (rc != AXIAM_OK) return rc;
-    cJSON_Delete(json);
-    return AXIAM_OK;
+    return rc;
 }
 
 axiam_error_kind_t axiam_users_list(axiam_client_t *c, const axiam_mgmt_page_req_t *page, axiam_mgmt_user_response_page_t **out, axiam_error_t *err) {
@@ -973,6 +996,8 @@ axiam_error_kind_t axiam_users_get(axiam_client_t *c, const char *user_id, axiam
     const char *path_values[1];
     path_names[0] = "user_id";
     path_values[0] = user_id;
+    if (axiam_mgmt_refuse_segment("users.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/users/{user_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.get: could not build the request path");
@@ -1009,6 +1034,8 @@ axiam_error_kind_t axiam_users_update(axiam_client_t *c, const char *user_id, co
     const char *path_values[1];
     path_names[0] = "user_id";
     path_values[0] = user_id;
+    if (axiam_mgmt_refuse_segment("users.update", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/users/{user_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.update: could not build the request path");
@@ -1038,6 +1065,8 @@ axiam_error_kind_t axiam_users_delete(axiam_client_t *c, const char *user_id, ax
     const char *path_values[1];
     path_names[0] = "user_id";
     path_values[0] = user_id;
+    if (axiam_mgmt_refuse_segment("users.delete", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/users/{user_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.delete: could not build the request path");
@@ -1061,6 +1090,8 @@ axiam_error_kind_t axiam_users_list_mfa_methods(axiam_client_t *c, const char *u
     const char *path_values[1];
     path_names[0] = "user_id";
     path_values[0] = user_id;
+    if (axiam_mgmt_refuse_segment("users.list_mfa_methods", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/users/{user_id}/mfa-methods", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.list_mfa_methods: could not build the request path");
@@ -1097,6 +1128,8 @@ axiam_error_kind_t axiam_users_delete_mfa_method(axiam_client_t *c, const char *
     path_values[0] = user_id;
     path_names[1] = "method_id";
     path_values[1] = method_id;
+    if (axiam_mgmt_refuse_segment("users.delete_mfa_method", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/users/{user_id}/mfa-methods/{method_id}", path_names, path_values, 2);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.delete_mfa_method: could not build the request path");
@@ -1131,6 +1164,8 @@ axiam_error_kind_t axiam_users_reset_mfa(axiam_client_t *c, const char *user_id,
     const char *path_values[1];
     path_names[0] = "user_id";
     path_values[0] = user_id;
+    if (axiam_mgmt_refuse_segment("users.reset_mfa", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/users/{user_id}/reset-mfa", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.reset_mfa: could not build the request path");
@@ -1166,6 +1201,8 @@ axiam_error_kind_t axiam_users_unlock(axiam_client_t *c, const char *user_id, ax
     const char *path_values[1];
     path_names[0] = "user_id";
     path_values[0] = user_id;
+    if (axiam_mgmt_refuse_segment("users.unlock", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/users/{user_id}/unlock", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.unlock: could not build the request path");
@@ -1196,6 +1233,8 @@ axiam_error_kind_t axiam_users_list_roles(axiam_client_t *c, const char *user_id
     const char *path_values[1];
     path_names[0] = "user_id";
     path_values[0] = user_id;
+    if (axiam_mgmt_refuse_segment("users.list_roles", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/users/{user_id}/roles", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.list_roles: could not build the request path");
@@ -1231,6 +1270,8 @@ axiam_error_kind_t axiam_users_list_sessions(axiam_client_t *c, const char *user
     const char *path_values[1];
     path_names[0] = "user_id";
     path_values[0] = user_id;
+    if (axiam_mgmt_refuse_segment("users.list_sessions", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/users/{user_id}/sessions", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.list_sessions: could not build the request path");
@@ -1366,6 +1407,8 @@ axiam_error_kind_t axiam_users_get_lock_report(axiam_client_t *c, const char *re
     const char *path_values[1];
     path_names[0] = "report_id";
     path_values[0] = report_id;
+    if (axiam_mgmt_refuse_segment("users.get_lock_report", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/account-lock-reports/{report_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.get_lock_report: could not build the request path");
@@ -1402,6 +1445,8 @@ axiam_error_kind_t axiam_users_resolve_lock_report(axiam_client_t *c, const char
     const char *path_values[1];
     path_names[0] = "report_id";
     path_values[0] = report_id;
+    if (axiam_mgmt_refuse_segment("users.resolve_lock_report", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/account-lock-reports/{report_id}/unlock", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.resolve_lock_report: could not build the request path");
@@ -1432,6 +1477,8 @@ axiam_error_kind_t axiam_users_invite_provider_link(axiam_client_t *c, const cha
     const char *path_values[1];
     path_names[0] = "user_id";
     path_values[0] = user_id;
+    if (axiam_mgmt_refuse_segment("users.invite_provider_link", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/users/{user_id}/federation-link-invitations", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "users.invite_provider_link: could not build the request path");
@@ -1587,6 +1634,8 @@ axiam_error_kind_t axiam_groups_get(axiam_client_t *c, const char *group_id, axi
     const char *path_values[1];
     path_names[0] = "group_id";
     path_values[0] = group_id;
+    if (axiam_mgmt_refuse_segment("groups.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/groups/{group_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "groups.get: could not build the request path");
@@ -1617,6 +1666,8 @@ axiam_error_kind_t axiam_groups_update(axiam_client_t *c, const char *group_id, 
     const char *path_values[1];
     path_names[0] = "group_id";
     path_values[0] = group_id;
+    if (axiam_mgmt_refuse_segment("groups.update", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/groups/{group_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "groups.update: could not build the request path");
@@ -1646,6 +1697,8 @@ axiam_error_kind_t axiam_groups_delete(axiam_client_t *c, const char *group_id, 
     const char *path_values[1];
     path_names[0] = "group_id";
     path_values[0] = group_id;
+    if (axiam_mgmt_refuse_segment("groups.delete", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/groups/{group_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "groups.delete: could not build the request path");
@@ -1669,6 +1722,8 @@ axiam_error_kind_t axiam_groups_list_members(axiam_client_t *c, const char *grou
     const char *path_values[1];
     path_names[0] = "group_id";
     path_values[0] = group_id;
+    if (axiam_mgmt_refuse_segment("groups.list_members", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/groups/{group_id}/members", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "groups.list_members: could not build the request path");
@@ -1771,6 +1826,8 @@ axiam_error_kind_t axiam_groups_add_member(axiam_client_t *c, const char *group_
     const char *path_values[1];
     path_names[0] = "group_id";
     path_values[0] = group_id;
+    if (axiam_mgmt_refuse_segment("groups.add_member", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/groups/{group_id}/members", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "groups.add_member: could not build the request path");
@@ -1795,6 +1852,8 @@ axiam_error_kind_t axiam_groups_remove_member(axiam_client_t *c, const char *gro
     path_values[0] = group_id;
     path_names[1] = "user_id";
     path_values[1] = user_id;
+    if (axiam_mgmt_refuse_segment("groups.remove_member", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/groups/{group_id}/members/{user_id}", path_names, path_values, 2);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "groups.remove_member: could not build the request path");
@@ -1818,6 +1877,8 @@ axiam_error_kind_t axiam_groups_list_roles(axiam_client_t *c, const char *group_
     const char *path_values[1];
     path_names[0] = "group_id";
     path_values[0] = group_id;
+    if (axiam_mgmt_refuse_segment("groups.list_roles", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/groups/{group_id}/roles", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "groups.list_roles: could not build the request path");
@@ -1853,6 +1914,8 @@ axiam_error_kind_t axiam_groups_list_service_accounts(axiam_client_t *c, const c
     const char *path_values[1];
     path_names[0] = "group_id";
     path_values[0] = group_id;
+    if (axiam_mgmt_refuse_segment("groups.list_service_accounts", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/groups/{group_id}/service-accounts", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "groups.list_service_accounts: could not build the request path");
@@ -1955,6 +2018,8 @@ axiam_error_kind_t axiam_groups_add_service_account(axiam_client_t *c, const cha
     const char *path_values[1];
     path_names[0] = "group_id";
     path_values[0] = group_id;
+    if (axiam_mgmt_refuse_segment("groups.add_service_account", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/groups/{group_id}/service-accounts", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "groups.add_service_account: could not build the request path");
@@ -1979,6 +2044,8 @@ axiam_error_kind_t axiam_groups_remove_service_account(axiam_client_t *c, const 
     path_values[0] = group_id;
     path_names[1] = "service_account_id";
     path_values[1] = service_account_id;
+    if (axiam_mgmt_refuse_segment("groups.remove_service_account", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/groups/{group_id}/service-accounts/{service_account_id}", path_names, path_values, 2);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "groups.remove_service_account: could not build the request path");
@@ -2127,6 +2194,8 @@ axiam_error_kind_t axiam_roles_get(axiam_client_t *c, const char *role_id, axiam
     const char *path_values[1];
     path_names[0] = "role_id";
     path_values[0] = role_id;
+    if (axiam_mgmt_refuse_segment("roles.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.get: could not build the request path");
@@ -2157,6 +2226,8 @@ axiam_error_kind_t axiam_roles_update(axiam_client_t *c, const char *role_id, co
     const char *path_values[1];
     path_names[0] = "role_id";
     path_values[0] = role_id;
+    if (axiam_mgmt_refuse_segment("roles.update", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.update: could not build the request path");
@@ -2186,6 +2257,8 @@ axiam_error_kind_t axiam_roles_delete(axiam_client_t *c, const char *role_id, ax
     const char *path_values[1];
     path_names[0] = "role_id";
     path_values[0] = role_id;
+    if (axiam_mgmt_refuse_segment("roles.delete", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.delete: could not build the request path");
@@ -2209,6 +2282,8 @@ axiam_error_kind_t axiam_roles_list_users(axiam_client_t *c, const char *role_id
     const char *path_values[1];
     path_names[0] = "role_id";
     path_values[0] = role_id;
+    if (axiam_mgmt_refuse_segment("roles.list_users", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}/users", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.list_users: could not build the request path");
@@ -2248,6 +2323,8 @@ axiam_error_kind_t axiam_roles_assign_to_user(axiam_client_t *c, const char *rol
     const char *path_values[1];
     path_names[0] = "role_id";
     path_values[0] = role_id;
+    if (axiam_mgmt_refuse_segment("roles.assign_to_user", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}/users", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.assign_to_user: could not build the request path");
@@ -2272,6 +2349,8 @@ axiam_error_kind_t axiam_roles_unassign_from_user(axiam_client_t *c, const char 
     path_values[0] = role_id;
     path_names[1] = "user_id";
     path_values[1] = user_id;
+    if (axiam_mgmt_refuse_segment("roles.unassign_from_user", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}/users/{user_id}", path_names, path_values, 2);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.unassign_from_user: could not build the request path");
@@ -2303,6 +2382,8 @@ axiam_error_kind_t axiam_roles_list_groups(axiam_client_t *c, const char *role_i
     const char *path_values[1];
     path_names[0] = "role_id";
     path_values[0] = role_id;
+    if (axiam_mgmt_refuse_segment("roles.list_groups", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}/groups", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.list_groups: could not build the request path");
@@ -2342,6 +2423,8 @@ axiam_error_kind_t axiam_roles_assign_to_group(axiam_client_t *c, const char *ro
     const char *path_values[1];
     path_names[0] = "role_id";
     path_values[0] = role_id;
+    if (axiam_mgmt_refuse_segment("roles.assign_to_group", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}/groups", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.assign_to_group: could not build the request path");
@@ -2366,6 +2449,8 @@ axiam_error_kind_t axiam_roles_unassign_from_group(axiam_client_t *c, const char
     path_values[0] = role_id;
     path_names[1] = "group_id";
     path_values[1] = group_id;
+    if (axiam_mgmt_refuse_segment("roles.unassign_from_group", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}/groups/{group_id}", path_names, path_values, 2);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.unassign_from_group: could not build the request path");
@@ -2397,6 +2482,8 @@ axiam_error_kind_t axiam_roles_list_permissions(axiam_client_t *c, const char *r
     const char *path_values[1];
     path_names[0] = "role_id";
     path_values[0] = role_id;
+    if (axiam_mgmt_refuse_segment("roles.list_permissions", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}/permissions", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.list_permissions: could not build the request path");
@@ -2437,6 +2524,8 @@ axiam_error_kind_t axiam_roles_grant_permission(axiam_client_t *c, const char *r
     const char *path_values[1];
     path_names[0] = "role_id";
     path_values[0] = role_id;
+    if (axiam_mgmt_refuse_segment("roles.grant_permission", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}/permissions", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.grant_permission: could not build the request path");
@@ -2461,6 +2550,8 @@ axiam_error_kind_t axiam_roles_revoke_permission(axiam_client_t *c, const char *
     path_values[0] = role_id;
     path_names[1] = "permission_id";
     path_values[1] = permission_id;
+    if (axiam_mgmt_refuse_segment("roles.revoke_permission", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}/permissions/{permission_id}", path_names, path_values, 2);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.revoke_permission: could not build the request path");
@@ -2484,6 +2575,8 @@ axiam_error_kind_t axiam_roles_list_service_accounts(axiam_client_t *c, const ch
     const char *path_values[1];
     path_names[0] = "role_id";
     path_values[0] = role_id;
+    if (axiam_mgmt_refuse_segment("roles.list_service_accounts", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}/service-accounts", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.list_service_accounts: could not build the request path");
@@ -2523,6 +2616,8 @@ axiam_error_kind_t axiam_roles_assign_to_service_account(axiam_client_t *c, cons
     const char *path_values[1];
     path_names[0] = "role_id";
     path_values[0] = role_id;
+    if (axiam_mgmt_refuse_segment("roles.assign_to_service_account", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}/service-accounts", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.assign_to_service_account: could not build the request path");
@@ -2547,6 +2642,8 @@ axiam_error_kind_t axiam_roles_unassign_from_service_account(axiam_client_t *c, 
     path_values[0] = role_id;
     path_names[1] = "service_account_id";
     path_values[1] = service_account_id;
+    if (axiam_mgmt_refuse_segment("roles.unassign_from_service_account", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/roles/{role_id}/service-accounts/{service_account_id}", path_names, path_values, 2);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "roles.unassign_from_service_account: could not build the request path");
@@ -2703,6 +2800,8 @@ axiam_error_kind_t axiam_permissions_get(axiam_client_t *c, const char *permissi
     const char *path_values[1];
     path_names[0] = "permission_id";
     path_values[0] = permission_id;
+    if (axiam_mgmt_refuse_segment("permissions.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/permissions/{permission_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "permissions.get: could not build the request path");
@@ -2733,6 +2832,8 @@ axiam_error_kind_t axiam_permissions_update(axiam_client_t *c, const char *permi
     const char *path_values[1];
     path_names[0] = "permission_id";
     path_values[0] = permission_id;
+    if (axiam_mgmt_refuse_segment("permissions.update", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/permissions/{permission_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "permissions.update: could not build the request path");
@@ -2762,6 +2863,8 @@ axiam_error_kind_t axiam_permissions_delete(axiam_client_t *c, const char *permi
     const char *path_values[1];
     path_names[0] = "permission_id";
     path_values[0] = permission_id;
+    if (axiam_mgmt_refuse_segment("permissions.delete", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/permissions/{permission_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "permissions.delete: could not build the request path");
@@ -2910,6 +3013,8 @@ axiam_error_kind_t axiam_resources_get(axiam_client_t *c, const char *resource_i
     const char *path_values[1];
     path_names[0] = "resource_id";
     path_values[0] = resource_id;
+    if (axiam_mgmt_refuse_segment("resources.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/resources/{resource_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "resources.get: could not build the request path");
@@ -2940,6 +3045,8 @@ axiam_error_kind_t axiam_resources_update(axiam_client_t *c, const char *resourc
     const char *path_values[1];
     path_names[0] = "resource_id";
     path_values[0] = resource_id;
+    if (axiam_mgmt_refuse_segment("resources.update", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/resources/{resource_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "resources.update: could not build the request path");
@@ -2969,6 +3076,8 @@ axiam_error_kind_t axiam_resources_delete(axiam_client_t *c, const char *resourc
     const char *path_values[1];
     path_names[0] = "resource_id";
     path_values[0] = resource_id;
+    if (axiam_mgmt_refuse_segment("resources.delete", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/resources/{resource_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "resources.delete: could not build the request path");
@@ -2992,6 +3101,8 @@ axiam_error_kind_t axiam_resources_list_children(axiam_client_t *c, const char *
     const char *path_values[1];
     path_names[0] = "resource_id";
     path_values[0] = resource_id;
+    if (axiam_mgmt_refuse_segment("resources.list_children", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/resources/{resource_id}/children", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "resources.list_children: could not build the request path");
@@ -3027,6 +3138,8 @@ axiam_error_kind_t axiam_resources_list_ancestors(axiam_client_t *c, const char 
     const char *path_values[1];
     path_names[0] = "resource_id";
     path_values[0] = resource_id;
+    if (axiam_mgmt_refuse_segment("resources.list_ancestors", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/resources/{resource_id}/ancestors", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "resources.list_ancestors: could not build the request path");
@@ -3062,6 +3175,8 @@ axiam_error_kind_t axiam_scopes_list(axiam_client_t *c, const char *resource_id,
     const char *path_values[1];
     path_names[0] = "resource_id";
     path_values[0] = resource_id;
+    if (axiam_mgmt_refuse_segment("scopes.list", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/resources/{resource_id}/scopes", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "scopes.list: could not build the request path");
@@ -3097,6 +3212,8 @@ axiam_error_kind_t axiam_scopes_create(axiam_client_t *c, const char *resource_i
     const char *path_values[1];
     path_names[0] = "resource_id";
     path_values[0] = resource_id;
+    if (axiam_mgmt_refuse_segment("scopes.create", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/resources/{resource_id}/scopes", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "scopes.create: could not build the request path");
@@ -3129,6 +3246,8 @@ axiam_error_kind_t axiam_scopes_get(axiam_client_t *c, const char *resource_id, 
     path_values[0] = resource_id;
     path_names[1] = "scope_id";
     path_values[1] = scope_id;
+    if (axiam_mgmt_refuse_segment("scopes.get", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/resources/{resource_id}/scopes/{scope_id}", path_names, path_values, 2);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "scopes.get: could not build the request path");
@@ -3161,6 +3280,8 @@ axiam_error_kind_t axiam_scopes_update(axiam_client_t *c, const char *resource_i
     path_values[0] = resource_id;
     path_names[1] = "scope_id";
     path_values[1] = scope_id;
+    if (axiam_mgmt_refuse_segment("scopes.update", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/resources/{resource_id}/scopes/{scope_id}", path_names, path_values, 2);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "scopes.update: could not build the request path");
@@ -3192,6 +3313,8 @@ axiam_error_kind_t axiam_scopes_delete(axiam_client_t *c, const char *resource_i
     path_values[0] = resource_id;
     path_names[1] = "scope_id";
     path_values[1] = scope_id;
+    if (axiam_mgmt_refuse_segment("scopes.delete", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/resources/{resource_id}/scopes/{scope_id}", path_names, path_values, 2);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "scopes.delete: could not build the request path");
@@ -3340,6 +3463,8 @@ axiam_error_kind_t axiam_service_accounts_get(axiam_client_t *c, const char *sa_
     const char *path_values[1];
     path_names[0] = "sa_id";
     path_values[0] = sa_id;
+    if (axiam_mgmt_refuse_segment("service_accounts.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/service-accounts/{sa_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "service_accounts.get: could not build the request path");
@@ -3376,6 +3501,8 @@ axiam_error_kind_t axiam_service_accounts_update(axiam_client_t *c, const char *
     const char *path_values[1];
     path_names[0] = "sa_id";
     path_values[0] = sa_id;
+    if (axiam_mgmt_refuse_segment("service_accounts.update", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/service-accounts/{sa_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "service_accounts.update: could not build the request path");
@@ -3405,6 +3532,8 @@ axiam_error_kind_t axiam_service_accounts_delete(axiam_client_t *c, const char *
     const char *path_values[1];
     path_names[0] = "sa_id";
     path_values[0] = sa_id;
+    if (axiam_mgmt_refuse_segment("service_accounts.delete", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/service-accounts/{sa_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "service_accounts.delete: could not build the request path");
@@ -3428,6 +3557,8 @@ axiam_error_kind_t axiam_service_accounts_rotate_secret(axiam_client_t *c, const
     const char *path_values[1];
     path_names[0] = "sa_id";
     path_values[0] = sa_id;
+    if (axiam_mgmt_refuse_segment("service_accounts.rotate_secret", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/service-accounts/{sa_id}/rotate-secret", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "service_accounts.rotate_secret: could not build the request path");
@@ -3441,6 +3572,11 @@ axiam_error_kind_t axiam_service_accounts_rotate_secret(axiam_client_t *c, const
     free(path);
     axiam_mgmt_body_free(body_json);
     if (rc != AXIAM_OK) return rc;
+    /*
+     * The rotation ended every token of the account (§12.1, contract 1.76). Done before the
+     * answer is read, which may fail.
+     */
+    axiam_client_drop_account_token(c, sa_id);
     axiam_mgmt_rotate_secret_response_t *result = axiam_mgmt_rotate_secret_response_parse(json);
     cJSON_Delete(json);
     if (!result) {
@@ -3457,6 +3593,8 @@ axiam_error_kind_t axiam_service_accounts_bind_certificate(axiam_client_t *c, co
     const char *path_values[1];
     path_names[0] = "sa_id";
     path_values[0] = sa_id;
+    if (axiam_mgmt_refuse_segment("service_accounts.bind_certificate", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/service-accounts/{sa_id}/bind-certificate", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "service_accounts.bind_certificate: could not build the request path");
@@ -3480,6 +3618,8 @@ axiam_error_kind_t axiam_service_accounts_list_roles(axiam_client_t *c, const ch
     const char *path_values[1];
     path_names[0] = "service_account_id";
     path_values[0] = service_account_id;
+    if (axiam_mgmt_refuse_segment("service_accounts.list_roles", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/service-accounts/{service_account_id}/roles", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "service_accounts.list_roles: could not build the request path");
@@ -3515,6 +3655,8 @@ axiam_error_kind_t axiam_service_accounts_list_groups(axiam_client_t *c, const c
     const char *path_values[1];
     path_names[0] = "service_account_id";
     path_values[0] = service_account_id;
+    if (axiam_mgmt_refuse_segment("service_accounts.list_groups", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/service-accounts/{service_account_id}/groups", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "service_accounts.list_groups: could not build the request path");
@@ -3729,6 +3871,8 @@ axiam_error_kind_t axiam_certificates_get(axiam_client_t *c, const char *id, axi
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("certificates.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/certificates/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "certificates.get: could not build the request path");
@@ -3758,6 +3902,8 @@ axiam_error_kind_t axiam_certificates_revoke(axiam_client_t *c, const char *id, 
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("certificates.revoke", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/certificates/{id}/revoke", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "certificates.revoke: could not build the request path");
@@ -3781,6 +3927,8 @@ axiam_error_kind_t axiam_ca_certificates_list(axiam_client_t *c, const axiam_mgm
     const char *path_values[1];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("ca_certificates.list", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/ca-certificates", path_names, path_values, 1);
     if (!path) {
         /*
@@ -3895,6 +4043,8 @@ axiam_error_kind_t axiam_ca_certificates_generate(axiam_client_t *c, const axiam
     const char *path_values[1];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("ca_certificates.generate", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/ca-certificates", path_names, path_values, 1);
     if (!path) {
         /*
@@ -3930,6 +4080,8 @@ axiam_error_kind_t axiam_ca_certificates_import_ca(axiam_client_t *c, const axia
     const char *path_values[1];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("ca_certificates.import_ca", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/ca-certificates/import", path_names, path_values, 1);
     if (!path) {
         /*
@@ -3967,6 +4119,8 @@ axiam_error_kind_t axiam_ca_certificates_get(axiam_client_t *c, const axiam_mgmt
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
     path_names[1] = "id";
     path_values[1] = id;
+    if (axiam_mgmt_refuse_segment("ca_certificates.get", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/ca-certificates/{id}", path_names, path_values, 2);
     if (!path) {
         /*
@@ -4003,6 +4157,8 @@ axiam_error_kind_t axiam_ca_certificates_revoke(axiam_client_t *c, const axiam_m
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
     path_names[1] = "id";
     path_values[1] = id;
+    if (axiam_mgmt_refuse_segment("ca_certificates.revoke", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/ca-certificates/{id}/revoke", path_names, path_values, 2);
     if (!path) {
         /*
@@ -4033,6 +4189,8 @@ axiam_error_kind_t axiam_ca_certificates_migrate_custody(axiam_client_t *c, cons
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
     path_names[1] = "id";
     path_values[1] = id;
+    if (axiam_mgmt_refuse_segment("ca_certificates.migrate_custody", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/ca-certificates/{id}/migrate-custody", path_names, path_values, 2);
     if (!path) {
         /*
@@ -4070,6 +4228,8 @@ axiam_error_kind_t axiam_ca_certificates_set_mtls_trust_anchor(axiam_client_t *c
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
     path_names[1] = "id";
     path_values[1] = id;
+    if (axiam_mgmt_refuse_segment("ca_certificates.set_mtls_trust_anchor", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/ca-certificates/{id}/mtls-trust-anchor", path_names, path_values, 2);
     if (!path) {
         /*
@@ -4107,6 +4267,8 @@ axiam_error_kind_t axiam_ca_certificates_list_signing_cas(axiam_client_t *c, con
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
+    if (axiam_mgmt_refuse_segment("ca_certificates.list_signing_cas", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/tenants/{tenant_id}/signing-cas", path_names, path_values, 2);
     if (!path) {
         /*
@@ -4223,6 +4385,8 @@ axiam_error_kind_t axiam_ca_certificates_generate_signing_ca(axiam_client_t *c, 
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
+    if (axiam_mgmt_refuse_segment("ca_certificates.generate_signing_ca", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/tenants/{tenant_id}/signing-cas", path_names, path_values, 2);
     if (!path) {
         /*
@@ -4260,6 +4424,8 @@ axiam_error_kind_t axiam_ca_certificates_sign_signing_ca_csr(axiam_client_t *c, 
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
+    if (axiam_mgmt_refuse_segment("ca_certificates.sign_signing_ca_csr", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/tenants/{tenant_id}/signing-cas/sign-csr", path_names, path_values, 2);
     if (!path) {
         /*
@@ -4426,6 +4592,8 @@ axiam_error_kind_t axiam_pgp_keys_get(axiam_client_t *c, const char *id, axiam_m
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("pgp_keys.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/pgp-keys/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "pgp_keys.get: could not build the request path");
@@ -4455,6 +4623,8 @@ axiam_error_kind_t axiam_pgp_keys_revoke(axiam_client_t *c, const char *id, axia
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("pgp_keys.revoke", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/pgp-keys/{id}/revoke", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "pgp_keys.revoke: could not build the request path");
@@ -4478,6 +4648,8 @@ axiam_error_kind_t axiam_pgp_keys_encrypt(axiam_client_t *c, const char *id, con
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("pgp_keys.encrypt", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/pgp-keys/{id}/encrypt", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "pgp_keys.encrypt: could not build the request path");
@@ -4659,6 +4831,8 @@ axiam_error_kind_t axiam_webhooks_get(axiam_client_t *c, const char *id, axiam_m
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("webhooks.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/webhooks/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "webhooks.get: could not build the request path");
@@ -4689,6 +4863,8 @@ axiam_error_kind_t axiam_webhooks_update(axiam_client_t *c, const char *id, cons
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("webhooks.update", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/webhooks/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "webhooks.update: could not build the request path");
@@ -4718,6 +4894,8 @@ axiam_error_kind_t axiam_webhooks_delete(axiam_client_t *c, const char *id, axia
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("webhooks.delete", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/webhooks/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "webhooks.delete: could not build the request path");
@@ -4872,6 +5050,8 @@ axiam_error_kind_t axiam_oauth2_clients_get(axiam_client_t *c, const char *id, a
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("oauth2_clients.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/oauth2-clients/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "oauth2_clients.get: could not build the request path");
@@ -4908,6 +5088,8 @@ axiam_error_kind_t axiam_oauth2_clients_update(axiam_client_t *c, const char *id
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("oauth2_clients.update", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/oauth2-clients/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "oauth2_clients.update: could not build the request path");
@@ -4937,6 +5119,8 @@ axiam_error_kind_t axiam_oauth2_clients_delete(axiam_client_t *c, const char *id
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("oauth2_clients.delete", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/oauth2-clients/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "oauth2_clients.delete: could not build the request path");
@@ -5016,6 +5200,8 @@ axiam_error_kind_t axiam_oauth2_clients_revoke_registration_token(axiam_client_t
     const char *path_values[1];
     path_names[0] = "token_id";
     path_values[0] = token_id;
+    if (axiam_mgmt_refuse_segment("oauth2_clients.revoke_registration_token", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/oauth2-clients/registration-tokens/{token_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "oauth2_clients.revoke_registration_token: could not build the request path");
@@ -5164,6 +5350,8 @@ axiam_error_kind_t axiam_federation_get_config(axiam_client_t *c, const char *id
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("federation.get_config", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/federation-configs/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "federation.get_config: could not build the request path");
@@ -5194,6 +5382,8 @@ axiam_error_kind_t axiam_federation_update_config(axiam_client_t *c, const char 
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("federation.update_config", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/federation-configs/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "federation.update_config: could not build the request path");
@@ -5223,6 +5413,8 @@ axiam_error_kind_t axiam_federation_delete_config(axiam_client_t *c, const char 
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("federation.delete_config", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/federation-configs/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "federation.delete_config: could not build the request path");
@@ -5246,6 +5438,8 @@ axiam_error_kind_t axiam_federation_list_user_links(axiam_client_t *c, const cha
     const char *path_values[1];
     path_names[0] = "user_id";
     path_values[0] = user_id;
+    if (axiam_mgmt_refuse_segment("federation.list_user_links", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/federation-links/user/{user_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "federation.list_user_links: could not build the request path");
@@ -5280,6 +5474,8 @@ axiam_error_kind_t axiam_federation_delete_link(axiam_client_t *c, const char *i
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("federation.delete_link", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/federation-links/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "federation.delete_link: could not build the request path");
@@ -5480,6 +5676,8 @@ axiam_error_kind_t axiam_notification_rules_get(axiam_client_t *c, const char *i
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("notification_rules.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/notification-rules/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "notification_rules.get: could not build the request path");
@@ -5510,6 +5708,8 @@ axiam_error_kind_t axiam_notification_rules_update(axiam_client_t *c, const char
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("notification_rules.update", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/notification-rules/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "notification_rules.update: could not build the request path");
@@ -5539,6 +5739,8 @@ axiam_error_kind_t axiam_notification_rules_delete(axiam_client_t *c, const char
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("notification_rules.delete", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/notification-rules/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "notification_rules.delete: could not build the request path");
@@ -5562,6 +5764,8 @@ axiam_error_kind_t axiam_email_config_get_org(axiam_client_t *c, const axiam_mgm
     const char *path_values[1];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("email_config.get_org", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-config", path_names, path_values, 1);
     if (!path) {
         /*
@@ -5597,6 +5801,8 @@ axiam_error_kind_t axiam_email_config_set_org(axiam_client_t *c, const axiam_mgm
     const char *path_values[1];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("email_config.set_org", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-config", path_names, path_values, 1);
     if (!path) {
         /*
@@ -5631,6 +5837,8 @@ axiam_error_kind_t axiam_email_config_delete_org(axiam_client_t *c, const axiam_
     const char *path_values[1];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("email_config.delete_org", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-config", path_names, path_values, 1);
     if (!path) {
         /*
@@ -5659,6 +5867,8 @@ axiam_error_kind_t axiam_email_config_test_org(axiam_client_t *c, const axiam_mg
     const char *path_values[1];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("email_config.test_org", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-config/test", path_names, path_values, 1);
     if (!path) {
         /*
@@ -5694,6 +5904,8 @@ axiam_error_kind_t axiam_email_config_get_tenant(axiam_client_t *c, const axiam_
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("email_config.get_tenant", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-config", path_names, path_values, 1);
     if (!path) {
         /*
@@ -5729,6 +5941,8 @@ axiam_error_kind_t axiam_email_config_set_tenant(axiam_client_t *c, const axiam_
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("email_config.set_tenant", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-config", path_names, path_values, 1);
     if (!path) {
         /*
@@ -5763,6 +5977,8 @@ axiam_error_kind_t axiam_email_config_delete_tenant(axiam_client_t *c, const axi
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("email_config.delete_tenant", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-config", path_names, path_values, 1);
     if (!path) {
         /*
@@ -5791,6 +6007,8 @@ axiam_error_kind_t axiam_email_config_test_tenant(axiam_client_t *c, const axiam
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("email_config.test_tenant", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-config/test", path_names, path_values, 1);
     if (!path) {
         /*
@@ -5820,12 +6038,334 @@ axiam_error_kind_t axiam_email_config_test_tenant(axiam_client_t *c, const axiam
     return AXIAM_OK;
 }
 
+axiam_error_kind_t axiam_email_templates_list_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, axiam_mgmt_email_template_view_list_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    const char *path_names[1];
+    const char *path_values[1];
+    path_names[0] = "org_id";
+    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("email_templates.list_org", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
+    char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-templates", path_names, path_values, 1);
+    if (!path) {
+        /*
+         * A NULL path means an identifier was missing -- almost always the implicit
+         * org/tenant id on a client that was never given one. Reporting it names what to
+         * fix; sending an empty path segment would surface as an undiagnosable 404.
+         */
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.list_org: missing an organization or tenant id -- configure one on the client or pass a scope (27.4 rule 3)");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.list_org", "GET", "/api/v1/organizations/{org_id}/email-templates", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_email_template_view_list_t *result = (axiam_mgmt_email_template_view_list_t *) calloc(1, sizeof(*result));
+    if (!result) { cJSON_Delete(json); return AXIAM_ERR_NETWORK; }
+    size_t n = cJSON_IsArray(json) ? (size_t) cJSON_GetArraySize(json) : 0;
+    if (n > 0) {
+        result->items = (axiam_mgmt_email_template_view_t **) calloc(n, sizeof(axiam_mgmt_email_template_view_t *));
+        if (!result->items) { axiam_mgmt_email_template_view_list_free(result); cJSON_Delete(json); return AXIAM_ERR_NETWORK; }
+        for (size_t i = 0; i < n; i++)
+            result->items[i] = axiam_mgmt_email_template_view_parse(cJSON_GetArrayItem(json, (int) i));
+        result->count = n;
+    }
+    cJSON_Delete(json);
+    if (out) *out = result;
+    else axiam_mgmt_email_template_view_list_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_get_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *kind, axiam_mgmt_email_template_view_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    const char *path_names[2];
+    const char *path_values[2];
+    path_names[0] = "org_id";
+    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_names[1] = "kind";
+    path_values[1] = kind;
+    if (axiam_mgmt_refuse_segment("email_templates.get_org", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
+    char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-templates/{kind}", path_names, path_values, 2);
+    if (!path) {
+        /*
+         * A NULL path means an identifier was missing -- almost always the implicit
+         * org/tenant id on a client that was never given one. Reporting it names what to
+         * fix; sending an empty path segment would surface as an undiagnosable 404.
+         */
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.get_org: missing an organization or tenant id -- configure one on the client or pass a scope (27.4 rule 3)");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.get_org", "GET", "/api/v1/organizations/{org_id}/email-templates/{kind}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_email_template_view_t *result = axiam_mgmt_email_template_view_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.get_org: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_email_template_view_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_set_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *kind, const axiam_mgmt_set_email_template_request_t *body, axiam_mgmt_email_template_view_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    if (!body) {
+        axiam_local_refusal(err, "email_templates.set_org", "body", "a request body is required");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (!body->html_body) {
+        axiam_local_refusal(err, "email_templates.set_org", "html_body",
+            "a required member is missing; the replacement cannot be sent without it");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (!body->subject) {
+        axiam_local_refusal(err, "email_templates.set_org", "subject",
+            "a required member is missing; the replacement cannot be sent without it");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (!body->text_body) {
+        axiam_local_refusal(err, "email_templates.set_org", "text_body",
+            "a required member is missing; the replacement cannot be sent without it");
+        return AXIAM_ERR_NETWORK;
+    }
+    const char *path_names[2];
+    const char *path_values[2];
+    path_names[0] = "org_id";
+    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_names[1] = "kind";
+    path_values[1] = kind;
+    if (axiam_mgmt_refuse_segment("email_templates.set_org", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
+    char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-templates/{kind}", path_names, path_values, 2);
+    if (!path) {
+        /*
+         * A NULL path means an identifier was missing -- almost always the implicit
+         * org/tenant id on a client that was never given one. Reporting it names what to
+         * fix; sending an empty path segment would surface as an undiagnosable 404.
+         */
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.set_org: missing an organization or tenant id -- configure one on the client or pass a scope (27.4 rule 3)");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = axiam_mgmt_render(axiam_mgmt_set_email_template_request_build(body));
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.set_org", "PUT", "/api/v1/organizations/{org_id}/email-templates/{kind}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_email_template_view_t *result = axiam_mgmt_email_template_view_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.set_org: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_email_template_view_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_delete_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *kind, axiam_error_t *err) {
+    const char *path_names[2];
+    const char *path_values[2];
+    path_names[0] = "org_id";
+    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_names[1] = "kind";
+    path_values[1] = kind;
+    if (axiam_mgmt_refuse_segment("email_templates.delete_org", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
+    char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-templates/{kind}", path_names, path_values, 2);
+    if (!path) {
+        /*
+         * A NULL path means an identifier was missing -- almost always the implicit
+         * org/tenant id on a client that was never given one. Reporting it names what to
+         * fix; sending an empty path segment would surface as an undiagnosable 404.
+         */
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.delete_org: missing an organization or tenant id -- configure one on the client or pass a scope (27.4 rule 3)");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.delete_org", "DELETE", "/api/v1/organizations/{org_id}/email-templates/{kind}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    cJSON_Delete(json);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_list_tenant(axiam_client_t *c, const char *tenant_id, axiam_mgmt_email_template_view_list_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    const char *path_names[1];
+    const char *path_values[1];
+    path_names[0] = "tenant_id";
+    path_values[0] = tenant_id;
+    if (axiam_mgmt_refuse_segment("email_templates.list_tenant", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
+    char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-templates", path_names, path_values, 1);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.list_tenant: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.list_tenant", "GET", "/api/v1/tenants/{tenant_id}/email-templates", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_email_template_view_list_t *result = (axiam_mgmt_email_template_view_list_t *) calloc(1, sizeof(*result));
+    if (!result) { cJSON_Delete(json); return AXIAM_ERR_NETWORK; }
+    size_t n = cJSON_IsArray(json) ? (size_t) cJSON_GetArraySize(json) : 0;
+    if (n > 0) {
+        result->items = (axiam_mgmt_email_template_view_t **) calloc(n, sizeof(axiam_mgmt_email_template_view_t *));
+        if (!result->items) { axiam_mgmt_email_template_view_list_free(result); cJSON_Delete(json); return AXIAM_ERR_NETWORK; }
+        for (size_t i = 0; i < n; i++)
+            result->items[i] = axiam_mgmt_email_template_view_parse(cJSON_GetArrayItem(json, (int) i));
+        result->count = n;
+    }
+    cJSON_Delete(json);
+    if (out) *out = result;
+    else axiam_mgmt_email_template_view_list_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_get_tenant(axiam_client_t *c, const char *tenant_id, const char *kind, axiam_mgmt_email_template_view_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    const char *path_names[2];
+    const char *path_values[2];
+    path_names[0] = "tenant_id";
+    path_values[0] = tenant_id;
+    path_names[1] = "kind";
+    path_values[1] = kind;
+    if (axiam_mgmt_refuse_segment("email_templates.get_tenant", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
+    char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-templates/{kind}", path_names, path_values, 2);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.get_tenant: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.get_tenant", "GET", "/api/v1/tenants/{tenant_id}/email-templates/{kind}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_email_template_view_t *result = axiam_mgmt_email_template_view_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.get_tenant: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_email_template_view_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_set_tenant(axiam_client_t *c, const char *tenant_id, const char *kind, const axiam_mgmt_set_email_template_request_t *body, axiam_mgmt_email_template_view_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    if (!body) {
+        axiam_local_refusal(err, "email_templates.set_tenant", "body", "a request body is required");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (!body->html_body) {
+        axiam_local_refusal(err, "email_templates.set_tenant", "html_body",
+            "a required member is missing; the replacement cannot be sent without it");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (!body->subject) {
+        axiam_local_refusal(err, "email_templates.set_tenant", "subject",
+            "a required member is missing; the replacement cannot be sent without it");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (!body->text_body) {
+        axiam_local_refusal(err, "email_templates.set_tenant", "text_body",
+            "a required member is missing; the replacement cannot be sent without it");
+        return AXIAM_ERR_NETWORK;
+    }
+    const char *path_names[2];
+    const char *path_values[2];
+    path_names[0] = "tenant_id";
+    path_values[0] = tenant_id;
+    path_names[1] = "kind";
+    path_values[1] = kind;
+    if (axiam_mgmt_refuse_segment("email_templates.set_tenant", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
+    char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-templates/{kind}", path_names, path_values, 2);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.set_tenant: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = axiam_mgmt_render(axiam_mgmt_set_email_template_request_build(body));
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.set_tenant", "PUT", "/api/v1/tenants/{tenant_id}/email-templates/{kind}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_email_template_view_t *result = axiam_mgmt_email_template_view_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.set_tenant: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_email_template_view_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_email_templates_delete_tenant(axiam_client_t *c, const char *tenant_id, const char *kind, axiam_error_t *err) {
+    const char *path_names[2];
+    const char *path_values[2];
+    path_names[0] = "tenant_id";
+    path_values[0] = tenant_id;
+    path_names[1] = "kind";
+    path_values[1] = kind;
+    if (axiam_mgmt_refuse_segment("email_templates.delete_tenant", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
+    char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-templates/{kind}", path_names, path_values, 2);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "email_templates.delete_tenant: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "email_templates.delete_tenant", "DELETE", "/api/v1/tenants/{tenant_id}/email-templates/{kind}", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    cJSON_Delete(json);
+    return AXIAM_OK;
+}
+
 axiam_error_kind_t axiam_directory_get(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, axiam_mgmt_directory_config_t **out, axiam_error_t *err) {
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("directory.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/directory", path_names, path_values, 1);
     if (!path) {
         /*
@@ -5891,6 +6431,8 @@ axiam_error_kind_t axiam_directory_set(axiam_client_t *c, const axiam_mgmt_call_
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("directory.set", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/directory", path_names, path_values, 1);
     if (!path) {
         /*
@@ -5932,6 +6474,8 @@ axiam_error_kind_t axiam_directory_update(axiam_client_t *c, const axiam_mgmt_ca
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("directory.update", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/directory", path_names, path_values, 1);
     if (!path) {
         /*
@@ -5966,6 +6510,8 @@ axiam_error_kind_t axiam_directory_delete(axiam_client_t *c, const axiam_mgmt_ca
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("directory.delete", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/directory", path_names, path_values, 1);
     if (!path) {
         /*
@@ -5994,6 +6540,8 @@ axiam_error_kind_t axiam_directory_link_account(axiam_client_t *c, const axiam_m
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("directory.link_account", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/directory/links", path_names, path_values, 1);
     if (!path) {
         /*
@@ -6029,6 +6577,8 @@ axiam_error_kind_t axiam_directory_get_sync_status(axiam_client_t *c, const axia
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("directory.get_sync_status", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/directory/sync-status", path_names, path_values, 1);
     if (!path) {
         /*
@@ -6064,6 +6614,8 @@ axiam_error_kind_t axiam_saml_get_idp(axiam_client_t *c, const axiam_mgmt_call_s
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("saml.get_idp", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/idp", path_names, path_values, 1);
     if (!path) {
         /*
@@ -6099,6 +6651,8 @@ axiam_error_kind_t axiam_saml_list_service_providers(axiam_client_t *c, const ax
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("saml.list_service_providers", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/service-providers", path_names, path_values, 1);
     if (!path) {
         /*
@@ -6232,6 +6786,8 @@ axiam_error_kind_t axiam_saml_create_service_provider(axiam_client_t *c, const a
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("saml.create_service_provider", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/service-providers", path_names, path_values, 1);
     if (!path) {
         /*
@@ -6269,6 +6825,8 @@ axiam_error_kind_t axiam_saml_get_service_provider(axiam_client_t *c, const axia
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
     path_names[1] = "sp_id";
     path_values[1] = sp_id;
+    if (axiam_mgmt_refuse_segment("saml.get_service_provider", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/service-providers/{sp_id}", path_names, path_values, 2);
     if (!path) {
         /*
@@ -6331,6 +6889,8 @@ axiam_error_kind_t axiam_saml_update_service_provider(axiam_client_t *c, const a
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
     path_names[1] = "sp_id";
     path_values[1] = sp_id;
+    if (axiam_mgmt_refuse_segment("saml.update_service_provider", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/service-providers/{sp_id}", path_names, path_values, 2);
     if (!path) {
         /*
@@ -6367,6 +6927,8 @@ axiam_error_kind_t axiam_saml_delete_service_provider(axiam_client_t *c, const a
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
     path_names[1] = "sp_id";
     path_values[1] = sp_id;
+    if (axiam_mgmt_refuse_segment("saml.delete_service_provider", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/service-providers/{sp_id}", path_names, path_values, 2);
     if (!path) {
         /*
@@ -6400,6 +6962,8 @@ axiam_error_kind_t axiam_saml_parse_sp_metadata(axiam_client_t *c, const axiam_m
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("saml.parse_sp_metadata", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/parse-sp-metadata", path_names, path_values, 1);
     if (!path) {
         /*
@@ -6435,6 +6999,8 @@ axiam_error_kind_t axiam_saml_list_idp_credentials(axiam_client_t *c, const axia
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("saml.list_idp_credentials", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/idp-credentials", path_names, path_values, 1);
     if (!path) {
         /*
@@ -6481,6 +7047,8 @@ axiam_error_kind_t axiam_saml_issue_idp_credential(axiam_client_t *c, const axia
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("saml.issue_idp_credential", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/idp-credentials", path_names, path_values, 1);
     if (!path) {
         /*
@@ -6518,6 +7086,8 @@ axiam_error_kind_t axiam_saml_promote_idp_credential(axiam_client_t *c, const ax
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
     path_names[1] = "credential_id";
     path_values[1] = credential_id;
+    if (axiam_mgmt_refuse_segment("saml.promote_idp_credential", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/idp-credentials/{credential_id}/promote", path_names, path_values, 2);
     if (!path) {
         /*
@@ -6555,6 +7125,8 @@ axiam_error_kind_t axiam_saml_retire_idp_credential(axiam_client_t *c, const axi
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
     path_names[1] = "credential_id";
     path_values[1] = credential_id;
+    if (axiam_mgmt_refuse_segment("saml.retire_idp_credential", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/idp-credentials/{credential_id}/retire", path_names, path_values, 2);
     if (!path) {
         /*
@@ -6590,6 +7162,8 @@ axiam_error_kind_t axiam_ssf_list_streams(axiam_client_t *c, const axiam_mgmt_ca
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("ssf.list_streams", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/ssf/streams", path_names, path_values, 1);
     if (!path) {
         /*
@@ -6723,6 +7297,8 @@ axiam_error_kind_t axiam_ssf_create_stream(axiam_client_t *c, const axiam_mgmt_c
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("ssf.create_stream", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/ssf/streams", path_names, path_values, 1);
     if (!path) {
         /*
@@ -6760,6 +7336,8 @@ axiam_error_kind_t axiam_ssf_get_stream(axiam_client_t *c, const axiam_mgmt_call
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
     path_names[1] = "stream_id";
     path_values[1] = stream_id;
+    if (axiam_mgmt_refuse_segment("ssf.get_stream", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/ssf/streams/{stream_id}", path_names, path_values, 2);
     if (!path) {
         /*
@@ -6822,6 +7400,8 @@ axiam_error_kind_t axiam_ssf_update_stream(axiam_client_t *c, const axiam_mgmt_c
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
     path_names[1] = "stream_id";
     path_values[1] = stream_id;
+    if (axiam_mgmt_refuse_segment("ssf.update_stream", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/ssf/streams/{stream_id}", path_names, path_values, 2);
     if (!path) {
         /*
@@ -6858,6 +7438,8 @@ axiam_error_kind_t axiam_ssf_delete_stream(axiam_client_t *c, const axiam_mgmt_c
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
     path_names[1] = "stream_id";
     path_values[1] = stream_id;
+    if (axiam_mgmt_refuse_segment("ssf.delete_stream", path_names, path_values, 2, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/ssf/streams/{stream_id}", path_names, path_values, 2);
     if (!path) {
         /*
@@ -7051,6 +7633,8 @@ axiam_error_kind_t axiam_scim_targets_get(axiam_client_t *c, const char *id, axi
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("scim_targets.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/scim-targets/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "scim_targets.get: could not build the request path");
@@ -7121,6 +7705,8 @@ axiam_error_kind_t axiam_scim_targets_update(axiam_client_t *c, const char *id, 
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("scim_targets.update", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/scim-targets/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "scim_targets.update: could not build the request path");
@@ -7150,6 +7736,8 @@ axiam_error_kind_t axiam_scim_targets_delete(axiam_client_t *c, const char *id, 
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("scim_targets.delete", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/scim-targets/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "scim_targets.delete: could not build the request path");
@@ -7173,6 +7761,8 @@ axiam_error_kind_t axiam_scim_targets_reconcile(axiam_client_t *c, const char *i
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("scim_targets.reconcile", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/scim-targets/{id}/reconcile", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "scim_targets.reconcile: could not build the request path");
@@ -7335,6 +7925,8 @@ axiam_error_kind_t axiam_network_get_segment(axiam_client_t *c, const char *id, 
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("network.get_segment", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/network/segments/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "network.get_segment: could not build the request path");
@@ -7374,6 +7966,8 @@ axiam_error_kind_t axiam_network_replace_segment(axiam_client_t *c, const char *
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("network.replace_segment", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/network/segments/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "network.replace_segment: could not build the request path");
@@ -7403,6 +7997,8 @@ axiam_error_kind_t axiam_network_delete_segment(axiam_client_t *c, const char *i
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("network.delete_segment", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/network/segments/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "network.delete_segment: could not build the request path");
@@ -7567,6 +8163,8 @@ axiam_error_kind_t axiam_network_get_profile(axiam_client_t *c, const char *segm
     const char *path_values[1];
     path_names[0] = "segment_id";
     path_values[0] = segment_id;
+    if (axiam_mgmt_refuse_segment("network.get_profile", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/network/profiles/{segment_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "network.get_profile: could not build the request path");
@@ -7612,6 +8210,8 @@ axiam_error_kind_t axiam_network_replace_profile(axiam_client_t *c, const char *
     const char *path_values[1];
     path_names[0] = "segment_id";
     path_values[0] = segment_id;
+    if (axiam_mgmt_refuse_segment("network.replace_profile", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/network/profiles/{segment_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "network.replace_profile: could not build the request path");
@@ -7641,6 +8241,8 @@ axiam_error_kind_t axiam_network_delete_profile(axiam_client_t *c, const char *s
     const char *path_values[1];
     path_names[0] = "segment_id";
     path_values[0] = segment_id;
+    if (axiam_mgmt_refuse_segment("network.delete_profile", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/network/profiles/{segment_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "network.delete_profile: could not build the request path");
@@ -7726,6 +8328,8 @@ axiam_error_kind_t axiam_settings_get_org(axiam_client_t *c, const axiam_mgmt_ca
     const char *path_values[1];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("settings.get_org", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/settings", path_names, path_values, 1);
     if (!path) {
         /*
@@ -7767,6 +8371,8 @@ axiam_error_kind_t axiam_settings_set_org(axiam_client_t *c, const axiam_mgmt_ca
     const char *path_values[1];
     path_names[0] = "org_id";
     path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    if (axiam_mgmt_refuse_segment("settings.set_org", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/settings", path_names, path_values, 1);
     if (!path) {
         /*
@@ -7860,6 +8466,8 @@ axiam_error_kind_t axiam_settings_get_tenant_override(axiam_client_t *c, const a
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("settings.get_tenant_override", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/settings", path_names, path_values, 1);
     if (!path) {
         /*
@@ -7901,6 +8509,8 @@ axiam_error_kind_t axiam_settings_set_tenant_override(axiam_client_t *c, const a
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("settings.set_tenant_override", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/settings", path_names, path_values, 1);
     if (!path) {
         /*
@@ -7935,6 +8545,8 @@ axiam_error_kind_t axiam_settings_delete_tenant_override(axiam_client_t *c, cons
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("settings.delete_tenant_override", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/settings", path_names, path_values, 1);
     if (!path) {
         /*
@@ -8019,6 +8631,8 @@ axiam_error_kind_t axiam_scim_tokens_revoke(axiam_client_t *c, const char *id, a
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("scim_tokens.revoke", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/scim-tokens/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "scim_tokens.revoke: could not build the request path");
@@ -8173,6 +8787,8 @@ axiam_error_kind_t axiam_reactors_get(axiam_client_t *c, const char *id, axiam_m
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("reactors.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/reactors/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "reactors.get: could not build the request path");
@@ -8209,6 +8825,8 @@ axiam_error_kind_t axiam_reactors_update(axiam_client_t *c, const char *id, cons
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("reactors.update", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/reactors/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "reactors.update: could not build the request path");
@@ -8238,6 +8856,8 @@ axiam_error_kind_t axiam_reactors_delete(axiam_client_t *c, const char *id, axia
     const char *path_values[1];
     path_names[0] = "id";
     path_values[0] = id;
+    if (axiam_mgmt_refuse_segment("reactors.delete", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/reactors/{id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "reactors.delete: could not build the request path");
@@ -8292,6 +8912,8 @@ axiam_error_kind_t axiam_webauthn_policy_get(axiam_client_t *c, const axiam_mgmt
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("webauthn_policy.get", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/webauthn/attestation-policy", path_names, path_values, 1);
     if (!path) {
         /*
@@ -8333,6 +8955,8 @@ axiam_error_kind_t axiam_webauthn_policy_set(axiam_client_t *c, const axiam_mgmt
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("webauthn_policy.set", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/webauthn/attestation-policy", path_names, path_values, 1);
     if (!path) {
         /*
@@ -8368,6 +8992,8 @@ axiam_error_kind_t axiam_webauthn_policy_compliance_report(axiam_client_t *c, co
     const char *path_values[1];
     path_names[0] = "tenant_id";
     path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    if (axiam_mgmt_refuse_segment("webauthn_policy.compliance_report", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/webauthn/compliance-report", path_names, path_values, 1);
     if (!path) {
         /*
@@ -8630,26 +9256,27 @@ axiam_error_kind_t axiam_privacy_request_export(axiam_client_t *c, axiam_error_t
     return AXIAM_OK;
 }
 
-axiam_error_kind_t axiam_privacy_download_export(axiam_client_t *c, const char *token, axiam_error_t *err) {
+axiam_error_kind_t axiam_privacy_download_export(axiam_client_t *c, const char *token, axiam_mgmt_bytes_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    if (!out) {
+        axiam_local_refusal(err, "privacy.download_export", "out", "the body needs somewhere to go");
+        return AXIAM_ERR_NETWORK;
+    }
     const char *path_names[1];
     const char *path_values[1];
     path_names[0] = "token";
     path_values[0] = token;
+    if (axiam_mgmt_refuse_segment("privacy.download_export", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/account/export/{token}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "privacy.download_export: could not build the request path");
         return AXIAM_ERR_NETWORK;
     }
-    char *body_json = NULL;
-    cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "privacy.download_export", "GET", "/api/v1/account/export/{token}", path, body_json,
-        &json, err);
+    axiam_error_kind_t rc = axiam_mgmt_send_bytes(
+        c, "privacy.download_export", "GET", "/api/v1/account/export/{token}", path, out, err);
     free(path);
-    axiam_mgmt_body_free(body_json);
-    if (rc != AXIAM_OK) return rc;
-    cJSON_Delete(json);
-    return AXIAM_OK;
+    return rc;
 }
 
 axiam_error_kind_t axiam_privacy_request_delete(axiam_client_t *c, axiam_error_t *err) {
@@ -8686,7 +9313,7 @@ axiam_error_kind_t axiam_privacy_cancel_delete(axiam_client_t *c, const char *to
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
+    axiam_error_kind_t rc = axiam_mgmt_send_public(
         c, "privacy.cancel_delete", "GET", "/api/v1/auth/account/delete/cancel", path, body_json,
         &json, err);
     free(path);
@@ -8727,6 +9354,41 @@ axiam_error_kind_t axiam_privacy_list_consents(axiam_client_t *c, axiam_mgmt_con
     return AXIAM_OK;
 }
 
+axiam_error_kind_t axiam_privacy_get_oidc_consent_client(axiam_client_t *c, const char *client_id, const char *redirect_uri, axiam_mgmt_consent_client_info_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    char *path = axiam_mgmt_path("/api/v1/account/consents/oidc-client", NULL, NULL, 0);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "privacy.get_oidc_consent_client: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    const char *q_names[2];
+    const char *q_values[2];
+    q_names[0] = "client_id"; q_values[0] = client_id;
+    q_names[1] = "redirect_uri"; q_values[1] = redirect_uri;
+    path = axiam_mgmt_query(path, q_names, q_values, 2);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "privacy.get_oidc_consent_client: out of memory");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "privacy.get_oidc_consent_client", "GET", "/api/v1/account/consents/oidc-client", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_consent_client_info_t *result = axiam_mgmt_consent_client_info_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "privacy.get_oidc_consent_client: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_consent_client_info_free(result);
+    return AXIAM_OK;
+}
+
 axiam_error_kind_t axiam_privacy_grant_scope_consent(axiam_client_t *c, const axiam_mgmt_grant_scope_consent_t *body, axiam_error_t *err) {
     char *path = axiam_mgmt_path("/api/v1/account/consents/oidc-scopes", NULL, NULL, 0);
     if (!path) {
@@ -8750,6 +9412,8 @@ axiam_error_kind_t axiam_privacy_withdraw_scope_consent(axiam_client_t *c, const
     const char *path_values[1];
     path_names[0] = "client_id";
     path_values[0] = client_id;
+    if (axiam_mgmt_refuse_segment("privacy.withdraw_scope_consent", path_names, path_values, 1, err))
+        return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/account/consents/oidc-scopes/{client_id}", path_names, path_values, 1);
     if (!path) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "privacy.withdraw_scope_consent: could not build the request path");
@@ -8776,7 +9440,7 @@ axiam_error_kind_t axiam_platform_health(axiam_client_t *c, axiam_mgmt_health_re
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
+    axiam_error_kind_t rc = axiam_mgmt_send_public(
         c, "platform.health", "GET", "/health", path, body_json,
         &json, err);
     free(path);
@@ -8802,7 +9466,7 @@ axiam_error_kind_t axiam_platform_ready(axiam_client_t *c, axiam_mgmt_ready_resp
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
+    axiam_error_kind_t rc = axiam_mgmt_send_public(
         c, "platform.ready", "GET", "/ready", path, body_json,
         &json, err);
     free(path);

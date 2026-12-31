@@ -574,6 +574,20 @@ void test_huge_federation_lifetimes_are_clamped(void) {
 }
 
 
+/* §21.5, contract 1.76: the four signing-alg lists can be absent; absent reads as empty. */
+void test_discovery_without_the_signing_alg_members_decodes(void) {
+    axiam_client_t *c = oidc_make_client();
+    axiam_error_t err;
+    axiam_oidc_config_t cfg;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_oidc_discover(c, &cfg, &err));
+    TEST_ASSERT_EQUAL_size_t(0, cfg.token_endpoint_auth_signing_alg_values_supported_count);
+    TEST_ASSERT_NULL(cfg.token_endpoint_auth_signing_alg_values_supported);
+    TEST_ASSERT_EQUAL_size_t(
+        0, cfg.backchannel_authentication_request_signing_alg_values_supported_count);
+    axiam_oidc_config_dispose(&cfg);
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_discovery_reads_every_endpoint_from_the_document);
@@ -601,5 +615,6 @@ int main(void) {
     RUN_TEST(test_sso_complete_round_trips_state_and_returns_no_token_material);
     RUN_TEST(test_no_operation_calls_the_userinfo_endpoint);
     RUN_TEST(test_huge_federation_lifetimes_are_clamped);
+    RUN_TEST(test_discovery_without_the_signing_alg_members_decodes);
     return UNITY_END();
 }

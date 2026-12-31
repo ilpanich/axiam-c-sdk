@@ -370,6 +370,7 @@ endif()
 add_test(NAME test_logout_kid COMMAND test_logout_kid)
 
 axiam_add_test(test_transport_discard test_transport_discard.c)
+target_link_options(test_transport_discard PRIVATE -Wl,--wrap=realloc)
 
 axiam_add_test(test_oidc_grants test_oidc_grants.c)
 
@@ -591,6 +592,9 @@ axiam_add_test(test_contract_171 test_contract_171.c management_test_util.c)
 # Contract 1.74 (§27.16, §5.2 rule 4): UserRoleAssignment, step-up current_password on
 # users.update / delete_mfa_method / reset_mfa / mfa_confirm / webauthn_register_finish,
 # the lock-report operations, oidc_authorize state and oidc_callback external_account.
+axiam_add_test(test_contract_176 test_contract_176.c management_test_util.c)
+# §12.1 rule 3 "Reads": two loopback servers, a redirected read reaches only the first.
+axiam_add_test(test_redirect_reads test_redirect_reads.c)
 axiam_add_test(test_contract_174 test_contract_174.c management_test_util.c)
 target_compile_definitions(test_contract_174
     PRIVATE AXIAM_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
@@ -605,12 +609,13 @@ axiam_add_test(test_manifest_network test_manifest_network.c management_test_uti
 # C162-01: the shared library's ABI version. Four caller-allocated structs grew in 1.1.0, so
 # the SONAME is libaxiam.so.2 from 1.1.0 (the loader refuses a binary built against 1.0.x) and
 # libaxiam.so.3 from contract 1.65 (C165-02: members inserted inside nine structs), and
-# libaxiam.so.4 from contract 1.71 (§34.15: AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN renumbered).
+# libaxiam.so.4 from contract 1.71 (§34.15: AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN renumbered),
+# libaxiam.so.5 from contract 1.75 and libaxiam.so.6 for the apply report's restore_error.
 # Reads the dynamic section of the built library; ELF only.
 if(AXIAM_BUILD_SHARED AND UNIX AND NOT APPLE)
     add_test(NAME abi_soname
         COMMAND ${CMAKE_COMMAND}
-            -DLIB=$<TARGET_FILE:axiam> -DEXPECTED=libaxiam.so.5
+            -DLIB=$<TARGET_FILE:axiam> -DEXPECTED=libaxiam.so.6
             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_soname.cmake)
 endif()
 

@@ -162,7 +162,11 @@ int main(void) {
         /* The ID token goes in whole, as a plain string: §12.7.5 is explicit
          * that a wrapper whose purpose is to resist stringification is the
          * wrong type for a value about to be embedded in a URL. It still must
-         * not be logged, which is why the URL below is not printed in full. */
+         * not be logged, which is why the URL below is not printed in full.
+         *
+         * Without a valid id_token_hint for the browser's current session, AXIAM (1.9.0) asks
+         * the person 'Do you want to sign out?'. They may stay signed in, so your
+         * post_logout_redirect_uri is not certain to be called. */
         char *logout = axiam_logout_url(&doc, axiam_sensitive_reveal(tokens.id_token),
                                         env_or("AXIAM_POST_LOGOUT_URI", NULL),
                                         env_or("AXIAM_LOGOUT_STATE", NULL));
