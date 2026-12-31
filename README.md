@@ -332,7 +332,7 @@ when `CMakeLists.txt`, the header macros and the CI matrix stop agreeing.
 include(FetchContent)
 FetchContent_Declare(axiam-c-sdk
   GIT_REPOSITORY https://github.com/ilpanich/axiam-c-sdk.git
-  GIT_TAG v1.8.0)
+  GIT_TAG v1.9.0)
 FetchContent_MakeAvailable(axiam-c-sdk)
 
 target_link_libraries(my_app PRIVATE axiam::axiam)
@@ -356,7 +356,7 @@ vcpkg install axiam-c-sdk --overlay-ports=./ports
 ### Conan
 
 ```sh
-conan create . --version=1.8.0
+conan create . --version=1.9.0
 ```
 
 ## Quickstart
@@ -977,7 +977,7 @@ axiam_sensitive_t *secret = axiam_sensitive_new(getenv("AXIAM_WEBHOOK_SECRET"));
 axiam_webhook_options_t opts = AXIAM_WEBHOOK_OPTIONS_INIT;
 opts.delivery_id = axiam_kv_get(headers, "X-Axiam-Delivery");
 opts.event_type = axiam_kv_get(headers, "X-Axiam-Event");
-opts.require_v2 = 1; /* AXIAM 1.8.0 or later */
+opts.require_v2 = 1; /* AXIAM 1.9.0 or later */
 
 const char *signature = axiam_kv_get(headers, "X-Axiam-Signature");
 axiam_webhook_event_t ev;

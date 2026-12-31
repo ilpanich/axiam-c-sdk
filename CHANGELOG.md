@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-31
+
 ### Added: the management surface of contract 1.76 (AXIAM 1.9.0)
 
 - Re-vendored `CONTRACT.md` (1.76), `openapi.json` and `management-registry.json` and regenerated
@@ -68,11 +70,57 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   resolves, so the request could reach another route.
 - `axiam_email_templates_set_org()` / `_set_tenant()` refuse a body without all three texts.
 
+### Added
+
+- Apply the client-side clauses of contract 1.76
+
 ### Changed
 
 - Re-vendored `openapi.json` and `management-registry.json`. The spec gains the browser-only
   `POST /oauth2/authorize/logout`, AXIAM's own sign-out confirmation, which no SDK operation calls.
   That re-vendor changed neither the SDK's API nor `CONTRACT.md`; the one below replaces both.
+
+- Cover refused path values, and write the loopback redirect targets in full
+
+- Say how the two exports behave in their generated comments
+
+- An export GET the server drops is delivered once
+
+- Never run two manifest applies at once, and re-vendor CONTRACT.md
+
+- Send the three text path parameters, and re-vendor CONTRACT.md
+
+- Say that AXIAM asks before it signs a person out
+
+- Describe contract 1.76 in the README, CHANGELOG and examples
+
+- re-vendor contract 1.76 and regenerate the management surface
+
+- re-vendor openapi.json and management-registry.json
+
+- Bump softprops/action-gh-release
+
+### Fixed
+
+- Keep nothing of an anonymous answer, and say its session is optional
+
+- platform.health, platform.ready and cancel_delete need no session
+
+- Send cancel_delete once, keep URL tokens out of errors, no bearer on discovery
+
+- Refuse a broker port that is not a number; test that no redirect is followed
+
+- Grow the response buffer geometrically
+
+- Keep the export token out of errors; note the request timeout
+
+- Return the content of the two exports (contract 1.76)
+
+- Refuse base64url padding in JOSE input, and wrong padding anywhere
+
+- Refuse a reactor nonce that cannot be recorded
+
+- Report the error of a failed role restore
 
 ### Fixed: the reactor refuses a nonce it cannot record (H-048, CONTRACT §22)
 
@@ -84,6 +132,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A JWS part or JWK member with `=` padding is refused: JOSE base64url has none (RFC 7515 §2).
   This covers tokens, JWKS keys and security event tokens. Elsewhere padding is still optional,
   but wrong padding is now refused.
+
 ### Fixed: a failed role restore reports its own error (CONTRACT §27.6.1)
 
 - `axiam_mgmt_apply_report_t` gains `restore_error` (appended at the end, held by value). It
