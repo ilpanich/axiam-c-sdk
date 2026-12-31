@@ -1,0 +1,7 @@
+<map id="axiam_mgmt_apply_report" name="axiam_mgmt_apply_report">
+<area shape="rect" id="Node000001" title="What axiam_mgmt_apply actually did — including, when it stopped early, what it had already done." alt="" coords="67,108,266,133"/>
+<area shape="rect" id="Node000002" href="$structaxiam__mgmt__created__secret.html" title="The one&#45;time secret an apply&#39;s Create of one service_accounts[] entry returned (CONTRACT...." alt="" coords="5,5,171,45"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="97,58,110,82,124,95,141,106,138,110,121,100,106,86,93,60"/>
+<area shape="rect" id="Node000003" href="$structaxiam__error.html" title="Error detail carrier." alt="" coords="195,13,296,38"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="238,52,218,86,189,110,185,106,214,82,234,49"/>
+</map>

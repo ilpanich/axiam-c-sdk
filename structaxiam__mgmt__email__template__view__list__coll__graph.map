@@ -1,0 +1,5 @@
+<map id="axiam_mgmt_email_template_view_list" name="axiam_mgmt_email_template_view_list">
+<area shape="rect" id="Node000001" title="A plain list of EmailTemplateView objects." alt="" coords="25,93,243,133"/>
+<area shape="rect" id="Node000002" href="$structaxiam__mgmt__email__template__view.html" title="The effective mail template of one kind, at one level." alt="" coords="5,5,263,31"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="137,44,137,93,131,93,131,44"/>
+</map>

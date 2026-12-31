@@ -1,0 +1,7 @@
+<map id="axiam_mgmt_user_role_assignment_list" name="axiam_mgmt_user_role_assignment_list">
+<area shape="rect" id="Node000001" title="A plain list of UserRoleAssignment objects." alt="" coords="5,196,181,236"/>
+<area shape="rect" id="Node000002" href="$structaxiam__mgmt__user__role__assignment.html" title="One row of GET /users/{user_id}/roles: the assignment plus its origin." alt="" coords="5,93,181,133"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="96,147,96,196,91,196,91,147"/>
+<area shape="rect" id="Node000003" href="$structaxiam__mgmt__role.html" title="The Role schema from the server&#39;s OpenAPI document." alt="" coords="23,5,164,31"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="96,44,96,93,91,93,91,44"/>
+</map>

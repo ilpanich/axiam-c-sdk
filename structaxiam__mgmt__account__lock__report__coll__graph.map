@@ -1,0 +1,5 @@
+<map id="axiam_mgmt_account_lock_report" name="axiam_mgmt_account_lock_report">
+<area shape="rect" id="Node000001" title="A report filed by the owner of an old address through an email&#45;change notice: &quot;this change was not me..." alt="" coords="5,108,172,148"/>
+<area shape="rect" id="Node000002" href="$structaxiam__mgmt__address__change.html" title="One address change, as copied onto a report when it was filed (#1102)." alt="" coords="5,5,172,45"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="91,59,91,108,86,108,86,59"/>
+</map>
