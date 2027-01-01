@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- `SECURITY.md` states how to report a vulnerability and which releases are supported.
+- CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
+  the compilation database comes from the coverage job and is checked first.
+
 ## [1.9.0] - 2026-12-31
 
 ### Added: the management surface of contract 1.76 (AXIAM 1.9.0)
