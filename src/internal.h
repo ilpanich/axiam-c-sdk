@@ -539,12 +539,15 @@ struct axiam_client {
     int revocation_on;
     char **revocation_entries;
     size_t revocation_count;
-    time_t revocation_last_attempt;
     int revocation_poll_secs;
-    /* A testing seam: when non-NULL, called instead of a real fetch. Private,
-     * because a public hook on a security check is an attractive nuisance. */
-    int (*revocation_fetch_fn)(void *ctx, char **out_body);
-    void *revocation_fetch_ctx;
+    /* Contract 1.77: one fetch at a time, on a thread of its own; times are monotonic ms. */
+    pthread_cond_t revocation_cv;
+    pthread_t revocation_thread;
+    int revocation_joinable, revocation_flight, revocation_attempted, revocation_stopped;
+    int revocation_failures, revocation_reported;
+    double revocation_next_ms, revocation_flight_ms, revocation_good_ms, revocation_ttl_ms;
+    char *revocation_etag;
+    void *revocation_curl; /* the bundled transport's own handle for the feed */
 
     /* §16 retry. The seams are module-private on purpose: §16.1 forbids
      * raising the table, and a public knob for the jitter source or the sleep
@@ -613,6 +616,19 @@ int   axiam_curl_ctx_kex_group(void *ctx, char *buf, size_t buf_len);
  * need. Defined in revocation.c.
  */
 int axiam_revocation_is_revoked(axiam_client_t *c, const char *sid);
+
+/* Wait for a running fetch to end (tests). */
+void axiam_revocation_wait_idle(axiam_client_t *c);
+
+/* No further fetch; wait for the running one and release its handle. Called by close. */
+void axiam_revocation_stop(axiam_client_t *c);
+
+/* One anonymous GET of a public feed over the client's own HTTP stack. With the bundled
+ * transport it uses `*own_curl` (made on first use) so that it holds no request back, under
+ * `timeout_ms`; a caller's transport is called as it is. 0 when a response arrived. */
+int axiam_client_get_feed(axiam_client_t *c, void **own_curl, long timeout_ms, const char *path,
+                          const char *etag, axiam_http_response_t *resp);
+void axiam_curl_ctx_limit_timeout(void *ctx, long timeout_ms);
 
 /** Release the cached set. Called from axiam_client_free(). */
 void axiam_revocation_dispose(axiam_client_t *c);

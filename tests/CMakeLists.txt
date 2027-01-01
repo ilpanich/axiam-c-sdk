@@ -636,3 +636,6 @@ function(axiam_add_conformance_test name)
 endfunction()
 axiam_add_conformance_test(test_conformance_groups $<TARGET_OBJECTS:axiam_cjson>)
 axiam_add_conformance_test(test_conformance_reactor)
+
+axiam_add_conformance_test(test_conformance_guard)
+target_link_libraries(test_conformance_guard PRIVATE axiam_jwtfix)

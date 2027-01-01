@@ -31,6 +31,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   runs on a thread of its own and is not waited for past `timeout_ms`, so handlers must be safe
   to run beside one another. New, optional: `axiam_reactor_config_t.warn_fn` (recompile;
   zero the struct, as before).
+- **Revocation feed (contract 1.77, TA-43).** The feed is fetched in the background: one fetch
+  at a time, guards no longer wait for a poll (only for the first fetch, at most 5 s), the held
+  set ages out after the document's `ttl`, `ETag` and `Retry-After` are honoured, and repeated
+  failure is reported through the new `AXIAM_TELEMETRY_REVOCATION_FEED` event. A caller-supplied
+  transport is now also called from the SDK's fetch thread.
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.
 - CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
   the compilation database comes from the coverage job and is checked first.

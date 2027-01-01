@@ -813,9 +813,14 @@ axiam_client_enable_revocation_feed(client, AXIAM_REVOCATION_DEFAULT_POLL_SECS);
 
 **It is not a control, and every property follows from that.** It is off unless
 you make that call — every existing client is unchanged and never fetches the
-feed at all. It is never fetched on the request path once warm, and a feed that
-is *down* is not retried on every request either, because the interval is
-measured from the last *attempt*. And it **never fails closed**: an unreachable
+feed at all. It is fetched in the background, one fetch at a time, on a thread of the SDK's
+own: only the guards that arrive before the first attempt has ended wait for it, for at most
+5 s, and later ones are answered from the held set. A feed that is *down* is not retried on
+every request, because the interval is measured from the last *attempt*; the held set ages out
+after the document's `ttl`. The fetch uses the client's HTTP stack (custom CA, TLS 1.3 floor);
+a transport of your own is called from that thread and must bound its own time, since closing
+the client waits for it. Three failures in a row, and the next success, are reported to the
+telemetry hook once each (`AXIAM_TELEMETRY_REVOCATION_FEED`). And it **never fails closed**: an unreachable
 feed, a non-`200`, a body that does not parse, or an `alg` this build does not
 know all behave exactly as no feed at all — and specifically not as an empty
 list, which would assert that nothing has been revoked and is a guard silently

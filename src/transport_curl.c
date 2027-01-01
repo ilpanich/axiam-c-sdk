@@ -287,6 +287,11 @@ void *axiam_curl_ctx_new(const axiam_client_config_t *cfg) {
     return ctx;
 }
 
+void axiam_curl_ctx_limit_timeout(void *vctx, long timeout_ms) {
+    curl_ctx_t *ctx = vctx;
+    if (ctx->timeout_ms <= 0 || ctx->timeout_ms > timeout_ms) ctx->timeout_ms = timeout_ms;
+}
+
 void axiam_curl_ctx_free(void *vctx) {
     curl_ctx_t *ctx = vctx;
     if (!ctx) return;

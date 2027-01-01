@@ -239,7 +239,9 @@ static void test_a_failed_poll_keeps_the_previous_set(void) {
 
     /* Force the next check to refetch, and make that fetch fail. */
     g.feed_status = 500;
-    c->revocation_last_attempt = 0;
+    c->revocation_next_ms = 0;
+    TEST_ASSERT_EQUAL_INT(1, axiam_revocation_is_revoked(c, REVOKED_SID));
+    axiam_revocation_wait_idle(c); /* the fetch runs behind the request (contract 1.77) */
     TEST_ASSERT_EQUAL_INT(1, axiam_revocation_is_revoked(c, REVOKED_SID));
     TEST_ASSERT_EQUAL_INT(2, g.feed_calls);
 

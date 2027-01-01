@@ -47,6 +47,13 @@ axiam_client_t *axiam_client_new(const axiam_client_config_t *cfg, axiam_error_t
     pthread_mutex_init(&c->jwks_mtx, NULL);
     pthread_cond_init(&c->jwks_cond, NULL);
     pthread_mutex_init(&c->revocation_mtx, NULL);
+    {
+        pthread_condattr_t attr;
+        pthread_condattr_init(&attr);
+        pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+        pthread_cond_init(&c->revocation_cv, &attr);
+        pthread_condattr_destroy(&attr);
+    }
     /* §10.4 is off until a caller enables it; the interval is only read
      * once it is on, but a sane default keeps the field from being a
      * zero that would poll on every request if the flag ever moved. */
@@ -187,6 +194,8 @@ void axiam_client_close(axiam_client_t *client) {
      * deliberately outlives the client object — that is what lets a process
      * restart and resume — so a close() that logged out would silently end
      * every user's session on each deploy. */
+    /* The revocation feed's fetch uses the transport: it ends first. */
+    axiam_revocation_stop(client);
     if (client->curl_ctx) {
         axiam_curl_ctx_free(client->curl_ctx);
         client->curl_ctx = NULL;
@@ -239,6 +248,7 @@ void axiam_client_free(axiam_client_t *client) {
     free_scrubbed(client->flight_csrf);
     axiam_revocation_dispose(client);
     pthread_mutex_destroy(&client->revocation_mtx);
+    pthread_cond_destroy(&client->revocation_cv);
     pthread_mutex_destroy(&client->jwks_mtx);
     pthread_cond_destroy(&client->jwks_cond);
     pthread_mutex_destroy(&client->oidc_config_mtx);
@@ -660,6 +670,35 @@ int axiam_client_send_bare(axiam_client_t *c, const char *method, const char *ur
 
     int rc = c->transport(c->transport_ctx, &req, resp);
     axiam_kv_free(signal);
+    return rc;
+}
+
+int axiam_client_get_feed(axiam_client_t *c, void **own_curl, long timeout_ms, const char *path,
+                          const char *etag, axiam_http_response_t *resp) {
+    memset(resp, 0, sizeof(*resp));
+    char *url = build_url(c, path);
+    if (!url) return -1;
+    axiam_transport_fn transport = c->transport;
+    void *ctx = c->transport_ctx;
+    if (transport == axiam_curl_transport) {
+        if (!*own_curl) {
+            *own_curl = axiam_curl_ctx_new(c->cfg);
+            if (*own_curl) axiam_curl_ctx_limit_timeout(*own_curl, timeout_ms);
+        }
+        ctx = *own_curl;
+    }
+    /* No credential and no cookie: the document is public (§6.1 rule 11). */
+    axiam_kv_t *headers = build_headers(c, 0, 0, 1);
+    headers = axiam_kv_append(headers, "Cookie", "");
+    if (etag) headers = axiam_kv_append(headers, "If-None-Match", etag);
+    axiam_http_request_t req = {0};
+    req.method = "GET";
+    req.url = url;
+    req.headers = headers;
+    req.replayable = 1;
+    int rc = transport && (ctx || transport != axiam_curl_transport) ? transport(ctx, &req, resp) : -1;
+    axiam_kv_free(headers);
+    free(url);
     return rc;
 }
 

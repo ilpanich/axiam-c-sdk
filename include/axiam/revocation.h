@@ -73,6 +73,15 @@ extern "C" {
  * A deployment that does not publish the feed is not an error here — that is
  * discovered on the first poll, and behaves as no feed at all from then on.
  *
+ * **In the background** (contract 1.77). One fetch runs at a time, on a thread of the SDK's
+ * own. A guard that finds the set due starts it and is answered from the held set; only the
+ * guards that arrive before the first attempt has ended wait for it, for at most 5 s. With the
+ * bundled transport the fetch has its own handle and a 5 s timeout, and the client's CA, TLS
+ * floor and `https` rule. A transport of your own is called from that thread, beside other
+ * calls, and must bound its own time: closing the client waits for it. The held set ages out
+ * after the document's `ttl`, counted from the last good fetch. Three failures in a row and the
+ * next success are reported once each (AXIAM_TELEMETRY_REVOCATION_FEED).
+ *
  * @return 0 on success, -1 when @p client is NULL.
  */
 int axiam_client_enable_revocation_feed(axiam_client_t *client, int poll_interval_secs);
