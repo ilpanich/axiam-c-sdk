@@ -134,6 +134,43 @@ const char *axiam_mgmt_attribute_source_to_wire(axiam_mgmt_attribute_source_t va
     return "username";
 }
 
+int axiam_mgmt_audit_finding_kind_from_wire(const char *value, axiam_mgmt_audit_finding_kind_t *out) {
+    if (!value || !out) return -1;
+    if (strcmp(value, "row_changed") == 0) { *out = AXIAM_MGMT_AUDIT_FINDING_KIND_ROW_CHANGED; return 0; }
+    if (strcmp(value, "row_deleted") == 0) { *out = AXIAM_MGMT_AUDIT_FINDING_KIND_ROW_DELETED; return 0; }
+    if (strcmp(value, "row_inserted") == 0) { *out = AXIAM_MGMT_AUDIT_FINDING_KIND_ROW_INSERTED; return 0; }
+    if (strcmp(value, "batch_invalid") == 0) { *out = AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_INVALID; return 0; }
+    if (strcmp(value, "batch_unknown_key") == 0) { *out = AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_UNKNOWN_KEY; return 0; }
+    if (strcmp(value, "batch_missing") == 0) { *out = AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_MISSING; return 0; }
+    if (strcmp(value, "batch_chain_broken") == 0) { *out = AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_CHAIN_BROKEN; return 0; }
+    /*
+     * §27.11 rule 1: an unrecognised value decodes, it does not fail. Reporting it here
+     * would make the caller drop the whole record over one field it did not ask about. It
+     * is still never read as one of the KNOWN constants -- that would turn a new server
+     * state into a wrong one, and on this surface these values gate access.
+     */
+    *out = AXIAM_MGMT_AUDIT_FINDING_KIND_UNKNOWN;
+    return 0;
+}
+
+const char *axiam_mgmt_audit_finding_kind_to_wire(axiam_mgmt_audit_finding_kind_t value) {
+    switch (value) {
+        case AXIAM_MGMT_AUDIT_FINDING_KIND_ROW_CHANGED: return "row_changed";
+        case AXIAM_MGMT_AUDIT_FINDING_KIND_ROW_DELETED: return "row_deleted";
+        case AXIAM_MGMT_AUDIT_FINDING_KIND_ROW_INSERTED: return "row_inserted";
+        case AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_INVALID: return "batch_invalid";
+        case AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_UNKNOWN_KEY: return "batch_unknown_key";
+        case AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_MISSING: return "batch_missing";
+        case AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_CHAIN_BROKEN: return "batch_chain_broken";
+        /*
+         * The empty string, which no server value is. Never sent: every operation whose
+         * body can carry it refuses it locally first (_unsendable(), R-22).
+         */
+        case AXIAM_MGMT_AUDIT_FINDING_KIND_UNKNOWN: return "";
+    }
+    return "row_changed";
+}
+
 int axiam_mgmt_audit_outcome_from_wire(const char *value, axiam_mgmt_audit_outcome_t *out) {
     if (!value || !out) return -1;
     if (strcmp(value, "Success") == 0) { *out = AXIAM_MGMT_AUDIT_OUTCOME_SUCCESS; return 0; }
@@ -317,6 +354,7 @@ int axiam_mgmt_ciba_request_signing_alg_from_wire(const char *value, axiam_mgmt_
     if (strcmp(value, "PS256") == 0) { *out = AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_PS256; return 0; }
     if (strcmp(value, "ES256") == 0) { *out = AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_ES256; return 0; }
     if (strcmp(value, "EdDSA") == 0) { *out = AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_ED_DSA; return 0; }
+    if (strcmp(value, "ES384") == 0) { *out = AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_ES384; return 0; }
     /*
      * §27.11 rule 1: an unrecognised value decodes, it does not fail. Reporting it here
      * would make the caller drop the whole record over one field it did not ask about. It
@@ -332,6 +370,7 @@ const char *axiam_mgmt_ciba_request_signing_alg_to_wire(axiam_mgmt_ciba_request_
         case AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_PS256: return "PS256";
         case AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_ES256: return "ES256";
         case AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_ED_DSA: return "EdDSA";
+        case AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_ES384: return "ES384";
         /*
          * The empty string, which no server value is. Never sent: every operation whose
          * body can carry it refuses it locally first (_unsendable(), R-22).
@@ -647,6 +686,7 @@ int axiam_mgmt_notification_event_type_from_wire(const char *value, axiam_mgmt_n
     if (strcmp(value, "service_account_created") == 0) { *out = AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_SERVICE_ACCOUNT_CREATED; return 0; }
     if (strcmp(value, "service_account_deleted") == 0) { *out = AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_SERVICE_ACCOUNT_DELETED; return 0; }
     if (strcmp(value, "scim_delivery_failed") == 0) { *out = AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_SCIM_DELIVERY_FAILED; return 0; }
+    if (strcmp(value, "audit_signing_failed") == 0) { *out = AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_AUDIT_SIGNING_FAILED; return 0; }
     /*
      * §27.11 rule 1: an unrecognised value decodes, it does not fail. Reporting it here
      * would make the caller drop the whole record over one field it did not ask about. It
@@ -677,6 +717,7 @@ const char *axiam_mgmt_notification_event_type_to_wire(axiam_mgmt_notification_e
         case AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_SERVICE_ACCOUNT_CREATED: return "service_account_created";
         case AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_SERVICE_ACCOUNT_DELETED: return "service_account_deleted";
         case AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_SCIM_DELIVERY_FAILED: return "scim_delivery_failed";
+        case AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_AUDIT_SIGNING_FAILED: return "audit_signing_failed";
         /*
          * The empty string, which no server value is. Never sent: every operation whose
          * body can carry it refuses it locally first (_unsendable(), R-22).
@@ -1198,6 +1239,7 @@ int axiam_mgmt_template_kind_from_wire(const char *value, axiam_mgmt_template_ki
     if (strcmp(value, "federation_link_invitation") == 0) { *out = AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_LINK_INVITATION; return 0; }
     if (strcmp(value, "federation_unlinked") == 0) { *out = AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_UNLINKED; return 0; }
     if (strcmp(value, "password_changed") == 0) { *out = AXIAM_MGMT_TEMPLATE_KIND_PASSWORD_CHANGED; return 0; }
+    if (strcmp(value, "sign_in_factor_changed") == 0) { *out = AXIAM_MGMT_TEMPLATE_KIND_SIGN_IN_FACTOR_CHANGED; return 0; }
     /*
      * §27.11 rule 1: an unrecognised value decodes, it does not fail. Reporting it here
      * would make the caller drop the whole record over one field it did not ask about. It
@@ -1222,6 +1264,7 @@ const char *axiam_mgmt_template_kind_to_wire(axiam_mgmt_template_kind_t value) {
         case AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_LINK_INVITATION: return "federation_link_invitation";
         case AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_UNLINKED: return "federation_unlinked";
         case AXIAM_MGMT_TEMPLATE_KIND_PASSWORD_CHANGED: return "password_changed";
+        case AXIAM_MGMT_TEMPLATE_KIND_SIGN_IN_FACTOR_CHANGED: return "sign_in_factor_changed";
         /*
          * The empty string, which no server value is. Never sent: every operation whose
          * body can carry it refuses it locally first (_unsendable(), R-22).
@@ -1312,6 +1355,33 @@ const char *axiam_mgmt_tenant_status_to_wire(axiam_mgmt_tenant_status_t value) {
         case AXIAM_MGMT_TENANT_STATUS_UNKNOWN: return "";
     }
     return "Active";
+}
+
+int axiam_mgmt_token_signing_alg_from_wire(const char *value, axiam_mgmt_token_signing_alg_t *out) {
+    if (!value || !out) return -1;
+    if (strcmp(value, "EdDSA") == 0) { *out = AXIAM_MGMT_TOKEN_SIGNING_ALG_ED_DSA; return 0; }
+    if (strcmp(value, "ES384") == 0) { *out = AXIAM_MGMT_TOKEN_SIGNING_ALG_ES384; return 0; }
+    /*
+     * §27.11 rule 1: an unrecognised value decodes, it does not fail. Reporting it here
+     * would make the caller drop the whole record over one field it did not ask about. It
+     * is still never read as one of the KNOWN constants -- that would turn a new server
+     * state into a wrong one, and on this surface these values gate access.
+     */
+    *out = AXIAM_MGMT_TOKEN_SIGNING_ALG_UNKNOWN;
+    return 0;
+}
+
+const char *axiam_mgmt_token_signing_alg_to_wire(axiam_mgmt_token_signing_alg_t value) {
+    switch (value) {
+        case AXIAM_MGMT_TOKEN_SIGNING_ALG_ED_DSA: return "EdDSA";
+        case AXIAM_MGMT_TOKEN_SIGNING_ALG_ES384: return "ES384";
+        /*
+         * The empty string, which no server value is. Never sent: every operation whose
+         * body can carry it refuses it locally first (_unsendable(), R-22).
+         */
+        case AXIAM_MGMT_TOKEN_SIGNING_ALG_UNKNOWN: return "";
+    }
+    return "EdDSA";
 }
 
 int axiam_mgmt_unknown_aaguid_action_from_wire(const char *value, axiam_mgmt_unknown_aaguid_action_t *out) {
@@ -1478,8 +1548,14 @@ axiam_mgmt_assign_role_to_user_request_t *axiam_mgmt_assign_role_to_user_request
 cJSON *axiam_mgmt_assign_role_to_user_request_build(const axiam_mgmt_assign_role_to_user_request_t *value);
 axiam_mgmt_attribute_mapping_t *axiam_mgmt_attribute_mapping_parse(const cJSON *src);
 cJSON *axiam_mgmt_attribute_mapping_build(const axiam_mgmt_attribute_mapping_t *value);
+axiam_mgmt_audit_chain_head_t *axiam_mgmt_audit_chain_head_parse(const cJSON *src);
+cJSON *axiam_mgmt_audit_chain_head_build(const axiam_mgmt_audit_chain_head_t *value);
+axiam_mgmt_audit_finding_t *axiam_mgmt_audit_finding_parse(const cJSON *src);
+cJSON *axiam_mgmt_audit_finding_build(const axiam_mgmt_audit_finding_t *value);
 axiam_mgmt_audit_log_entry_t *axiam_mgmt_audit_log_entry_parse(const cJSON *src);
 cJSON *axiam_mgmt_audit_log_entry_build(const axiam_mgmt_audit_log_entry_t *value);
+axiam_mgmt_audit_verification_t *axiam_mgmt_audit_verification_parse(const cJSON *src);
+cJSON *axiam_mgmt_audit_verification_build(const axiam_mgmt_audit_verification_t *value);
 axiam_mgmt_bind_certificate_t *axiam_mgmt_bind_certificate_parse(const cJSON *src);
 cJSON *axiam_mgmt_bind_certificate_build(const axiam_mgmt_bind_certificate_t *value);
 axiam_mgmt_ca_certificate_t *axiam_mgmt_ca_certificate_parse(const cJSON *src);
@@ -1564,6 +1640,8 @@ axiam_mgmt_encrypt_request_t *axiam_mgmt_encrypt_request_parse(const cJSON *src)
 cJSON *axiam_mgmt_encrypt_request_build(const axiam_mgmt_encrypt_request_t *value);
 axiam_mgmt_encrypted_export_t *axiam_mgmt_encrypted_export_parse(const cJSON *src);
 cJSON *axiam_mgmt_encrypted_export_build(const axiam_mgmt_encrypted_export_t *value);
+axiam_mgmt_factor_proof_t *axiam_mgmt_factor_proof_parse(const cJSON *src);
+cJSON *axiam_mgmt_factor_proof_build(const axiam_mgmt_factor_proof_t *value);
 axiam_mgmt_federation_config_response_t *axiam_mgmt_federation_config_response_parse(const cJSON *src);
 cJSON *axiam_mgmt_federation_config_response_build(const axiam_mgmt_federation_config_response_t *value);
 axiam_mgmt_federation_link_invitation_response_t *axiam_mgmt_federation_link_invitation_response_parse(const cJSON *src);
@@ -2371,6 +2449,91 @@ cJSON *axiam_mgmt_attribute_mapping_build(const axiam_mgmt_attribute_mapping_t *
     return obj;
 }
 
+void axiam_mgmt_audit_chain_head_free(axiam_mgmt_audit_chain_head_t *value) {
+    if (!value) return;
+    free(value->digest);
+    free(value->signed_at);
+    free(value);
+}
+
+axiam_mgmt_audit_chain_head_t *axiam_mgmt_audit_chain_head_parse(const cJSON *src) {
+    if (!cJSON_IsObject(src)) return NULL;
+    axiam_mgmt_audit_chain_head_t *out = (axiam_mgmt_audit_chain_head_t *) calloc(1, sizeof(*out));
+    if (!out) return NULL;
+    const cJSON *item;
+    (void) item;
+    item = cJSON_GetObjectItemCaseSensitive(src, "digest");
+    if (cJSON_IsString(item)) out->digest = axiam_strdup0(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "sequence");
+    if (cJSON_IsNumber(item)) { out->sequence = axiam_long_from_number(item->valuedouble);
+    }
+    item = cJSON_GetObjectItemCaseSensitive(src, "signed_at");
+    if (cJSON_IsString(item)) out->signed_at = axiam_strdup0(item->valuestring);
+    return out;
+}
+
+cJSON *axiam_mgmt_audit_chain_head_build(const axiam_mgmt_audit_chain_head_t *value) {
+    if (!value) return NULL;
+    cJSON *obj = cJSON_CreateObject();
+    if (!obj) return NULL;
+    if (value->digest) {
+        cJSON_AddStringToObject(obj, "digest", value->digest);
+    }
+    if (1) {
+        cJSON_AddNumberToObject(obj, "sequence", (double) value->sequence);
+    }
+    if (value->signed_at) {
+        cJSON_AddStringToObject(obj, "signed_at", value->signed_at);
+    }
+    return obj;
+}
+
+void axiam_mgmt_audit_finding_free(axiam_mgmt_audit_finding_t *value) {
+    if (!value) return;
+    free(value->row_id);
+    free(value->timestamp);
+    free(value);
+}
+
+axiam_mgmt_audit_finding_t *axiam_mgmt_audit_finding_parse(const cJSON *src) {
+    if (!cJSON_IsObject(src)) return NULL;
+    axiam_mgmt_audit_finding_t *out = (axiam_mgmt_audit_finding_t *) calloc(1, sizeof(*out));
+    if (!out) return NULL;
+    const cJSON *item;
+    (void) item;
+    item = cJSON_GetObjectItemCaseSensitive(src, "kind");
+    if (cJSON_IsString(item) && axiam_mgmt_audit_finding_kind_from_wire(item->valuestring, &out->kind) == 0) {
+        (void) 0;
+    }
+    item = cJSON_GetObjectItemCaseSensitive(src, "row_id");
+    if (cJSON_IsString(item)) out->row_id = axiam_strdup0(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "sequence");
+    if (cJSON_IsNumber(item)) { out->sequence = axiam_long_from_number(item->valuedouble);
+        out->has_sequence = 1; }
+    item = cJSON_GetObjectItemCaseSensitive(src, "timestamp");
+    if (cJSON_IsString(item)) out->timestamp = axiam_strdup0(item->valuestring);
+    return out;
+}
+
+cJSON *axiam_mgmt_audit_finding_build(const axiam_mgmt_audit_finding_t *value) {
+    if (!value) return NULL;
+    cJSON *obj = cJSON_CreateObject();
+    if (!obj) return NULL;
+    if (1) {
+        cJSON_AddStringToObject(obj, "kind", axiam_mgmt_audit_finding_kind_to_wire(value->kind));
+    }
+    if (value->row_id) {
+        cJSON_AddStringToObject(obj, "row_id", value->row_id);
+    }
+    if (value->has_sequence) {
+        cJSON_AddNumberToObject(obj, "sequence", (double) value->sequence);
+    }
+    if (value->timestamp) {
+        cJSON_AddStringToObject(obj, "timestamp", value->timestamp);
+    }
+    return obj;
+}
+
 void axiam_mgmt_audit_log_entry_free(axiam_mgmt_audit_log_entry_t *value) {
     if (!value) return;
     free(value->action);
@@ -2457,6 +2620,98 @@ cJSON *axiam_mgmt_audit_log_entry_build(const axiam_mgmt_audit_log_entry_t *valu
     }
     if (value->timestamp) {
         cJSON_AddStringToObject(obj, "timestamp", value->timestamp);
+    }
+    return obj;
+}
+
+void axiam_mgmt_audit_verification_free(axiam_mgmt_audit_verification_t *value) {
+    if (!value) return;
+    if (value->findings) {
+        for (size_t i = 0; i < value->findings_count; i++) axiam_mgmt_audit_finding_free(value->findings[i]);
+        free(value->findings);
+    }
+    axiam_mgmt_audit_chain_head_free(value->head);
+    free(value->next_cursor);
+    free(value->oldest_pending_at);
+    free(value);
+}
+
+axiam_mgmt_audit_verification_t *axiam_mgmt_audit_verification_parse(const cJSON *src) {
+    if (!cJSON_IsObject(src)) return NULL;
+    axiam_mgmt_audit_verification_t *out = (axiam_mgmt_audit_verification_t *) calloc(1, sizeof(*out));
+    if (!out) return NULL;
+    const cJSON *item;
+    (void) item;
+    item = cJSON_GetObjectItemCaseSensitive(src, "batches_verified");
+    if (cJSON_IsNumber(item)) { out->batches_verified = axiam_long_from_number(item->valuedouble);
+    }
+    item = cJSON_GetObjectItemCaseSensitive(src, "findings");
+    if (cJSON_IsArray(item)) {
+        size_t n = (size_t) cJSON_GetArraySize(item);
+        out->findings = (axiam_mgmt_audit_finding_t **) calloc(n ? n : 1, sizeof(axiam_mgmt_audit_finding_t *));
+        if (!out->findings) { axiam_mgmt_audit_verification_free(out); return NULL; }
+        for (size_t i = 0; i < n; i++) {
+            const cJSON *e = cJSON_GetArrayItem(item, (int) i);
+            if (cJSON_IsObject(e)) out->findings[i] = axiam_mgmt_audit_finding_parse(e);
+        }
+        out->findings_count = n;
+    }
+    item = cJSON_GetObjectItemCaseSensitive(src, "head");
+    if (cJSON_IsObject(item)) out->head = axiam_mgmt_audit_chain_head_parse(item);
+    item = cJSON_GetObjectItemCaseSensitive(src, "next_cursor");
+    if (cJSON_IsString(item)) out->next_cursor = axiam_strdup0(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "oldest_pending_at");
+    if (cJSON_IsString(item)) out->oldest_pending_at = axiam_strdup0(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "rows_aged_out");
+    if (cJSON_IsNumber(item)) { out->rows_aged_out = axiam_long_from_number(item->valuedouble);
+    }
+    item = cJSON_GetObjectItemCaseSensitive(src, "rows_pending");
+    if (cJSON_IsNumber(item)) { out->rows_pending = axiam_long_from_number(item->valuedouble);
+    }
+    item = cJSON_GetObjectItemCaseSensitive(src, "rows_verified");
+    if (cJSON_IsNumber(item)) { out->rows_verified = axiam_long_from_number(item->valuedouble);
+    }
+    item = cJSON_GetObjectItemCaseSensitive(src, "signing_enabled");
+    if (cJSON_IsBool(item)) { out->signing_enabled = cJSON_IsTrue(item) ? 1 : 0;
+    }
+    return out;
+}
+
+cJSON *axiam_mgmt_audit_verification_build(const axiam_mgmt_audit_verification_t *value) {
+    if (!value) return NULL;
+    cJSON *obj = cJSON_CreateObject();
+    if (!obj) return NULL;
+    if (1) {
+        cJSON_AddNumberToObject(obj, "batches_verified", (double) value->batches_verified);
+    }
+    if (value->findings) {
+        cJSON *arr = cJSON_AddArrayToObject(obj, "findings");
+        for (size_t i = 0; arr && i < value->findings_count; i++) {
+            cJSON *sub = axiam_mgmt_audit_finding_build(value->findings[i]);
+            if (sub && !cJSON_AddItemToArray(arr, sub)) cJSON_Delete(sub);
+        }
+    }
+    if (value->head) {
+        cJSON *sub = axiam_mgmt_audit_chain_head_build(value->head);
+        if (sub && !cJSON_AddItemToObject(obj, "head", sub)) cJSON_Delete(sub);
+    }
+    if (value->next_cursor) {
+        cJSON_AddStringToObject(obj, "next_cursor", value->next_cursor);
+    }
+    if (value->oldest_pending_at) {
+        cJSON_AddStringToObject(obj, "oldest_pending_at", value->oldest_pending_at);
+    }
+    if (1) {
+        cJSON_AddNumberToObject(obj, "rows_aged_out", (double) value->rows_aged_out);
+    }
+    if (1) {
+        cJSON_AddNumberToObject(obj, "rows_pending", (double) value->rows_pending);
+    }
+    if (1) {
+        cJSON_AddNumberToObject(obj, "rows_verified", (double) value->rows_verified);
+    }
+    if (1) {
+        cJSON_AddBoolToObject(obj, "signing_enabled", value->signing_enabled);
     }
     return obj;
 }
@@ -3214,6 +3469,11 @@ void axiam_mgmt_create_federation_config_request_free(axiam_mgmt_create_federati
     free(value->button_icon);
     free(value->client_id);
     axiam_sensitive_free(value->client_secret);
+    if (value->extra_acs_urls) {
+        for (size_t i = 0; i < value->extra_acs_urls_count; i++) free(value->extra_acs_urls[i]);
+        free(value->extra_acs_urls);
+    }
+    free(value->idp_entity_id);
     free(value->idp_metadata_signing_cert_pem);
     free(value->idp_signing_cert_pem);
     free(value->metadata_url);
@@ -3280,6 +3540,19 @@ axiam_mgmt_create_federation_config_request_t *axiam_mgmt_create_federation_conf
     if (cJSON_IsString(item)) out->client_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "client_secret");
     if (cJSON_IsString(item)) out->client_secret = axiam_sensitive_new(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "extra_acs_urls");
+    if (cJSON_IsArray(item)) {
+        size_t n = (size_t) cJSON_GetArraySize(item);
+        out->extra_acs_urls = (char **) calloc(n ? n : 1, sizeof(char *));
+        if (!out->extra_acs_urls) { axiam_mgmt_create_federation_config_request_free(out); return NULL; }
+        for (size_t i = 0; i < n; i++) {
+            const cJSON *e = cJSON_GetArrayItem(item, (int) i);
+            if (cJSON_IsString(e)) out->extra_acs_urls[i] = axiam_strdup0(e->valuestring);
+        }
+        out->extra_acs_urls_count = n;
+    }
+    item = cJSON_GetObjectItemCaseSensitive(src, "idp_entity_id");
+    if (cJSON_IsString(item)) out->idp_entity_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "idp_metadata_signing_cert_pem");
     if (cJSON_IsString(item)) out->idp_metadata_signing_cert_pem = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "idp_signing_cert_pem");
@@ -3363,6 +3636,14 @@ cJSON *axiam_mgmt_create_federation_config_request_build(const axiam_mgmt_create
     }
     if (value->client_secret) {
         cJSON_AddStringToObject(obj, "client_secret", axiam_sensitive_reveal(value->client_secret));
+    }
+    if (value->extra_acs_urls) {
+        cJSON *arr = cJSON_AddArrayToObject(obj, "extra_acs_urls");
+        for (size_t i = 0; arr && i < value->extra_acs_urls_count; i++)
+            cJSON_AddItemToArray(arr, cJSON_CreateString(value->extra_acs_urls[i]));
+    }
+    if (value->idp_entity_id) {
+        cJSON_AddStringToObject(obj, "idp_entity_id", value->idp_entity_id);
     }
     if (value->idp_metadata_signing_cert_pem) {
         cJSON_AddStringToObject(obj, "idp_metadata_signing_cert_pem", value->idp_metadata_signing_cert_pem);
@@ -3725,6 +4006,7 @@ void axiam_mgmt_create_o_auth2_client_request_free(axiam_mgmt_create_o_auth2_cli
         for (size_t i = 0; i < value->grant_types_count; i++) free(value->grant_types[i]);
         free(value->grant_types);
     }
+    free(value->id_token_signed_response_alg);
     free(value->jwks);
     free(value->jwks_uri);
     free(value->name);
@@ -3804,6 +4086,8 @@ axiam_mgmt_create_o_auth2_client_request_t *axiam_mgmt_create_o_auth2_client_req
         }
         out->grant_types_count = n;
     }
+    item = cJSON_GetObjectItemCaseSensitive(src, "id_token_signed_response_alg");
+    if (cJSON_IsString(item)) out->id_token_signed_response_alg = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "jwks");
     if (cJSON_IsString(item)) out->jwks = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "jwks_uri");
@@ -3920,6 +4204,9 @@ cJSON *axiam_mgmt_create_o_auth2_client_request_build(const axiam_mgmt_create_o_
         cJSON *arr = cJSON_AddArrayToObject(obj, "grant_types");
         for (size_t i = 0; arr && i < value->grant_types_count; i++)
             cJSON_AddItemToArray(arr, cJSON_CreateString(value->grant_types[i]));
+    }
+    if (value->id_token_signed_response_alg) {
+        cJSON_AddStringToObject(obj, "id_token_signed_response_alg", value->id_token_signed_response_alg);
     }
     if (value->jwks) {
         cJSON_AddStringToObject(obj, "jwks", value->jwks);
@@ -5284,6 +5571,46 @@ cJSON *axiam_mgmt_encrypted_export_build(const axiam_mgmt_encrypted_export_t *va
     return obj;
 }
 
+void axiam_mgmt_factor_proof_free(axiam_mgmt_factor_proof_t *value) {
+    if (!value) return;
+    free(value->response);
+    axiam_sensitive_free(value->state_token);
+    axiam_sensitive_free(value->totp_code);
+    free(value);
+}
+
+axiam_mgmt_factor_proof_t *axiam_mgmt_factor_proof_parse(const cJSON *src) {
+    if (!cJSON_IsObject(src)) return NULL;
+    axiam_mgmt_factor_proof_t *out = (axiam_mgmt_factor_proof_t *) calloc(1, sizeof(*out));
+    if (!out) return NULL;
+    const cJSON *item;
+    (void) item;
+    item = cJSON_GetObjectItemCaseSensitive(src, "response");
+    if (item) out->response = cJSON_PrintUnformatted(item);
+    item = cJSON_GetObjectItemCaseSensitive(src, "state_token");
+    if (cJSON_IsString(item)) out->state_token = axiam_sensitive_new(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "totp_code");
+    if (cJSON_IsString(item)) out->totp_code = axiam_sensitive_new(item->valuestring);
+    return out;
+}
+
+cJSON *axiam_mgmt_factor_proof_build(const axiam_mgmt_factor_proof_t *value) {
+    if (!value) return NULL;
+    cJSON *obj = cJSON_CreateObject();
+    if (!obj) return NULL;
+    if (value->response) {
+        cJSON *sub = cJSON_Parse(value->response);
+        if (sub && !cJSON_AddItemToObject(obj, "response", sub)) cJSON_Delete(sub);
+    }
+    if (value->state_token) {
+        cJSON_AddStringToObject(obj, "state_token", axiam_sensitive_reveal(value->state_token));
+    }
+    if (value->totp_code) {
+        cJSON_AddStringToObject(obj, "totp_code", axiam_sensitive_reveal(value->totp_code));
+    }
+    return obj;
+}
+
 void axiam_mgmt_federation_config_response_free(axiam_mgmt_federation_config_response_t *value) {
     if (!value) return;
     if (value->allowed_algorithms) {
@@ -5305,7 +5632,12 @@ void axiam_mgmt_federation_config_response_free(axiam_mgmt_federation_config_res
         for (size_t i = 0; i < value->effective_scopes_count; i++) free(value->effective_scopes[i]);
         free(value->effective_scopes);
     }
+    if (value->extra_acs_urls) {
+        for (size_t i = 0; i < value->extra_acs_urls_count; i++) free(value->extra_acs_urls[i]);
+        free(value->extra_acs_urls);
+    }
     free(value->id);
+    free(value->idp_entity_id);
     free(value->idp_metadata_signing_cert_pem);
     free(value->metadata_url);
     axiam_mgmt_native_login_trust_response_free(value->native_login);
@@ -5387,11 +5719,27 @@ axiam_mgmt_federation_config_response_t *axiam_mgmt_federation_config_response_p
     item = cJSON_GetObjectItemCaseSensitive(src, "enabled");
     if (cJSON_IsBool(item)) { out->enabled = cJSON_IsTrue(item) ? 1 : 0;
     }
+    item = cJSON_GetObjectItemCaseSensitive(src, "enforce_idp_issuer");
+    if (cJSON_IsBool(item)) { out->enforce_idp_issuer = cJSON_IsTrue(item) ? 1 : 0;
+    }
+    item = cJSON_GetObjectItemCaseSensitive(src, "extra_acs_urls");
+    if (cJSON_IsArray(item)) {
+        size_t n = (size_t) cJSON_GetArraySize(item);
+        out->extra_acs_urls = (char **) calloc(n ? n : 1, sizeof(char *));
+        if (!out->extra_acs_urls) { axiam_mgmt_federation_config_response_free(out); return NULL; }
+        for (size_t i = 0; i < n; i++) {
+            const cJSON *e = cJSON_GetArrayItem(item, (int) i);
+            if (cJSON_IsString(e)) out->extra_acs_urls[i] = axiam_strdup0(e->valuestring);
+        }
+        out->extra_acs_urls_count = n;
+    }
     item = cJSON_GetObjectItemCaseSensitive(src, "has_bundled_mark");
     if (cJSON_IsBool(item)) { out->has_bundled_mark = cJSON_IsTrue(item) ? 1 : 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "id");
     if (cJSON_IsString(item)) out->id = axiam_strdup0(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "idp_entity_id");
+    if (cJSON_IsString(item)) out->idp_entity_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "idp_metadata_signing_cert_pem");
     if (cJSON_IsString(item)) out->idp_metadata_signing_cert_pem = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "manages_accounts");
@@ -5425,6 +5773,12 @@ axiam_mgmt_federation_config_response_t *axiam_mgmt_federation_config_response_p
             if (cJSON_IsString(e)) out->scopes[i] = axiam_strdup0(e->valuestring);
         }
         out->scopes_count = n;
+    }
+    item = cJSON_GetObjectItemCaseSensitive(src, "shared_callback_url");
+    if (cJSON_IsBool(item)) { out->shared_callback_url = cJSON_IsTrue(item) ? 1 : 0;
+    }
+    item = cJSON_GetObjectItemCaseSensitive(src, "shared_callback_url_available");
+    if (cJSON_IsBool(item)) { out->shared_callback_url_available = cJSON_IsTrue(item) ? 1 : 0;
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "tenant_id");
     if (cJSON_IsString(item)) out->tenant_id = axiam_strdup0(item->valuestring);
@@ -5490,10 +5844,21 @@ cJSON *axiam_mgmt_federation_config_response_build(const axiam_mgmt_federation_c
         cJSON_AddBoolToObject(obj, "enabled", value->enabled);
     }
     if (1) {
+        cJSON_AddBoolToObject(obj, "enforce_idp_issuer", value->enforce_idp_issuer);
+    }
+    if (value->extra_acs_urls) {
+        cJSON *arr = cJSON_AddArrayToObject(obj, "extra_acs_urls");
+        for (size_t i = 0; arr && i < value->extra_acs_urls_count; i++)
+            cJSON_AddItemToArray(arr, cJSON_CreateString(value->extra_acs_urls[i]));
+    }
+    if (1) {
         cJSON_AddBoolToObject(obj, "has_bundled_mark", value->has_bundled_mark);
     }
     if (value->id) {
         cJSON_AddStringToObject(obj, "id", value->id);
+    }
+    if (value->idp_entity_id) {
+        cJSON_AddStringToObject(obj, "idp_entity_id", value->idp_entity_id);
     }
     if (value->idp_metadata_signing_cert_pem) {
         cJSON_AddStringToObject(obj, "idp_metadata_signing_cert_pem", value->idp_metadata_signing_cert_pem);
@@ -5530,6 +5895,12 @@ cJSON *axiam_mgmt_federation_config_response_build(const axiam_mgmt_federation_c
         cJSON *arr = cJSON_AddArrayToObject(obj, "scopes");
         for (size_t i = 0; arr && i < value->scopes_count; i++)
             cJSON_AddItemToArray(arr, cJSON_CreateString(value->scopes[i]));
+    }
+    if (1) {
+        cJSON_AddBoolToObject(obj, "shared_callback_url", value->shared_callback_url);
+    }
+    if (1) {
+        cJSON_AddBoolToObject(obj, "shared_callback_url_available", value->shared_callback_url_available);
     }
     if (value->tenant_id) {
         cJSON_AddStringToObject(obj, "tenant_id", value->tenant_id);
@@ -6057,6 +6428,7 @@ cJSON *axiam_mgmt_grant_permission_request_build(const axiam_mgmt_grant_permissi
 void axiam_mgmt_grant_scope_consent_free(axiam_mgmt_grant_scope_consent_t *value) {
     if (!value) return;
     free(value->client_id);
+    free(value->resource);
     if (value->scopes) {
         for (size_t i = 0; i < value->scopes_count; i++) free(value->scopes[i]);
         free(value->scopes);
@@ -6072,6 +6444,8 @@ axiam_mgmt_grant_scope_consent_t *axiam_mgmt_grant_scope_consent_parse(const cJS
     (void) item;
     item = cJSON_GetObjectItemCaseSensitive(src, "client_id");
     if (cJSON_IsString(item)) out->client_id = axiam_strdup0(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "resource");
+    if (cJSON_IsString(item)) out->resource = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "scopes");
     if (cJSON_IsArray(item)) {
         size_t n = (size_t) cJSON_GetArraySize(item);
@@ -6092,6 +6466,9 @@ cJSON *axiam_mgmt_grant_scope_consent_build(const axiam_mgmt_grant_scope_consent
     if (!obj) return NULL;
     if (value->client_id) {
         cJSON_AddStringToObject(obj, "client_id", value->client_id);
+    }
+    if (value->resource) {
+        cJSON_AddStringToObject(obj, "resource", value->resource);
     }
     if (value->scopes) {
         cJSON *arr = cJSON_AddArrayToObject(obj, "scopes");
@@ -7509,6 +7886,10 @@ axiam_mgmt_o_auth2_client_response_t *axiam_mgmt_o_auth2_client_response_parse(c
     }
     item = cJSON_GetObjectItemCaseSensitive(src, "id");
     if (cJSON_IsString(item)) out->id = axiam_strdup0(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "id_token_signed_response_alg");
+    if (cJSON_IsString(item) && axiam_mgmt_token_signing_alg_from_wire(item->valuestring, &out->id_token_signed_response_alg) == 0) {
+        out->has_id_token_signed_response_alg = 1;
+    }
     item = cJSON_GetObjectItemCaseSensitive(src, "jwks");
     if (cJSON_IsString(item)) out->jwks = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "jwks_uri");
@@ -7628,6 +8009,9 @@ cJSON *axiam_mgmt_o_auth2_client_response_build(const axiam_mgmt_o_auth2_client_
     if (value->id) {
         cJSON_AddStringToObject(obj, "id", value->id);
     }
+    if (value->has_id_token_signed_response_alg) {
+        cJSON_AddStringToObject(obj, "id_token_signed_response_alg", axiam_mgmt_token_signing_alg_to_wire(value->id_token_signed_response_alg));
+    }
     if (value->jwks) {
         cJSON_AddStringToObject(obj, "jwks", value->jwks);
     }
@@ -7720,6 +8104,7 @@ void axiam_mgmt_oidc_authorize_request_free(axiam_mgmt_oidc_authorize_request_t 
     if (!value) return;
     free(value->config_id);
     axiam_sensitive_free(value->current_password);
+    axiam_mgmt_factor_proof_free(value->factor_proof);
     free(value->nonce);
     free(value->redirect_uri);
     free(value->state);
@@ -7736,6 +8121,8 @@ axiam_mgmt_oidc_authorize_request_t *axiam_mgmt_oidc_authorize_request_parse(con
     if (cJSON_IsString(item)) out->config_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "current_password");
     if (cJSON_IsString(item)) out->current_password = axiam_sensitive_new(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "factor_proof");
+    if (cJSON_IsObject(item)) out->factor_proof = axiam_mgmt_factor_proof_parse(item);
     item = cJSON_GetObjectItemCaseSensitive(src, "nonce");
     if (cJSON_IsString(item)) out->nonce = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "redirect_uri");
@@ -7754,6 +8141,10 @@ cJSON *axiam_mgmt_oidc_authorize_request_build(const axiam_mgmt_oidc_authorize_r
     }
     if (value->current_password) {
         cJSON_AddStringToObject(obj, "current_password", axiam_sensitive_reveal(value->current_password));
+    }
+    if (value->factor_proof) {
+        cJSON *sub = axiam_mgmt_factor_proof_build(value->factor_proof);
+        if (sub && !cJSON_AddItemToObject(obj, "factor_proof", sub)) cJSON_Delete(sub);
     }
     if (value->nonce) {
         cJSON_AddStringToObject(obj, "nonce", value->nonce);
@@ -7802,8 +8193,10 @@ cJSON *axiam_mgmt_oidc_authorize_response_build(const axiam_mgmt_oidc_authorize_
 
 void axiam_mgmt_oidc_callback_request_free(axiam_mgmt_oidc_callback_request_t *value) {
     if (!value) return;
+    free(value->callback_config_id);
     free(value->code);
     free(value->config_id);
+    free(value->iss);
     free(value->nonce);
     free(value->redirect_uri);
     free(value->state);
@@ -7816,10 +8209,14 @@ axiam_mgmt_oidc_callback_request_t *axiam_mgmt_oidc_callback_request_parse(const
     if (!out) return NULL;
     const cJSON *item;
     (void) item;
+    item = cJSON_GetObjectItemCaseSensitive(src, "callback_config_id");
+    if (cJSON_IsString(item)) out->callback_config_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "code");
     if (cJSON_IsString(item)) out->code = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "config_id");
     if (cJSON_IsString(item)) out->config_id = axiam_strdup0(item->valuestring);
+    item = cJSON_GetObjectItemCaseSensitive(src, "iss");
+    if (cJSON_IsString(item)) out->iss = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "nonce");
     if (cJSON_IsString(item)) out->nonce = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "redirect_uri");
@@ -7833,11 +8230,17 @@ cJSON *axiam_mgmt_oidc_callback_request_build(const axiam_mgmt_oidc_callback_req
     if (!value) return NULL;
     cJSON *obj = cJSON_CreateObject();
     if (!obj) return NULL;
+    if (value->callback_config_id) {
+        cJSON_AddStringToObject(obj, "callback_config_id", value->callback_config_id);
+    }
     if (value->code) {
         cJSON_AddStringToObject(obj, "code", value->code);
     }
     if (value->config_id) {
         cJSON_AddStringToObject(obj, "config_id", value->config_id);
+    }
+    if (value->iss) {
+        cJSON_AddStringToObject(obj, "iss", value->iss);
     }
     if (value->nonce) {
         cJSON_AddStringToObject(obj, "nonce", value->nonce);
@@ -13123,6 +13526,11 @@ void axiam_mgmt_update_federation_config_request_free(axiam_mgmt_update_federati
     free(value->button_icon);
     free(value->client_id);
     axiam_sensitive_free(value->client_secret);
+    if (value->extra_acs_urls) {
+        for (size_t i = 0; i < value->extra_acs_urls_count; i++) free(value->extra_acs_urls[i]);
+        free(value->extra_acs_urls);
+    }
+    free(value->idp_entity_id);
     free(value->idp_metadata_signing_cert_pem);
     free(value->idp_signing_cert_pem);
     free(value->metadata_url);
@@ -13194,6 +13602,22 @@ axiam_mgmt_update_federation_config_request_t *axiam_mgmt_update_federation_conf
     item = cJSON_GetObjectItemCaseSensitive(src, "enabled");
     if (cJSON_IsBool(item)) { out->enabled = cJSON_IsTrue(item) ? 1 : 0;
         out->has_enabled = 1; }
+    item = cJSON_GetObjectItemCaseSensitive(src, "enforce_idp_issuer");
+    if (cJSON_IsBool(item)) { out->enforce_idp_issuer = cJSON_IsTrue(item) ? 1 : 0;
+        out->has_enforce_idp_issuer = 1; }
+    item = cJSON_GetObjectItemCaseSensitive(src, "extra_acs_urls");
+    if (cJSON_IsArray(item)) {
+        size_t n = (size_t) cJSON_GetArraySize(item);
+        out->extra_acs_urls = (char **) calloc(n ? n : 1, sizeof(char *));
+        if (!out->extra_acs_urls) { axiam_mgmt_update_federation_config_request_free(out); return NULL; }
+        for (size_t i = 0; i < n; i++) {
+            const cJSON *e = cJSON_GetArrayItem(item, (int) i);
+            if (cJSON_IsString(e)) out->extra_acs_urls[i] = axiam_strdup0(e->valuestring);
+        }
+        out->extra_acs_urls_count = n;
+    }
+    item = cJSON_GetObjectItemCaseSensitive(src, "idp_entity_id");
+    if (cJSON_IsString(item)) out->idp_entity_id = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "idp_metadata_signing_cert_pem");
     if (cJSON_IsString(item)) { out->idp_metadata_signing_cert_pem = axiam_strdup0(item->valuestring); out->has_idp_metadata_signing_cert_pem = 1; }
     else if (cJSON_IsNull(item)) out->has_idp_metadata_signing_cert_pem = 1;
@@ -13227,6 +13651,9 @@ axiam_mgmt_update_federation_config_request_t *axiam_mgmt_update_federation_conf
         }
         out->scopes_count = n;
     }
+    item = cJSON_GetObjectItemCaseSensitive(src, "shared_callback_url");
+    if (cJSON_IsBool(item)) { out->shared_callback_url = cJSON_IsTrue(item) ? 1 : 0;
+        out->has_shared_callback_url = 1; }
     item = cJSON_GetObjectItemCaseSensitive(src, "token_endpoint");
     if (cJSON_IsString(item)) { out->token_endpoint = axiam_strdup0(item->valuestring); out->has_token_endpoint = 1; }
     else if (cJSON_IsNull(item)) out->has_token_endpoint = 1;
@@ -13291,6 +13718,17 @@ cJSON *axiam_mgmt_update_federation_config_request_build(const axiam_mgmt_update
     if (value->has_enabled) {
         cJSON_AddBoolToObject(obj, "enabled", value->enabled);
     }
+    if (value->has_enforce_idp_issuer) {
+        cJSON_AddBoolToObject(obj, "enforce_idp_issuer", value->enforce_idp_issuer);
+    }
+    if (value->extra_acs_urls) {
+        cJSON *arr = cJSON_AddArrayToObject(obj, "extra_acs_urls");
+        for (size_t i = 0; arr && i < value->extra_acs_urls_count; i++)
+            cJSON_AddItemToArray(arr, cJSON_CreateString(value->extra_acs_urls[i]));
+    }
+    if (value->idp_entity_id) {
+        cJSON_AddStringToObject(obj, "idp_entity_id", value->idp_entity_id);
+    }
     if (value->idp_metadata_signing_cert_pem) {
         cJSON_AddStringToObject(obj, "idp_metadata_signing_cert_pem", value->idp_metadata_signing_cert_pem);
     } else if (value->has_idp_metadata_signing_cert_pem) {
@@ -13328,6 +13766,9 @@ cJSON *axiam_mgmt_update_federation_config_request_build(const axiam_mgmt_update
         cJSON *arr = cJSON_AddArrayToObject(obj, "scopes");
         for (size_t i = 0; arr && i < value->scopes_count; i++)
             cJSON_AddItemToArray(arr, cJSON_CreateString(value->scopes[i]));
+    }
+    if (value->has_shared_callback_url) {
+        cJSON_AddBoolToObject(obj, "shared_callback_url", value->shared_callback_url);
     }
     if (value->token_endpoint) {
         cJSON_AddStringToObject(obj, "token_endpoint", value->token_endpoint);
@@ -13473,6 +13914,7 @@ void axiam_mgmt_update_o_auth2_client_request_free(axiam_mgmt_update_o_auth2_cli
         for (size_t i = 0; i < value->grant_types_count; i++) free(value->grant_types[i]);
         free(value->grant_types);
     }
+    free(value->id_token_signed_response_alg);
     free(value->jwks);
     free(value->jwks_uri);
     free(value->name);
@@ -13552,6 +13994,8 @@ axiam_mgmt_update_o_auth2_client_request_t *axiam_mgmt_update_o_auth2_client_req
         }
         out->grant_types_count = n;
     }
+    item = cJSON_GetObjectItemCaseSensitive(src, "id_token_signed_response_alg");
+    if (cJSON_IsString(item)) out->id_token_signed_response_alg = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "jwks");
     if (cJSON_IsString(item)) out->jwks = axiam_strdup0(item->valuestring);
     item = cJSON_GetObjectItemCaseSensitive(src, "jwks_uri");
@@ -13668,6 +14112,9 @@ cJSON *axiam_mgmt_update_o_auth2_client_request_build(const axiam_mgmt_update_o_
         cJSON *arr = cJSON_AddArrayToObject(obj, "grant_types");
         for (size_t i = 0; arr && i < value->grant_types_count; i++)
             cJSON_AddItemToArray(arr, cJSON_CreateString(value->grant_types[i]));
+    }
+    if (value->id_token_signed_response_alg) {
+        cJSON_AddStringToObject(obj, "id_token_signed_response_alg", value->id_token_signed_response_alg);
     }
     if (value->jwks) {
         cJSON_AddStringToObject(obj, "jwks", value->jwks);

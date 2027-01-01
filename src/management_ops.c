@@ -39,8 +39,14 @@ cJSON *axiam_mgmt_assign_role_to_user_request_build(const axiam_mgmt_assign_role
 axiam_mgmt_attribute_mapping_t *axiam_mgmt_attribute_mapping_parse(const cJSON *src);
 cJSON *axiam_mgmt_attribute_mapping_build(const axiam_mgmt_attribute_mapping_t *value);
 const char *axiam_mgmt_attribute_mapping_unsendable(const axiam_mgmt_attribute_mapping_t *value);
+axiam_mgmt_audit_chain_head_t *axiam_mgmt_audit_chain_head_parse(const cJSON *src);
+cJSON *axiam_mgmt_audit_chain_head_build(const axiam_mgmt_audit_chain_head_t *value);
+axiam_mgmt_audit_finding_t *axiam_mgmt_audit_finding_parse(const cJSON *src);
+cJSON *axiam_mgmt_audit_finding_build(const axiam_mgmt_audit_finding_t *value);
 axiam_mgmt_audit_log_entry_t *axiam_mgmt_audit_log_entry_parse(const cJSON *src);
 cJSON *axiam_mgmt_audit_log_entry_build(const axiam_mgmt_audit_log_entry_t *value);
+axiam_mgmt_audit_verification_t *axiam_mgmt_audit_verification_parse(const cJSON *src);
+cJSON *axiam_mgmt_audit_verification_build(const axiam_mgmt_audit_verification_t *value);
 axiam_mgmt_bind_certificate_t *axiam_mgmt_bind_certificate_parse(const cJSON *src);
 cJSON *axiam_mgmt_bind_certificate_build(const axiam_mgmt_bind_certificate_t *value);
 axiam_mgmt_ca_certificate_t *axiam_mgmt_ca_certificate_parse(const cJSON *src);
@@ -133,6 +139,8 @@ axiam_mgmt_encrypt_request_t *axiam_mgmt_encrypt_request_parse(const cJSON *src)
 cJSON *axiam_mgmt_encrypt_request_build(const axiam_mgmt_encrypt_request_t *value);
 axiam_mgmt_encrypted_export_t *axiam_mgmt_encrypted_export_parse(const cJSON *src);
 cJSON *axiam_mgmt_encrypted_export_build(const axiam_mgmt_encrypted_export_t *value);
+axiam_mgmt_factor_proof_t *axiam_mgmt_factor_proof_parse(const cJSON *src);
+cJSON *axiam_mgmt_factor_proof_build(const axiam_mgmt_factor_proof_t *value);
 axiam_mgmt_federation_config_response_t *axiam_mgmt_federation_config_response_parse(const cJSON *src);
 cJSON *axiam_mgmt_federation_config_response_build(const axiam_mgmt_federation_config_response_t *value);
 axiam_mgmt_federation_link_invitation_response_t *axiam_mgmt_federation_link_invitation_response_parse(const cJSON *src);
@@ -9235,6 +9243,78 @@ axiam_error_kind_t axiam_audit_list_system_all(axiam_client_t *c, const char *ac
     axiam_mgmt_pin_end(pin);
     if (out) *out = all;
     else axiam_mgmt_audit_log_entry_page_free(all);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_audit_verify(axiam_client_t *c, const char *from, const char *to, const char *cursor, axiam_mgmt_audit_verification_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    char *path = axiam_mgmt_path("/api/v1/audit-logs/verify", NULL, NULL, 0);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.verify: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    const char *q_names[3];
+    const char *q_values[3];
+    q_names[0] = "from"; q_values[0] = from;
+    q_names[1] = "to"; q_values[1] = to;
+    q_names[2] = "cursor"; q_values[2] = cursor;
+    path = axiam_mgmt_query(path, q_names, q_values, 3);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.verify: out of memory");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "audit.verify", "GET", "/api/v1/audit-logs/verify", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_audit_verification_t *result = axiam_mgmt_audit_verification_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.verify: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_audit_verification_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_audit_verify_system(axiam_client_t *c, const char *from, const char *to, const char *cursor, axiam_mgmt_audit_verification_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    char *path = axiam_mgmt_path("/api/v1/audit-logs/system/verify", NULL, NULL, 0);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.verify_system: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    const char *q_names[3];
+    const char *q_values[3];
+    q_names[0] = "from"; q_values[0] = from;
+    q_names[1] = "to"; q_values[1] = to;
+    q_names[2] = "cursor"; q_values[2] = cursor;
+    path = axiam_mgmt_query(path, q_names, q_values, 3);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.verify_system: out of memory");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "audit.verify_system", "GET", "/api/v1/audit-logs/system/verify", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_audit_verification_t *result = axiam_mgmt_audit_verification_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.verify_system: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_audit_verification_free(result);
     return AXIAM_OK;
 }
 

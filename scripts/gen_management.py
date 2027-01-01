@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Generate the CONTRACT §27 management surface for the C SDK.
 
-Reads ``management-registry.json`` (the 216 operations across 30 namespaces,
+Reads ``management-registry.json`` (the 218 operations across 30 namespaces,
 maintained in ``ilpanich/axiam`` and vendored here) plus ``openapi.json``, and writes:
 
 - ``include/axiam/management_models.h`` — one struct or enum per request and response
   type, plus a ``_free`` for every owning struct;
-- ``include/axiam/management_ops.h`` — the 216 flat operation declarations (§27.3);
+- ``include/axiam/management_ops.h`` — the 218 flat operation declarations (§27.3);
 - ``src/management_models.c`` — parse and free for every model;
-- ``src/management_ops.c`` — the 216 operation bodies;
+- ``src/management_ops.c`` — the 218 operation bodies;
 - ``tests/test_management_generated.c`` — one conformance case per operation.
 
 Run with ``--check`` to verify the committed output is current; that is what CI runs.
@@ -254,6 +254,15 @@ CALL_SITE_NOTES: dict[str, str] = {
 # own doc, keyed (schema, wire name). Contract 1.59 R-29: §29.3 rule 2's ECDSA limit was
 # said on the operations only.
 FIELD_NOTES: dict[tuple[str, str], str] = {
+    **{
+        key: "This SDK always sends the value set here."
+        for key in (
+            ("CreateCertificateRequest", "key_algorithm"),
+            ("CreateCertificateRequest", "validity_days"),
+            ("CreatePgpKeyRequest", "algorithm"),
+            ("SignCertificateCsrRequest", "validity_days"),
+        )
+    },
     ("MtlsTrustAnchorResponse", "restart_required"): (
         "It can be `true` beside a `trusted_anchors` number (another listener could not be "
         "reloaded), so do not derive one from the other; `message` explains (\u00a727.13 rule 3)."
@@ -272,6 +281,16 @@ FIELD_NOTES: dict[tuple[str, str], str] = {
         "An **ECDSA certificate verifies HTTP-POST requests only** -- the HTTP-Redirect "
         "binding is RSA-only (§29.3 rule 2)."
     ),
+}
+
+# Request members the server made optional in contract 1.77 (§27.19 (d): it then takes P-384,
+# the tenant's default validity, or RSA-4096). They stay plain members, always sent: an
+# optional scalar takes a `has_` flag, and existing code that sets the value without the flag
+# would silently send nothing and get the server's default instead of what it asked for.
+ALWAYS_SENT: dict[str, set[str]] = {
+    "CreateCertificateRequest": {"key_algorithm", "validity_days"},
+    "CreatePgpKeyRequest": {"algorithm"},
+    "SignCertificateCsrRequest": {"validity_days"},
 }
 
 PRECHECKS: dict[str, str] = {
@@ -617,6 +636,8 @@ def sensitive_map() -> dict[str, set[str]]:
             if op["response"]["schema"] and op["sensitive_response_fields"]:
                 key = op["response"]["schema"].lstrip("[]")
                 out.setdefault(key, set()).update(op["sensitive_response_fields"])
+    # The registry names top-level members only; these are nested (CONTRACT §5.2 rule 4).
+    out.setdefault("FactorProof", set()).update({"totp_code", "state_token"})
     return out
 
 
@@ -959,6 +980,7 @@ def fields_of(schema_name: str, secrets: set[str]) -> tuple[list[dict[str, Any]]
 
     props, required, description = flatten(schema_name)
     props = dict(props)
+    required = required | ALWAYS_SENT.get(schema_name, set())
     for extra in PROJECTED.get(schema_name, []):
         if extra["name"] in props:
             continue

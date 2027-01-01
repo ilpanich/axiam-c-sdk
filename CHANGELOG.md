@@ -6,6 +6,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added: the management surface of contract 1.77
+
+- Re-vendored `CONTRACT.md` (1.77), `openapi.json`, `management-registry.json` and the new
+  `conformance-vectors.json`, and regenerated the §27 layer: 218 operations in 30 namespaces.
+  New: `axiam_audit_verify()` and `axiam_audit_verify_system()`, and the members of §27.19. A
+  `FactorProof`'s `totp_code` and `state_token` are `axiam_sensitive_t`.
+- `key_algorithm` and `validity_days` of `certificates.generate`, `validity_days` of `sign_csr`
+  and `algorithm` of `pgp_keys.generate` are optional on the server; this SDK keeps them plain
+  members and sends what you set, so existing code asks for what it asked for before.
+- **Upgrade note, recompile required:** `axiam_mgmt_create_federation_config_request_t`,
+  `..._update_federation_config_request_t`, `..._federation_config_response_t`,
+  `..._create_o_auth2_client_request_t`, `..._update_o_auth2_client_request_t`,
+  `..._o_auth2_client_response_t`, `..._grant_scope_consent_t`, `..._oidc_authorize_request_t`
+  and `..._oidc_callback_request_t` grew, and the generator places a member by name, not at the
+  end. The SONAME is `libaxiam.so.7`.
+
 ### Security
 
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.
