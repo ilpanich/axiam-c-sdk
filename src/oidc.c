@@ -239,6 +239,33 @@ int oidc_presents_client_certificate(const axiam_client_t *client) {
  * server does not support the feature" — the caller raises that, and never
  * concatenates a URL onto the issuer.
  */
+/* §6 (contract 1.77): a discovered endpoint is judged by itself, before the first request to
+ * it; the refusal names the document member. AXIAM_ERR_AUTH, as for every other value of the
+ * document this client cannot use (a network error would be retried). */
+static axiam_error_kind_t require_https(const char *endpoint, const char *member,
+                                        axiam_error_t *err) {
+    if (!endpoint || !endpoint[0] || axiam_url_is_secure(endpoint)) return AXIAM_OK;
+    char message[192];
+    snprintf(message, sizeof message,
+             "the discovery document's %s is not an https URL; no request was sent "
+             "(CONTRACT.md \xc2\xa7" "6)",
+             member);
+    axiam_error_set(err, AXIAM_ERR_AUTH, 0, message);
+    return AXIAM_ERR_AUTH;
+}
+
+static const char *endpoint_member(const axiam_oidc_config_t *config, const char *top_level) {
+    if (top_level == config->token_endpoint) return "token_endpoint";
+    if (top_level == config->introspection_endpoint) return "introspection_endpoint";
+    if (top_level == config->revocation_endpoint) return "revocation_endpoint";
+    if (top_level == config->device_authorization_endpoint) return "device_authorization_endpoint";
+    if (top_level == config->pushed_authorization_request_endpoint)
+        return "pushed_authorization_request_endpoint";
+    if (top_level == config->backchannel_authentication_endpoint)
+        return "backchannel_authentication_endpoint";
+    return "endpoint";
+}
+
 axiam_error_kind_t oidc_preferred_endpoint(const axiam_client_t *client,
                                            const axiam_oidc_config_t *config, const char *alias,
                                            const char *top_level, const char **out_endpoint,
@@ -250,11 +277,14 @@ axiam_error_kind_t oidc_preferred_endpoint(const axiam_client_t *client,
             *out_endpoint = NULL;
             return refused;
         }
-        *out_endpoint = alias;
-        return AXIAM_OK;
+        refused = require_https(alias, "mtls_endpoint_aliases member", err);
+        *out_endpoint = refused == AXIAM_OK ? alias : NULL;
+        return refused;
     }
-    *out_endpoint = top_level;
-    return AXIAM_OK;
+    axiam_error_kind_t refused =
+        require_https(top_level, endpoint_member(config, top_level), err);
+    *out_endpoint = refused == AXIAM_OK ? top_level : NULL;
+    return refused;
 }
 
 /* The scheme of `url`, as a length-delimited slice of `url` itself, or NULL

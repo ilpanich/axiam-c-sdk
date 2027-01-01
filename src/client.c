@@ -536,7 +536,8 @@ static int exchange_under(axiam_client_t *c, unsigned long made_under,
     }
     axiam_send_t *outer = axiam_sending;
     axiam_sending = &send;
-    int rc = c->transport(c->transport_ctx, req, resp);
+    int rc = axiam_url_refused(req->url, resp) ? -1
+                                               : c->transport(c->transport_ctx, req, resp);
     axiam_sending = outer;
     if (send.refused) request_not_sent = 1;
     if (changing && !send.settled) credentials_changing(c);
@@ -669,7 +670,7 @@ int axiam_client_send_bare(axiam_client_t *c, const char *method, const char *ur
     req.body = body;
     req.body_len = body ? strlen(body) : 0;
 
-    int rc = c->transport(c->transport_ctx, &req, resp);
+    int rc = axiam_url_refused(url, resp) ? -1 : c->transport(c->transport_ctx, &req, resp);
     axiam_kv_free(signal);
     return rc;
 }

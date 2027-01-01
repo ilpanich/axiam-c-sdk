@@ -39,6 +39,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **ES384 (contract 1.77, TA-45).** Access, ID, logout and security event tokens signed with
   `ES384` under a P-384 key are now accepted, besides `EdDSA`; each algorithm only with its own
   key type, and unusable JWKS entries are skipped.
+- **Breaking.** **`https` only (contract 1.77, TA-47).** Every HTTP address is `https`, except
+  `http` on `localhost`, `127.0.0.0/8` or `[::1]`, with no opt-out. An address that does not
+  parse or has no host is now refused when the client or SSF receiver is built (`https://`,
+  `https:///path`, a non-numeric port, `ws://localhost`), and a discovery document's cleartext
+  endpoint gets no request. An application with such a value must change it.
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.
 - CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
   the compilation database comes from the coverage job and is checked first.

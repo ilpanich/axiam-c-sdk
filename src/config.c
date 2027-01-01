@@ -301,8 +301,8 @@ axiam_error_kind_t axiam_client_config_validate(const axiam_client_config_t *cfg
     if (!axiam_url_is_secure(cfg->base_url)) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0,
                         "base_url must use https:// (plaintext transport is "
-                        "refused; only a loopback host — localhost, 127.0.0.1, "
-                        "::1 — may use http:// for local development)");
+                        "refused; only a loopback host — localhost, 127.0.0.0/8, "
+                        "[::1] — may use http:// for local development)");
         return AXIAM_ERR_NETWORK;
     }
     int have_slug = cfg->tenant_slug && !is_blank(cfg->tenant_slug);

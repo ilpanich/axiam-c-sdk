@@ -861,6 +861,9 @@ void  axiam_secure_zero(void *p, size_t n);
  * against a loopback authority (localhost / 127.0.0.1 / ::1) — the only
  * development exception. 0 for every other (plaintext / scheme-less) URL. */
 int   axiam_url_is_secure(const char *url);
+/* The backstop at the places a request leaves the SDK: 1, with `resp` saying why, for an
+ * address §6 refuses. */
+int   axiam_url_refused(const char *url, axiam_http_response_t *resp);
 /* 1 when the `len` bytes are well-formed UTF-8 (RFC 3629). */
 int   axiam_utf8_valid(const char *s, size_t len);
 

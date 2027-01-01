@@ -134,6 +134,25 @@ static axiam_error_kind_t map_status_error(const axiam_http_response_t *resp,
  * either a Protection API write or the ticket grant, and the grant must issue
  * exactly one request (§20.2 rule 6).
  */
+/* §6 (contract 1.77): each endpoint of the discovery document is judged by itself, at the
+ * first request to it, and the refusal names the member. */
+static const char *insecure_member(const axiam_uma_config_t *cfg, const char *url) {
+    const struct {
+        const char *endpoint, *member;
+    } all[] = {
+        {cfg->token_endpoint, "the discovery document's token_endpoint is not an https URL"},
+        {cfg->permission_endpoint,
+         "the discovery document's permission_endpoint is not an https URL"},
+        {cfg->resource_registration_endpoint,
+         "the discovery document's resource_registration_endpoint is not an https URL"},
+    };
+    for (size_t i = 0; i < sizeof all / sizeof all[0]; i++)
+        if (all[i].endpoint && strncmp(url, all[i].endpoint, strlen(all[i].endpoint)) == 0 &&
+            !axiam_url_is_secure(all[i].endpoint))
+            return all[i].member;
+    return NULL;
+}
+
 static int uma_transport(axiam_client_t *c, const char *method, const char *url,
                          const char *content_type, const char *bearer,
                          const char *body, axiam_http_response_t *resp) {
@@ -163,7 +182,21 @@ static int uma_transport(axiam_client_t *c, const char *method, const char *url,
     req.body = body;
     req.body_len = body ? strlen(body) : 0;
 
-    int rc = c->transport(c->transport_ctx, &req, resp);
+    int rc = -1;
+    if (!axiam_url_refused(url, resp)) {
+        rc = c->transport(c->transport_ctx, &req, resp);
+    } else {
+        axiam_uma_config_t cfg; /* the cached document: no request */
+        axiam_error_t ignored;
+        if (axiam_uma_discover(c, &cfg, &ignored) == AXIAM_OK) {
+            const char *member = insecure_member(&cfg, url);
+            if (member) {
+                free(resp->transport_msg);
+                resp->transport_msg = axiam_strdup0(member);
+            }
+            axiam_uma_config_dispose(&cfg);
+        }
+    }
     axiam_kv_free(headers);
     return rc;
 }

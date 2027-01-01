@@ -422,15 +422,19 @@ int main(void) {
 Strict server verification is **always on** and cannot be disabled — there is no
 `insecure`/`skip_verify` surface anywhere in this SDK (CONTRACT §6).
 
-- **The base URL must be `https://`.** A plaintext base URL is refused at
-  construction (`axiam_client_new` returns NULL with `AXIAM_ERR_NETWORK`) rather
-  than silently sending credentials, session cookies, CSRF and tenant headers in
-  cleartext. The single exception is a loopback host — `localhost`, `127.0.0.1`,
-  `::1` — so local development against a non-TLS dev server still works. There is
-  no flag to disable this for a routable host.
+- **`https` only (contract 1.77).** Every address the SDK sends a request to is `https`: the
+  base URL and the SSF `jwks_uri` / `discovery_url` are checked when the client or receiver is
+  built, and an endpoint of a discovery document before the first request to it (the refusal
+  names the document member, and the other endpoints go on working). The single exception is
+  `http` on a loopback host — `localhost`, an address in `127.0.0.0/8`, or `[::1]` — as
+  libcurl's URL parser reads the host; user information never counts, and what does not parse or
+  has no host is refused. There is no option to accept anything else. The broker (`amqps://`)
+  has no loopback exception (§8b).
 
-- **Custom CA (dev / self-signed servers).** Adds a CA to the verification chain;
-  PEM only.
+- **Custom CA (dev / self-signed servers).** PEM only; verification stays on. It is given to
+  libcurl as its one CA bundle: a libcurl with a default CA directory (Debian, Ubuntu) keeps
+  trusting that directory too, so the CA is added; a build that has only a default bundle file
+  then trusts the given certificates alone.
   ```c
   axiam_client_config_set_custom_ca(cfg, ca_pem);   /* returns AXIAM_ERR_NETWORK on non-PEM */
   ```
@@ -654,7 +658,7 @@ never use them.
 | §3   | CSRF: capture `X-CSRF-Token` from responses, echo on state-changing requests | `client.c`, `transport_curl.c` |
 | §4   | Per-client in-memory libcurl cookie engine (`CURLOPT_COOKIEFILE ""`) | `transport_curl.c` |
 | §5   | `X-Tenant-ID` on every request; tenant required at construction (no default) | `config.c`, `client.c` |
-| §6   | Strict TLS always on; plaintext base URL refused (loopback dev exception); custom CA is the only escape hatch (PEM only) | `config.c`, `transport_curl.c` |
+| §6   | Strict TLS always on; `https` only, loopback excepted; custom CA for private trust (PEM only) | `config.c`, `transport_curl.c` |
 | §6.1 | mTLS client identity (PEM cert + key, in-memory blobs) | `config.c`, `transport_curl.c` |
 | §7   | Opaque `axiam_sensitive_t`, `[SENSITIVE]` rendering, and exactly one explicit accessor (`axiam_sensitive_reveal`, rule 3) | `sensitive.h` |
 | §9   | Single-flight refresh (`pthread_mutex_t` + condvar); no retry loop. A second, dedicated guard covers `axiam_oidc_refresh` (§9 rule 5) | `client.c`, `oidc_refresh.c` |

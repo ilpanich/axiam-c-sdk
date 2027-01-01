@@ -250,6 +250,7 @@ static void test_plaintext_loopback_is_allowed_for_dev(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, validate_base_url("http://localhost:8080"));
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, validate_base_url("http://LOCALHOST:8080/api"));
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, validate_base_url("http://127.0.0.1:8080"));
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, validate_base_url("http://127.0.0.2")); /* 127.0.0.0/8 */
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, validate_base_url("http://[::1]:8080"));
     TEST_ASSERT_EQUAL_INT(AXIAM_OK, validate_base_url("http://[::1]"));
 }
@@ -257,7 +258,7 @@ static void test_plaintext_loopback_is_allowed_for_dev(void) {
 /* Near-miss hosts must NOT inherit the loopback exception. */
 static void test_plaintext_non_loopback_lookalikes_are_rejected(void) {
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, validate_base_url("http://localhost.evil.com"));
-    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, validate_base_url("http://127.0.0.2"));
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, validate_base_url("http://128.0.0.1"));
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, validate_base_url("http://not-localhost"));
     /* Userinfo trick: the authority's host is `evil.example`, not `localhost`. */
     TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
