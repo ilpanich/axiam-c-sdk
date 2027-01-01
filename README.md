@@ -2141,6 +2141,17 @@ derivation would hand you the tools §22.1 forbids using. A reactor that can bin
 is a reactor that can bind itself to `*.token.pre_issue` and read another
 tenant's issuance events.
 
+**Limits and survival** (contract 1.77). A body over 1 MiB or nested over 128 levels is refused
+before it is parsed; the MAC is checked over the received bytes, which end in `hmac_signature`,
+and only then is the event decoded, once. Your transport **settles every delivery without
+requeue** (auto-ack, or ack/reject with `requeue=false`): the seam carries no acknowledgement.
+`config.warn_fn` is told, with a fixed text, of every delivery that got no reply for the
+runtime's own reason. With a positive `timeout_ms` the **handler runs on a thread of its own**:
+the runtime stops waiting when the window has passed, discards the later answer and serves the
+next delivery. Handlers must therefore be safe to run beside one another, and
+`axiam_reactor_serve()` returns only after the late ones have ended. A `grant.pre_assign`
+handler must answer `deny` for a `grantee_kind` it does not know (see `examples/reactor.c`).
+
 **It fails closed on its own errors** (§22.10 rule 2). A body it cannot verify, a
 window that has closed, or a reply it cannot build all produce **no reply**, and
 the registration's `failure_policy` decides. A runtime that answered `allow` on

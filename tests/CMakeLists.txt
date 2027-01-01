@@ -628,3 +628,11 @@ if(AXIAM_ENABLE_COVERAGE)
     target_link_options(test_guard_csrf PRIVATE --coverage)
 endif()
 add_test(NAME test_guard_csrf COMMAND test_guard_csrf)
+
+# CONTRACT §34.21: the shared conformance vectors.
+function(axiam_add_conformance_test name)
+    axiam_add_test(${name} ${name}.c ${ARGN})
+    target_compile_definitions(${name} PRIVATE AXIAM_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+endfunction()
+axiam_add_conformance_test(test_conformance_groups $<TARGET_OBJECTS:axiam_cjson>)
+axiam_add_conformance_test(test_conformance_reactor)

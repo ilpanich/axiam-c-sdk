@@ -78,34 +78,41 @@ static long verified_at(void) {
     return (long)timegm(&tm);
 }
 
-/* The wire body: the committed message, printed compactly. */
+/* The wire body as the server writes it: the members in their declared order, with
+ * `hmac_signature` last (§22.2, contract 1.77: the MAC is checked over the received bytes). */
+static char *wire_of(const cJSON *message) {
+    static const char *const order[] = {"tenant_id", "event",     "correlation_id",
+                                        "payload",   "timeout_ms", "key_version",
+                                        "nonce",     "issued_at",  "hmac_signature"};
+    cJSON *ordered = cJSON_CreateObject();
+    for (size_t i = 0; i < sizeof order / sizeof order[0]; i++) {
+        const cJSON *member = cJSON_GetObjectItemCaseSensitive(message, order[i]);
+        if (member) cJSON_AddItemToObject(ordered, order[i], cJSON_Duplicate(member, 1));
+    }
+    char *body = cJSON_PrintUnformatted(ordered);
+    cJSON_Delete(ordered);
+    return body;
+}
+
+/* The committed message of a vector, as it arrives on the wire. */
 static char *wire_body(cJSON *vector) {
-    return cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(vector, "message"));
+    return wire_of(cJSON_GetObjectItemCaseSensitive(vector, "message"));
 }
 
 /*
  * Sign an event body the way the SERVER does, so a test can build a validly
  * signed variant and isolate one defect at a time.
  *
- * Written out longhand rather than borrowed from the SDK on purpose: a test that
+ * Written out here rather than borrowed from the SDK on purpose: a test that
  * signed through the code under test could not tell a canonical-form bug from
  * agreement with itself. What proves this signer right is that the committed
  * vectors reproduce under it — asserted below.
  */
 static char *sign_event(cJSON *message) {
-    char *payload = cJSON_PrintUnformatted(
-        cJSON_GetObjectItemCaseSensitive(message, "payload"));
-    char canonical[4096];
-    snprintf(canonical, sizeof(canonical),
-             "{\"tenant_id\":\"%s\",\"event\":\"%s\",\"correlation_id\":\"%s\",\"payload\":%s,"
-             "\"timeout_ms\":%lld,\"key_version\":%lld,\"nonce\":\"%s\",\"issued_at\":\"%s\","
-             "\"hmac_signature\":null}",
-             vec_str(message, "tenant_id"), vec_str(message, "event"),
-             vec_str(message, "correlation_id"), payload,
-             (long long)cJSON_GetObjectItemCaseSensitive(message, "timeout_ms")->valuedouble,
-             (long long)cJSON_GetObjectItemCaseSensitive(message, "key_version")->valuedouble,
-             vec_str(message, "nonce"), vec_str(message, "issued_at"));
-    free(payload);
+    cJSON *copy = cJSON_Duplicate(message, 1);
+    cJSON_DeleteItemFromObjectCaseSensitive(copy, "hmac_signature");
+    cJSON_AddNullToObject(copy, "hmac_signature");
+    char *canonical = wire_of(copy);
 
     axiam_sensitive_t *key = signing_key();
     unsigned char mac[EVP_MAX_MD_SIZE];
@@ -113,14 +120,13 @@ static char *sign_event(cJSON *message) {
     HMAC(EVP_sha256(), axiam_sensitive_bytes(key), (int)axiam_sensitive_len(key),
          (const unsigned char *)canonical, strlen(canonical), mac, &len);
     axiam_sensitive_free(key);
+    free(canonical);
 
     char hex[EVP_MAX_MD_SIZE * 2 + 1];
     for (unsigned int i = 0; i < len; i++) snprintf(hex + i * 2, 3, "%02x", mac[i]);
 
-    cJSON *copy = cJSON_Duplicate(message, 1);
-    cJSON_DeleteItemFromObjectCaseSensitive(copy, "hmac_signature");
-    cJSON_AddStringToObject(copy, "hmac_signature", hex);
-    char *body = cJSON_PrintUnformatted(copy);
+    cJSON_ReplaceItemInObjectCaseSensitive(copy, "hmac_signature", cJSON_CreateString(hex));
+    char *body = wire_of(copy);
     cJSON_Delete(copy);
     return body;
 }
@@ -555,7 +561,7 @@ void test_tampering_with_any_signed_field_invalidates_the_event(void) {
             cJSON_DeleteItemFromObjectCaseSensitive(message, fields[i]);
             cJSON_AddStringToObject(message, fields[i], "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
         }
-        char *body = cJSON_PrintUnformatted(message);
+        char *body = wire_of(message);
         axiam_reactor_verified_t verified;
         TEST_ASSERT_EQUAL(AXIAM_REACTOR_BAD_SIGNATURE,
                           axiam_reactor_verify_event(key, body, tenant_id(), verified_at(), NULL,
@@ -567,17 +573,16 @@ void test_tampering_with_any_signed_field_invalidates_the_event(void) {
     axiam_sensitive_free(key);
 }
 
-void test_key_version_below_two_is_refused_before_the_signature(void) {
+void test_key_version_below_two_is_refused_as_such(void) {
     axiam_sensitive_t *key = signing_key();
     cJSON *message = cJSON_Duplicate(
         cJSON_GetObjectItemCaseSensitive(vec("server_to_reactor", "login_post_auth"), "message"),
         1);
     cJSON_GetObjectItemCaseSensitive(message, "key_version")->valuedouble = 1;
-    char *body = cJSON_PrintUnformatted(message);
+    char *body = sign_event(message);
 
     axiam_reactor_verified_t verified;
-    /* Not BAD_SIGNATURE: the version check comes first, and reporting it as a
-     * signature failure would send an operator looking at the wrong key. */
+    /* A genuine event of an older key version is named as such, not as a bad signature. */
     TEST_ASSERT_EQUAL(AXIAM_REACTOR_KEY_VERSION_TOO_OLD,
                       axiam_reactor_verify_event(key, body, tenant_id(), verified_at(), NULL,
                                                  &verified));
@@ -716,7 +721,7 @@ void test_a_body_missing_a_signed_field_is_malformed(void) {
                                              "message"),
             1);
         cJSON_DeleteItemFromObjectCaseSensitive(message, fields[i]);
-        char *body = cJSON_PrintUnformatted(message);
+        char *body = sign_event(message); /* genuine, so the defect is the field */
         axiam_reactor_verified_t verified;
         TEST_ASSERT_EQUAL(AXIAM_REACTOR_MALFORMED,
                           axiam_reactor_verify_event(key, body, tenant_id(), verified_at(), NULL,
@@ -728,10 +733,11 @@ void test_a_body_missing_a_signed_field_is_malformed(void) {
     axiam_sensitive_free(key);
 }
 
-void test_a_body_that_is_not_json_is_malformed(void) {
+void test_a_body_that_is_not_json_is_refused(void) {
     axiam_sensitive_t *key = signing_key();
     axiam_reactor_verified_t verified;
-    TEST_ASSERT_EQUAL(AXIAM_REACTOR_MALFORMED,
+    /* It does not end in a signature, so it is refused before it is decoded. */
+    TEST_ASSERT_EQUAL(AXIAM_REACTOR_BAD_SIGNATURE,
                       axiam_reactor_verify_event(key, "<html>", tenant_id(), verified_at(), NULL,
                                                  &verified));
     axiam_reactor_verified_dispose(&verified);
@@ -753,7 +759,7 @@ void test_an_out_of_range_number_in_a_signed_field_is_malformed(void) {
                                              "message"),
             1);
         cJSON_GetObjectItemCaseSensitive(message, fields[i])->valuedouble = 1e300;
-        char *body = cJSON_PrintUnformatted(message);
+        char *body = sign_event(message); /* genuine, so the defect is the field */
         axiam_reactor_verified_t verified;
         TEST_ASSERT_EQUAL(AXIAM_REACTOR_MALFORMED,
                           axiam_reactor_verify_event(key, body, tenant_id(), verified_at(), NULL,
@@ -1613,7 +1619,7 @@ int main(void) {
     RUN_TEST(test_every_committed_event_vector_verifies);
     RUN_TEST(test_an_event_fails_under_any_other_key);
     RUN_TEST(test_tampering_with_any_signed_field_invalidates_the_event);
-    RUN_TEST(test_key_version_below_two_is_refused_before_the_signature);
+    RUN_TEST(test_key_version_below_two_is_refused_as_such);
     RUN_TEST(test_an_out_of_range_number_in_a_signed_field_is_malformed);
     RUN_TEST(test_a_timeout_that_does_not_fit_a_long_is_refused_before_the_nonce_is_claimed);
     RUN_TEST(test_freshness_is_refused_in_both_directions);
@@ -1623,7 +1629,7 @@ int main(void) {
     RUN_TEST(test_an_unregistered_operation_is_refused_after_the_mac);
     RUN_TEST(test_an_unparseable_issued_at_is_malformed_not_stale);
     RUN_TEST(test_a_body_missing_a_signed_field_is_malformed);
-    RUN_TEST(test_a_body_that_is_not_json_is_malformed);
+    RUN_TEST(test_a_body_that_is_not_json_is_refused);
     RUN_TEST(test_an_event_with_no_signature_at_all_is_refused);
     RUN_TEST(test_the_correlation_replay_vector_does_not_transfer);
     RUN_TEST(test_token_pre_issue_admits_the_ext_namespace_and_nothing_else);

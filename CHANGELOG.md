@@ -24,6 +24,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **Reactor (contract 1.77, TA-42).** A delivery over 1 MiB or nested over 128 levels is refused
+  before it is parsed. The MAC is checked over the received bytes, and the event is decoded once,
+  after it: it must be UTF-8, have no top-level name twice and carry an object `payload`. An
+  event that does not end in `hmac_signature` is `AXIAM_REACTOR_BAD_SIGNATURE`. The handler
+  runs on a thread of its own and is not waited for past `timeout_ms`, so handlers must be safe
+  to run beside one another. New, optional: `axiam_reactor_config_t.warn_fn` (recompile;
+  zero the struct, as before).
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.
 - CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
   the compilation database comes from the coverage job and is checked first.

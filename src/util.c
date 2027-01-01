@@ -41,6 +41,24 @@ void axiam_secure_zero(void *p, size_t n) {
     while (n--) *v++ = 0;
 }
 
+int axiam_utf8_valid(const char *s, size_t len) {
+    const unsigned char *p = (const unsigned char *)s, *end = p + len;
+    while (p < end) {
+        unsigned c = *p++;
+        if (c < 0x80) continue;
+        int more = (c >= 0xC2 && c <= 0xDF) ? 1 : (c >= 0xE0 && c <= 0xEF) ? 2
+                   : (c >= 0xF0 && c <= 0xF4) ? 3 : 0;
+        if (!more || end - p < more) return 0;
+        /* The first continuation byte excludes overlong forms, surrogates and > U+10FFFF. */
+        unsigned lo = c == 0xE0 ? 0xA0 : c == 0xF0 ? 0x90 : 0x80;
+        unsigned hi = c == 0xED ? 0x9F : c == 0xF4 ? 0x8F : 0xBF;
+        if (*p < lo || *p > hi) return 0;
+        for (p++; --more; p++)
+            if ((*p & 0xC0) != 0x80) return 0;
+    }
+    return 1;
+}
+
 /* ---- transport-URL scheme guard (§6) ---- */
 
 /* The sole exception to the plaintext ban: a loopback authority, so local
