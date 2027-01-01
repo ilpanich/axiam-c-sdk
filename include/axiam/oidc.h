@@ -244,7 +244,7 @@ typedef struct axiam_oidc_config {
     size_t response_types_supported_count;
     /**
      * Advertised ID-token algorithms. INFORMATIONAL ONLY: §12.4 rule 1 pins
-     * verification to `EdDSA` regardless of what this list says, so a server
+     * verification to `EdDSA` and `ES384` regardless of what this list says, so a server
      * that additionally advertised `RS256` could not talk this SDK into it.
      */
     char **id_token_signing_alg_values_supported;

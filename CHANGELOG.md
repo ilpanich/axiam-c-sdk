@@ -36,6 +36,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   set ages out after the document's `ttl`, `ETag` and `Retry-After` are honoured, and repeated
   failure is reported through the new `AXIAM_TELEMETRY_REVOCATION_FEED` event. A caller-supplied
   transport is now also called from the SDK's fetch thread.
+- **ES384 (contract 1.77, TA-45).** Access, ID, logout and security event tokens signed with
+  `ES384` under a P-384 key are now accepted, besides `EdDSA`; each algorithm only with its own
+  key type, and unusable JWKS entries are skipped.
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.
 - CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
   the compilation database comes from the coverage job and is checked first.

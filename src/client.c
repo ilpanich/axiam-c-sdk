@@ -46,6 +46,7 @@ axiam_client_t *axiam_client_new(const axiam_client_config_t *cfg, axiam_error_t
     pthread_cond_init(&c->detach_cond, NULL);
     pthread_mutex_init(&c->jwks_mtx, NULL);
     pthread_cond_init(&c->jwks_cond, NULL);
+    c->claim_clock_fn = axiam_default_clock;
     pthread_mutex_init(&c->revocation_mtx, NULL);
     {
         pthread_condattr_t attr;

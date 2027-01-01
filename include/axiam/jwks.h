@@ -1,9 +1,10 @@
 /*
- * AXIAM C SDK — JWKS fetch + Ed25519 (EdDSA) JWT verification.
+ * AXIAM C SDK — JWKS fetch + EdDSA and ES384 JWT verification.
  *
- * GET {base}/oauth2/jwks. Only EdDSA/Ed25519 keys are accepted; any other
- * `alg` is rejected before key lookup. Signatures are verified with OpenSSL
- * EVP_DigestVerify over a raw Ed25519 public key. The key set is cached for
+ * GET {base}/oauth2/jwks. `EdDSA` with an Ed25519 key and `ES384` with a P-384 key, each only
+ * with its own key type (contract 1.77); any other `alg` is rejected before key lookup, and a
+ * JWKS entry of another type is skipped. An ES384 signature is the 96 bytes of `r || s`.
+ * Signatures are verified with OpenSSL EVP_DigestVerify. The key set is cached for
  * 300 seconds (at most; see axiam_client_config_set_jwks_cache_ttl()); when a refresh fails the
  * held keys keep verifying until 300 s past that TTL and are never used after (§12.4 rule 2).
  *
@@ -102,7 +103,7 @@ extern "C" {
  * sets *out_claims_json to a heap JSON string of the payload (caller frees
  * with free()).
  *
- * Strict means, in addition to the EdDSA signature: `exp` must be present,
+ * Strict means, in addition to the signature: `exp` must be present,
  * numeric and not in the past (± AXIAM_JWT_CLOCK_SKEW_SECS); `nbf`, when
  * present, must not be in the future; `tenant_id` must be present and equal to
  * the client's configured tenant; and `iss` / `aud` must match whenever the
@@ -114,7 +115,7 @@ extern "C" {
  * complete a login, which resolves it from the session claims); a slug-only
  * client cannot bind and fails closed.
  *
- * Failure modes: AXIAM_ERR_AUTH (malformed token, non-EdDSA alg, unknown kid,
+ * Failure modes: AXIAM_ERR_AUTH (malformed token, an alg other than EdDSA and ES384, unknown kid,
  * bad signature, expired/not-yet-valid token, missing or foreign tenant,
  * issuer/audience mismatch when configured, not an access token (typ/purpose/kid)),
  * AXIAM_ERR_NETWORK (JWKS could not

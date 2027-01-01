@@ -301,7 +301,7 @@ static axiam_error_kind_t check_id_claims(axiam_client_t *c, cJSON *root,
      * absent exp, absent or future iat, future nbf — reports the single code
      * `token_expired`. The vocabulary is closed at seven; there is no
      * `missing_exp` and no `token_not_yet_valid` to reach for. */
-    long long now = (long long)time(NULL);
+    long long now = (long long)c->claim_clock_fn(NULL);
     long skew = oidc_clock_skew(c);
     long long exp = json_int(root, "exp", -1);
     long long iat = json_date_up(root, "iat", -1);

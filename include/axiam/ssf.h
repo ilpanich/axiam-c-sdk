@@ -190,10 +190,10 @@ void axiam_security_event_dispose(axiam_security_event_t *event);
  *
  * 1. three base64url parts that decode, a JSON object header and payload [malformed];
  * 2. `typ` `secevent+jwt` or `application/secevent+jwt`, any case [invalid_type];
- * 3. `alg` exactly `EdDSA` — `none`, every `HS*` and every other value refused [invalid_key];
+ * 3. `alg` exactly `EdDSA` or `ES384` — `none`, every `HS*` and every other value refused [invalid_key];
  * 4. the key named by `kid` in the configured JWKS; on an unknown `kid`, ONE refetch, at
  *    most once a minute, then refusal [invalid_key];
- * 5. the Ed25519 signature [invalid_key];
+ * 5. the signature, with a key of the type the `alg` needs [invalid_key];
  * 6. `iss` equal to the configured issuer, exactly [invalid_issuer];
  * 7. `aud` equal to the configured audience, or an array containing it [invalid_audience];
  * 8. no `exp` and no `sub`; a non-empty string `jti`, an `iat` with

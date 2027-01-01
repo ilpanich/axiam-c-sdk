@@ -8,7 +8,7 @@
  * §11.2). No decision caching (§11.6). Network failure fails CLOSED (503).
  *
  * Token verification is always AXIAM_JWT_VERIFY_STRICT (see jwks.h): signature
- * with `alg` pinned to EdDSA before key lookup, AND lifetime (`exp` required,
+ * with `alg` pinned to EdDSA or ES384 before key lookup, AND lifetime (`exp` required,
  * and `nbf` when present) AND the tenant binding AND the configured `iss` /
  * `aud` expectations AND the access-token rules (§10.1 rules 10-12: `typ`, when
  * present, is `at+jwt`; no `purpose` claim; `kid` required). An expired token, one

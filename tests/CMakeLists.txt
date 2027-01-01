@@ -639,3 +639,5 @@ axiam_add_conformance_test(test_conformance_reactor)
 
 axiam_add_conformance_test(test_conformance_guard)
 target_link_libraries(test_conformance_guard PRIVATE axiam_jwtfix)
+axiam_add_conformance_test(test_conformance_jws)
+target_link_libraries(test_conformance_jws PRIVATE axiam_jwtfix)

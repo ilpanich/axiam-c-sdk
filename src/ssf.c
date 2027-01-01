@@ -78,7 +78,8 @@ axiam_ssf_set_err_t axiam_ssf_set_err_from_reason(const char *jti, axiam_ssf_rea
 
 struct ssf_key {
     char *kid;
-    unsigned char x[32];
+    unsigned char x[AXIAM_JWK_MAX_KEY_LEN];
+    size_t len;
     struct ssf_key *next;
 };
 
@@ -274,7 +275,7 @@ static axiam_error_kind_t resolve_jwks_uri(axiam_ssf_receiver_t *r, axiam_error_
     return kind;
 }
 
-/* Fetch the JWKS and replace the key set. Only Ed25519 keys are kept. Called with
+/* Fetch the JWKS and replace the key set. Only usable keys are kept. Called with
  * keys_mtx held. */
 static axiam_error_kind_t fetch_keys(axiam_ssf_receiver_t *r, axiam_error_t *err) {
     axiam_error_kind_t kind = resolve_jwks_uri(r, err);
@@ -284,23 +285,21 @@ static axiam_error_kind_t fetch_keys(axiam_ssf_receiver_t *r, axiam_error_t *err
     const cJSON *keys = cJSON_GetObjectItemCaseSensitive(doc, "keys");
     struct ssf_key *head = NULL;
     for (const cJSON *k = cJSON_IsArray(keys) ? keys->child : NULL; k; k = k->next) {
-        const cJSON *x = cJSON_GetObjectItemCaseSensitive(k, "x");
         const cJSON *kid = cJSON_GetObjectItemCaseSensitive(k, "kid");
-        if (!axiam_jwk_is_ed25519(k) || !cJSON_IsString(x) || !cJSON_IsString(kid)) continue;
-        size_t len = 0;
-        unsigned char *raw = axiam_jose_b64url_decode(x->valuestring, strlen(x->valuestring), &len);
-        struct ssf_key *node = (raw && len == 32) ? calloc(1, sizeof(*node)) : NULL;
-        if (node) {
-            memcpy(node->x, raw, 32);
-            node->kid = axiam_strdup0(kid->valuestring);
-            if (node->kid) {
-                node->next = head;
-                head = node;
-            } else {
-                free(node);
-            }
+        unsigned char pub[AXIAM_JWK_MAX_KEY_LEN];
+        size_t len = axiam_jwk_public_key(k, pub);
+        if (!len || !cJSON_IsString(kid)) continue;
+        struct ssf_key *node = calloc(1, sizeof(*node));
+        if (!node) continue;
+        memcpy(node->x, pub, len);
+        node->len = len;
+        node->kid = axiam_strdup0(kid->valuestring);
+        if (node->kid) {
+            node->next = head;
+            head = node;
+        } else {
+            free(node);
         }
-        free(raw);
     }
     cJSON_Delete(doc);
     free_keys(r->keys);
@@ -309,10 +308,11 @@ static axiam_error_kind_t fetch_keys(axiam_ssf_receiver_t *r, axiam_error_t *err
     return AXIAM_OK;
 }
 
-static int find_key(const axiam_ssf_receiver_t *r, const char *kid, unsigned char out[32]) {
+static int find_key(const axiam_ssf_receiver_t *r, const char *kid, unsigned char *out,
+                    size_t len) {
     for (const struct ssf_key *k = r->keys; k; k = k->next) {
-        if (strcmp(k->kid, kid) == 0) {
-            memcpy(out, k->x, 32);
+        if (k->len == len && strcmp(k->kid, kid) == 0) {
+            memcpy(out, k->x, len);
             return 1;
         }
     }
@@ -332,7 +332,8 @@ static int fetch_limited(const axiam_ssf_receiver_t *r, time_t now) {
  * AXIAM_ERR_NETWORK -- no verdict -- and a miss is a miss. Returns AXIAM_OK with *found
  * set, or AXIAM_ERR_NETWORK when the keys could not be had. */
 static axiam_error_kind_t key_for_kid(axiam_ssf_receiver_t *r, const char *kid,
-                                      unsigned char out[32], int *found, axiam_error_t *err) {
+                                      unsigned char *out, size_t len, int *found,
+                                      axiam_error_t *err) {
     *found = 0;
     pthread_mutex_lock(&r->keys_mtx);
     axiam_error_kind_t kind = AXIAM_OK;
@@ -351,13 +352,13 @@ static axiam_error_kind_t key_for_kid(axiam_ssf_receiver_t *r, const char *kid,
             else r->last_counted_fetch = now;
         }
     }
-    if (kind == AXIAM_OK) *found = find_key(r, kid, out);
+    if (kind == AXIAM_OK) *found = find_key(r, kid, out, len);
     if (kind == AXIAM_OK && !*found && !fetch_limited(r, now)) {
         r->last_counted_fetch = now;
         kind = fetch_keys(r, err);
         if (kind == AXIAM_OK) {
             r->keys_fetched_at = now;
-            *found = find_key(r, kid, out);
+            *found = find_key(r, kid, out, len);
         }
     }
     pthread_mutex_unlock(&r->keys_mtx);
@@ -431,20 +432,6 @@ static cJSON *b64_json_object(const char *part, size_t len) {
     return obj;
 }
 
-static int ed25519_verify(const unsigned char pub[32], const char *signing_input, size_t input_len,
-                          const unsigned char *sig, size_t sig_len) {
-    if (sig_len != 64) return 0;
-    EVP_PKEY *pkey = EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, NULL, pub, 32);
-    if (!pkey) return 0;
-    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
-    int ok = ctx && EVP_DigestVerifyInit(ctx, NULL, NULL, NULL, pkey) == 1 &&
-             EVP_DigestVerify(ctx, sig, sig_len, (const unsigned char *)signing_input,
-                              input_len) == 1;
-    EVP_MD_CTX_free(ctx);
-    EVP_PKEY_free(pkey);
-    return ok;
-}
-
 /* Refuse with `reason`. The message names the step, never a claim's value. */
 static axiam_error_kind_t refuse(axiam_ssf_reason_t reason, const char *detail,
                                  axiam_ssf_reason_t *out_reason, axiam_error_t *err) {
@@ -495,15 +482,18 @@ static axiam_error_kind_t verify_inner(axiam_ssf_receiver_t *r, const char *set,
         }
     }
     /* 3. alg, exactly. */
+    size_t key_len = 0;
     {
         const cJSON *alg = cJSON_GetObjectItemCaseSensitive(header, "alg");
-        if (!cJSON_IsString(alg) || strcmp(alg->valuestring, AXIAM_JWT_ALG) != 0) {
-            kind = refuse(AXIAM_SSF_REASON_INVALID_KEY, "alg is not EdDSA", out_reason, err);
+        key_len = cJSON_IsString(alg) ? axiam_jws_alg_key_len(alg->valuestring) : 0;
+        if (!key_len) {
+            kind = refuse(AXIAM_SSF_REASON_INVALID_KEY, "alg is neither EdDSA nor ES384",
+                          out_reason, err);
             goto done;
         }
     }
     /* 4. The key named by kid, from the configured JWKS only. */
-    unsigned char pub[32];
+    unsigned char pub[AXIAM_JWK_MAX_KEY_LEN];
     {
         const cJSON *kid = cJSON_GetObjectItemCaseSensitive(header, "kid");
         if (!cJSON_IsString(kid)) {
@@ -511,7 +501,7 @@ static axiam_error_kind_t verify_inner(axiam_ssf_receiver_t *r, const char *set,
             goto done;
         }
         int found = 0;
-        kind = key_for_kid(r, kid->valuestring, pub, &found, err);
+        kind = key_for_kid(r, kid->valuestring, pub, key_len, &found, err);
         if (kind != AXIAM_OK) { /* a fetch failure: not a verdict on the SET */
             if (failure) *failure = "key_fetch";
             goto done;
@@ -522,7 +512,7 @@ static axiam_error_kind_t verify_inner(axiam_ssf_receiver_t *r, const char *set,
         }
     }
     /* 5. The signature. */
-    if (!ed25519_verify(pub, set, (size_t)(dot2 - set), sig, sig_len)) {
+    if (!axiam_jws_verify(pub, key_len, set, (size_t)(dot2 - set), sig, sig_len)) {
         kind = refuse(AXIAM_SSF_REASON_INVALID_KEY, "signature does not verify", out_reason, err);
         goto done;
     }

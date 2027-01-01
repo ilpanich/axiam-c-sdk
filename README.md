@@ -265,7 +265,7 @@ framework-agnostic route guard and declarative authorization helpers.
 
 - **Language:** C11 (public API is C, usable from C and C++).
 - **HTTP / TLS / mTLS:** [libcurl](https://curl.se/libcurl/) with in-memory PEM blobs.
-- **JWT/JWKS verification:** OpenSSL (Ed25519 / EdDSA only). The §33.2 signed CIBA
+- **JWT/JWKS verification:** OpenSSL (EdDSA with Ed25519, ES384 with P-384). The §33.2 signed CIBA
   request is *signed* with OpenSSL too — PS256, ES256 or EdDSA, the caller's choice.
 - **JSON:** vendored [cJSON](https://github.com/DaveGamble/cJSON) (MIT), so the build is offline-friendly.
 - **Symbols:** every public symbol is prefixed `axiam_`, snake_case (CONTRACT §1).
@@ -673,7 +673,8 @@ never use them.
 | §20  | UMA 2.0: Protection API (`rreg` CRUD + `perm`), the ticket grant, and both halves of the `WWW-Authenticate: UMA` challenge | `uma.h`, `uma.c` |
 
 JWKS: `GET {base}/oauth2/jwks`, verified with OpenSSL `EVP_DigestVerify`. Only an Ed25519 key
-(`kty` `OKP`, `crv` `Ed25519`, `alg` absent or `EdDSA`) verifies anything, on access, ID,
+(`kty` `OKP`, `crv` `Ed25519`, `alg` absent or `EdDSA`) or a P-384 key (`kty` `EC`, `crv`
+`P-384`, `alg` absent or `ES384`) verifies anything, each under its own algorithm only, on access, ID,
 logout and security event tokens alike. The cache TTL is the value from
 `axiam_client_config_set_jwks_cache_ttl()` or else the response's
 `Cache-Control: max-age`, default 300 s and never more than 300 s (a larger value is clamped and
@@ -741,7 +742,7 @@ for you, so existing code needs no change.
 the signature. The JWKS endpoint is **organization-wide**, so a valid signature
 alone does not mean the token belongs to your tenant:
 
-- the header's `alg` is pinned to `EdDSA` **before any key lookup**, so
+- the header's `alg` is pinned to `EdDSA` or `ES384` **before any key lookup**, so
   `alg: none` and HS-family confusion are refused without consulting a key;
 - `exp` is **required** and enforced (±`AXIAM_JWT_CLOCK_SKEW_SECS`, 60s);
 - `nbf` is enforced when present;
@@ -2985,7 +2986,7 @@ axiam_ssf_receiver_free(rx);
 
 `axiam_ssf_verify_set()` runs §32.7's nine steps in order and refuses at the first failure
 with `AXIAM_ERR_AUTH` and a typed reason (`malformed`, `invalid_type`, `invalid_key`,
-`invalid_issuer`, `invalid_audience`, `invalid_request`, `replayed`). Only `EdDSA` is
+`invalid_issuer`, `invalid_audience`, `invalid_request`, `replayed`). Only `EdDSA` and `ES384` are
 accepted, and only with a key from the configured JWKS — a `jwk`/`x5c` header is never
 read; an unknown `kid` forces one refetch, at most once a minute. A JWKS that cannot be
 fetched is `AXIAM_ERR_NETWORK` with reason `NONE` — not a verdict on the SET.

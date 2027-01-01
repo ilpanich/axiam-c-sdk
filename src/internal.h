@@ -115,11 +115,19 @@ static inline long long axiam_date_up(double date) {
     return (double)whole < date ? whole + 1 : whole;
 }
 /* §12.4 rule 1a: the algorithms this SDK accepts, fixed at compile time. */
-#define AXIAM_JWT_ALG "EdDSA"
-/* 1 when a JWK is an Ed25519 signature key this SDK may use (§12.4 rule 1c): `kty` OKP, `crv`
- * Ed25519, and `alg` absent or exactly AXIAM_JWT_ALG. A present `alg` that is anything else, ""
- * and null and non-strings included, is never read as unspecified (rule 1c). */
-int axiam_jwk_is_ed25519(const struct cJSON *jwk);
+/* The two JWS algorithms the SDK verifies, and the raw public key of each: Ed25519 (`x`) and
+ * P-384 (`x` || `y`). */
+#define AXIAM_ED25519_KEY_LEN 32
+#define AXIAM_P384_KEY_LEN 96
+#define AXIAM_JWK_MAX_KEY_LEN 96
+/* The key length `alg` needs, or 0 for an algorithm the SDK does not verify. */
+size_t axiam_jws_alg_key_len(const char *alg);
+/* The key of a JWK into `out` and its length, or 0 for a key the SDK does not use (§12.4
+ * rule 1c): another type or curve, an `alg` that does not fit, a bad coordinate. */
+size_t axiam_jwk_public_key(const struct cJSON *jwk, unsigned char out[AXIAM_JWK_MAX_KEY_LEN]);
+/* 1 when `sig` (JWS form) verifies over `input` with that key. */
+int axiam_jws_verify(const unsigned char *pub, size_t pub_len, const char *input, size_t input_len,
+                     const unsigned char *sig, size_t sig_len);
 
 /* ---- §19 telemetry dispatch ---- */
 typedef struct axiam_telemetry {
@@ -310,7 +318,7 @@ void axiam_memo_destroy(axiam_memo_t *m);
 /* ---- Client ---- */
 struct axiam_jwk {
     char *kid;
-    unsigned char x[32]; /* raw Ed25519 public key */
+    unsigned char x[AXIAM_JWK_MAX_KEY_LEN]; /* raw public key, x_len bytes */
     int x_len;
     struct axiam_jwk *next;
 };
@@ -522,6 +530,10 @@ struct axiam_client {
      * call, so an attacker presenting forged kids cannot drive one JWKS fetch
      * per token. 0 = no window open. */
     time_t jwks_refetch_cooldown_until;
+
+    /* The clock the `exp`, `nbf` and `iat` of a token are read against: time(NULL), a seam of
+     * the tests apart from `clock_fn`, which schedules. */
+    axiam_clock_fn claim_clock_fn;
 
     /* CONTRACT.md §10.4 (contract 1.44) — the optional session-revocation feed.
      *
