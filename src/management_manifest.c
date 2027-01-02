@@ -28,6 +28,32 @@ static const axiam_mgmt_manifest_entity_t *find_key(const axiam_mgmt_manifest_t 
     return NULL;
 }
 
+/* Keys are unique per KIND: a role and a group may both be "admins". */
+static const axiam_mgmt_manifest_entity_t *find_kind(const axiam_mgmt_manifest_t *m,
+                                                     axiam_mgmt_manifest_kind_t kind,
+                                                     const char *key) {
+    for (size_t i = 0; key && i < m->count; i++)
+        if (m->entities[i].kind == kind && m->entities[i].key &&
+            strcmp(m->entities[i].key, key) == 0)
+            return &m->entities[i];
+    return NULL;
+}
+
+/* What `e->depends_on` names: the entity of its own kind for a resource's parent, otherwise
+ * any other entity with that key. */
+static const axiam_mgmt_manifest_entity_t *find_dependency(const axiam_mgmt_manifest_t *m,
+                                                           const axiam_mgmt_manifest_entity_t *e) {
+    if (e->kind == AXIAM_MGMT_MANIFEST_RESOURCE) {
+        const axiam_mgmt_manifest_entity_t *parent = find_kind(m, e->kind, e->depends_on);
+        if (parent) return parent;
+    }
+    for (size_t i = 0; e->depends_on && i < m->count; i++)
+        if (&m->entities[i] != e && m->entities[i].key &&
+            strcmp(m->entities[i].key, e->depends_on) == 0)
+            return &m->entities[i];
+    return find_key(m, e->depends_on);
+}
+
 /* Two bindings' scopes are one when both are tenant-wide or the keys are equal: validate()
  * refuses two specs of one resource. */
 static int same_scope(const char *a, const char *b) {
@@ -275,7 +301,7 @@ axiam_error_kind_t axiam_mgmt_manifest_validate(const axiam_mgmt_manifest_t *man
                 refuse(err, msg);
                 return AXIAM_ERR_NETWORK;
             }
-            e = find_key(manifest, e->depends_on);
+            e = find_dependency(manifest, e);
         }
     }
 
@@ -289,8 +315,9 @@ axiam_error_kind_t axiam_mgmt_manifest_validate(const axiam_mgmt_manifest_t *man
 
         for (size_t b = 0; b < subj->roles_count; b++) {
             const axiam_mgmt_role_binding_t *rb = &subj->roles[b];
-            const axiam_mgmt_manifest_entity_t *role = find_key(manifest, rb->role_key);
-            if (!role || role->kind != AXIAM_MGMT_MANIFEST_ROLE) {
+            const axiam_mgmt_manifest_entity_t *role =
+                find_kind(manifest, AXIAM_MGMT_MANIFEST_ROLE, rb->role_key);
+            if (!role) {
                 snprintf(msg, sizeof msg,
                          "\"%s\" binds role \"%s\", which this manifest does not declare "
                          "as a role", subj->key, rb->role_key ? rb->role_key : "(null)");
@@ -298,8 +325,9 @@ axiam_error_kind_t axiam_mgmt_manifest_validate(const axiam_mgmt_manifest_t *man
                 return AXIAM_ERR_NETWORK;
             }
             if (rb->resource_key) {
-                const axiam_mgmt_manifest_entity_t *res = find_key(manifest, rb->resource_key);
-                if (!res || res->kind != AXIAM_MGMT_MANIFEST_RESOURCE) {
+                const axiam_mgmt_manifest_entity_t *res =
+                    find_kind(manifest, AXIAM_MGMT_MANIFEST_RESOURCE, rb->resource_key);
+                if (!res) {
                     snprintf(msg, sizeof msg,
                              "\"%s\" binds role \"%s\" to resource \"%s\", which this "
                              "manifest does not declare as a resource",
@@ -357,8 +385,8 @@ axiam_error_kind_t axiam_mgmt_manifest_validate(const axiam_mgmt_manifest_t *man
 static int depth_of(const axiam_mgmt_manifest_t *m, const axiam_mgmt_manifest_entity_t *e) {
     int depth = 0;
     for (size_t guard = 0; e && e->depends_on && guard <= m->count; guard++) {
-        const axiam_mgmt_manifest_entity_t *parent = find_key(m, e->depends_on);
-        if (!parent || parent->kind != e->kind) break;
+        const axiam_mgmt_manifest_entity_t *parent = find_kind(m, e->kind, e->depends_on);
+        if (!parent) break;
         depth++;
         e = parent;
     }
@@ -627,10 +655,12 @@ void axiam_mgmt_apply_report_dispose(axiam_mgmt_apply_report_t *report) {
 /* Manifest-local key -> resolved server id, read from an in-progress plan/apply.
  * Returns NULL when the entity was not found (a validation bug, since every reference
  * is checked before plan() runs) OR when it is about to be CREATED and has no id yet. */
-static const char *resolved_id_for_key(const axiam_mgmt_plan_t *plan, const char *key) {
+static const char *resolved_id_for_key(const axiam_mgmt_plan_t *plan,
+                                       axiam_mgmt_manifest_kind_t kind, const char *key) {
     if (!key) return NULL;
     for (size_t i = 0; i < plan->count; i++) {
-        if (plan->changes[i].entity->key && strcmp(plan->changes[i].entity->key, key) == 0)
+        if (plan->changes[i].entity->kind == kind && plan->changes[i].entity->key &&
+            strcmp(plan->changes[i].entity->key, key) == 0)
             return plan->changes[i].id;
     }
     return NULL;
@@ -764,7 +794,7 @@ static axiam_error_kind_t plan_role(axiam_mgmt_plan_t *plan,
         const axiam_mgmt_role_binding_t *rb = &subj->roles[b];
         if (strcmp(rb->role_key, role_key) != 0) continue;
         /* A resource that does not exist yet has no id and matches nothing. */
-        const char *id = rb->resource_key ? resolved_id_for_key(plan, rb->resource_key) : NULL;
+        const char *id = rb->resource_key ? resolved_id_for_key(plan, AXIAM_MGMT_MANIFEST_RESOURCE, rb->resource_key) : NULL;
         for (size_t i = 0; i < n_held && !match[b]; i++) {
             const char *scope = assignment_resource(held[i]);
             if (rb->resource_key ? (id && scope && strcmp(scope, id) == 0) : !scope) {
@@ -938,10 +968,11 @@ static axiam_error_kind_t plan_pinned(axiam_client_t *c, const axiam_mgmt_manife
         } else if (e->kind == AXIAM_MGMT_MANIFEST_RESOURCE) {
             /* By name within the parent, which is planned already (parents come first). The
              * child of a parent that does not exist yet does not exist either. */
-            const axiam_mgmt_manifest_entity_t *parent = find_key(manifest, e->depends_on);
+            const axiam_mgmt_manifest_entity_t *parent =
+                find_kind(manifest, e->kind, e->depends_on);
             const char *parent_id = NULL;
             if (parent && parent->kind == e->kind)
-                parent_id = resolved_id_for_key(plan, e->depends_on);
+                parent_id = resolved_id_for_key(plan, e->kind, e->depends_on);
             size_t matches = 0;
             found = (parent && parent->kind == e->kind && !parent_id)
                         ? NULL
@@ -1005,7 +1036,7 @@ static axiam_error_kind_t plan_pinned(axiam_client_t *c, const axiam_mgmt_manife
             const axiam_mgmt_manifest_entity_t *subj = &manifest->entities[i];
             if (subj->kind != subject_kinds[sk] || subj->roles_count == 0) continue;
 
-            const char *subject_id = resolved_id_for_key(plan, subj->key);
+            const char *subject_id = resolved_id_for_key(plan, subj->kind, subj->key);
             axiam_mgmt_role_assignment_list_t *held = NULL;
             if (subject_id)
                 rc = read_subject_bindings(c, subj->kind, subject_id, &held, err);
@@ -1016,7 +1047,8 @@ static axiam_error_kind_t plan_pinned(axiam_client_t *c, const axiam_mgmt_manife
                 size_t first = 0;
                 while (strcmp(subj->roles[first].role_key, role_key) != 0) first++;
                 if (first != b) continue;
-                const axiam_mgmt_manifest_entity_t *role = find_key(manifest, role_key);
+                const axiam_mgmt_manifest_entity_t *role =
+                    find_kind(manifest, AXIAM_MGMT_MANIFEST_ROLE, role_key);
                 rc = plan_role(plan, subj, role_key, role ? role->name : NULL, held, err);
             }
             axiam_mgmt_role_assignment_list_free(held);
@@ -1386,7 +1418,7 @@ static axiam_error_kind_t perform(axiam_client_t *c, const axiam_mgmt_plan_t *pl
             /* §13 row 17 defect #1: a nested resource's parent, resolved to the
              * PARENT's server id -- NULL (omitted) for a root resource, whose
              * `depends_on` is NULL. */
-            body.parent_id = (char *) resolved_id_for_key(plan, e->depends_on);
+            body.parent_id = (char *) resolved_id_for_key(plan, e->kind, e->depends_on);
             axiam_mgmt_resource_t *out = NULL;
             axiam_error_kind_t rc = axiam_resources_create(c, &body, &out, err);
             if (rc == AXIAM_OK && out) ch->id = axiam_strdup0(out->id);
@@ -1558,9 +1590,9 @@ static axiam_error_kind_t perform_binding(axiam_client_t *c, const axiam_mgmt_pl
     const axiam_mgmt_role_binding_t *rb = pb->binding;
     int is_group = subj->kind == AXIAM_MGMT_MANIFEST_GROUP;
 
-    const char *subject_id = resolved_id_for_key(plan, subj->key);
-    const char *role_id = resolved_id_for_key(plan, rb->role_key);
-    const char *resource_id = rb->resource_key ? resolved_id_for_key(plan, rb->resource_key) : NULL;
+    const char *subject_id = resolved_id_for_key(plan, subj->kind, subj->key);
+    const char *role_id = resolved_id_for_key(plan, AXIAM_MGMT_MANIFEST_ROLE, rb->role_key);
+    const char *resource_id = rb->resource_key ? resolved_id_for_key(plan, AXIAM_MGMT_MANIFEST_RESOURCE, rb->resource_key) : NULL;
     if (pb->action == AXIAM_MGMT_BINDING_REMOVE) resource_id = pb->old_resource_id;
     if (!subject_id || !role_id || (rb->resource_key && !resource_id)) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0,

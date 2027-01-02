@@ -44,6 +44,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   parse or has no host is now refused when the client or SSF receiver is built (`https://`,
   `https:///path`, a non-numeric port, `ws://localhost`), and a discovery document's cleartext
   endpoint gets no request. An application with such a value must change it.
+- **Manifest keys per kind (TA-54).** A role and a group (or any two kinds) with the same
+  manifest key no longer resolve to each other: `axiam_mgmt_plan()` refused such a manifest or
+  `axiam_mgmt_apply()` assigned the wrong id.
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.
 - CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
   the compilation database comes from the coverage job and is checked first.

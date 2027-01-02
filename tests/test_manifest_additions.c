@@ -1159,8 +1159,35 @@ static void test_a_tenant_scope_that_cannot_be_carried_fails_the_plan(void) {
     }
 }
 
+/* Keys are unique per kind: a group and a role may both be "admins" (TA-54, hardening 8). */
+static void test_one_key_in_two_kinds_resolves_by_kind(void) {
+    axiam_mgmt_role_binding_t rb = { "admins", NULL, 0 };
+    axiam_mgmt_manifest_entity_t entities[2] = {
+        group_entity("admins", "eng", &rb, 1),
+        role_entity("admins", "editor", 0),
+    };
+    axiam_mgmt_manifest_t m = { entities, 2 };
+
+    mgmt_mount(200, "{\"items\":[],\"total\":0}"); /* roles */
+    mgmt_mount_next(200, "{\"items\":[],\"total\":0}"); /* groups */
+    mgmt_mount_next(200, "{\"id\":\"" ROLE_ID "\",\"name\":\"editor\",\"is_global\":false}");
+    mgmt_mount_next(200, "{\"id\":\"" GROUP_ID "\",\"name\":\"eng\"}");
+    mgmt_mount_next(204, NULL); /* assign_to_group */
+
+    axiam_client_t *c = mgmt_signed_in_client();
+    axiam_mgmt_apply_report_t report;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_OK, axiam_mgmt_apply(c, &m, &report, &err), err.message);
+    TEST_ASSERT_TRUE_MESSAGE(strstr(mgmt_last_path(), "/roles/" ROLE_ID "/groups") != NULL,
+                             mgmt_last_path());
+    TEST_ASSERT_TRUE_MESSAGE(strstr(mgmt_last_body(), GROUP_ID) != NULL, mgmt_last_body());
+    axiam_mgmt_apply_report_dispose(&report);
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
+    RUN_TEST(test_one_key_in_two_kinds_resolves_by_kind);
     RUN_TEST(test_metadata_round_trips_apply_then_plan_is_nochange);
     RUN_TEST(test_metadata_change_is_update_carrying_the_whole_object);
     RUN_TEST(test_metadata_omitted_in_manifest_is_never_drift);
