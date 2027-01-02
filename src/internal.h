@@ -883,7 +883,6 @@ int   axiam_url_is_secure(const char *url);
 /* The backstop at the places a request leaves the SDK: 1, with `resp` saying why, for an
  * address §6 refuses. */
 int   axiam_url_refused(const char *url, axiam_http_response_t *resp);
-/* 1 when the `len` bytes are well-formed UTF-8 (RFC 3629). */
 /* §2 (contract 1.77): sets `err` and returns 1 for the SecondFactorRequired answer. */
 int axiam_second_factor_required(long status, const char *body, axiam_error_t *err);
 /* §5.2 rule 4: `body` (a JSON object's text, or NULL; consumed and wiped) with the two optional
@@ -900,6 +899,7 @@ axiam_error_kind_t axiam_issuer_as_configured(const axiam_client_t *c, const cha
 /* §11.2 rule 15. */
 #define AXIAM_AUTHZ_BATCH_MAX 100
 #define AXIAM_AUTHZ_NAME_MAX_BYTES 256
+/* 1 when the `len` bytes are well-formed UTF-8 (RFC 3629). */
 int   axiam_utf8_valid(const char *s, size_t len);
 
 /* base64url encode without padding (RFC 4648 §5); malloc'd, or NULL. */

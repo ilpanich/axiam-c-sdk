@@ -2629,6 +2629,7 @@ axiam_error_kind_t axiam_batch_check(axiam_client_t *client, const axiam_check_i
         if (kind != AXIAM_OK) {
             /* The whole call fails: nothing of an earlier part is left to be read. */
             for (size_t i = 0; i < done + got; i++) axiam_check_result_dispose(&out_results[i]);
+            if (out_count) *out_count = 0;
             return kind;
         }
         done += chunk;

@@ -15,6 +15,7 @@
 #define RES "11111111-1111-1111-1111-111111111111"
 
 static int g_requests;
+static int g_fail_from; /* the first request answered 500; 0 for none */
 static long g_status = 200;
 static char *g_body;
 static char g_last_url[512];
@@ -58,13 +59,15 @@ static int transport(void *ctx, const axiam_http_request_t *req, axiam_http_resp
     snprintf(g_sent, sizeof g_sent, "%.*s", (int)(req->body ? req->body_len : 0),
              req->body ? req->body : "");
     snprintf(g_last_url, sizeof g_last_url, "%s", req->url);
-    resp_fill(resp, g_status, g_body ? g_body : "{}", NULL);
+    int failing = g_fail_from && g_requests >= g_fail_from;
+    resp_fill(resp, failing ? 500 : g_status, g_body ? g_body : "{}", NULL);
     return 0;
 }
 
 void setUp(void) {
     g_requests = 0;
     g_status = 200;
+    g_fail_from = 0;
 }
 void tearDown(void) {
     free(g_body);
@@ -196,6 +199,16 @@ static void test_every_authz_limit(void) {
     size_t count = 7;
     TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK, axiam_batch_check(c, checks, 101, results, &count, &err));
     TEST_ASSERT_EQUAL_size_t(0, count);
+    /* So does a later part that fails, after one that was answered. */
+    free(g_body);
+    g_body = batch_answer(100);
+    g_requests = 0;
+    g_fail_from = 2;
+    TEST_ASSERT_NOT_EQUAL(AXIAM_OK, axiam_batch_check(c, checks, 101, results, &count, &err));
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(2, g_requests);
+    TEST_ASSERT_EQUAL_size_t(0, count);
+    TEST_ASSERT_FALSE(results[0].allowed);
+    g_fail_from = 0;
     /* An unanswered entry of a short answer reads as a refusal. */
     free(g_body);
     g_body = strdup("{}");
