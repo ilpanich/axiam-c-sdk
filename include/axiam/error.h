@@ -1,7 +1,8 @@
 /*
  * AXIAM C SDK — Error taxonomy (CONTRACT.md §2).
  *
- * Exactly three error kinds are exposed (plus AXIAM_OK). HTTP/transport
+ * Three error kinds are exposed (plus AXIAM_OK), and one code of its own for the
+ * SecondFactorRequired answer of contract 1.77. HTTP/transport
  * failures are mapped onto these kinds. Error messages NEVER contain raw
  * token material.
  */

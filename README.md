@@ -13,7 +13,7 @@ framework-agnostic route guard and declarative authorization helpers.
 
 **Platform documentation:** <https://ilpanich.github.io/axiam/> — getting started, the authorization model, the OAuth2/OIDC surface, and the operations guides. This README covers the SDK; the site covers the server it talks to.
 
-> **This SDK conforms to CONTRACT.md 1.76 (§34.20) over §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
+> **This SDK conforms to CONTRACT.md 1.77 (§34.21) over §1–§7, §9–§13, §14, §15, §17, §19, §20, §21, §22, §23, §24, §25, §26, §27, §28, §28.12, §29, §30, §31, §32, §33, §36 and §37, with §32.7 and §33.2 signed (including §6.1 mTLS, §6.2 post-quantum key exchange, §6.3 TLS 1.3 minimum, §12.7 logout, the §11 rule 9 decision reason codes, the §23 OPAQUE login path — which binds `libaxiam_opaque_ffi` at run time, see below — and §24's eight wire operations with §24.6a's JSON bridge, but not §24.6b's ceremony helper, which has no authenticator to link on these targets).**
 >
 > Sections are named individually rather than folded into ranges: widening a
 > range silently turns a statement that was true when written into a different
@@ -34,15 +34,33 @@ framework-agnostic route guard and declarative authorization helpers.
 > ships SONAME `libaxiam.so.2`; the next release, the contract-1.65 one (the 1.2 line, D-N32), ships
 > `libaxiam.so.3`, the contract-1.71 one ships `libaxiam.so.4` (an enum constant renumbered) and
 > the contract-1.75 one ships `libaxiam.so.5` (structs grew). The unreleased one ships
-> `libaxiam.so.6`: `axiam_mgmt_apply_report_t` gained `restore_error`,
-> `axiam_webauthn_credential_t` gained `algorithm` and several §27 models gained members
-> ([change log](CHANGELOG.md)), so **recompile your application** against the new headers.
+> `libaxiam.so.7`: `axiam_mgmt_apply_report_t` gained `restore_error`,
+> `axiam_webauthn_credential_t` gained `algorithm`, `axiam_introspection_result_t` gained `cnf`
+> and `permissions`, `axiam_reactor_config_t` gained `warn_fn` and several §27 models gained
+> members ([change log](CHANGELOG.md)), so **recompile your application** against the new headers.
 > A binary built against 1.0.x keeps loading `libaxiam.so.1` and one built against
 > 1.1.x keeps loading `libaxiam.so.2`, and the loader refuses to run either against a library with a
 > newer SONAME until it is rebuilt.
 >
 > **Manifest pruning: not offered in any namespace** (§27.10; §27.6 rule 4 makes it a MAY).
 > Omission from a manifest is never deletion.
+>
+> **Contract 1.77** (§34.21; the security round of AXIAM 1.10.0). `management-registry.json`
+> holds 218 operations in 30 namespaces; the vectors of `conformance-vectors.json` run in
+> `tests/test_conformance_*.c`. What binds a C SDK is implemented: `ES384` beside `EdDSA`
+> (§12.4); `https` only, loopback excepted (§6); at most 100 checks per batch request (longer
+> lists are split) and 256 bytes per action or scope (§11.2 rule 15); guards that end in their
+> documented statuses and answer a non-UUID resource id with `400` (rule 16); the revocation
+> feed in the background (§10.4); the reactor limits and the MAC over the received bytes (§22);
+> UUID-only management ids (§27.4); `AXIAM_ERR_SECOND_FACTOR_REQUIRED`, `factor_proof`,
+> `step_up_token` and `axiam_webauthn_step_up_start()` (§5.2, §24.1); `cnf`, `aud` and
+> `permissions` on introspection and `callback_config_id` / `iss` on the federated completions
+> (§12.1); a configured issuer held against discovery (§12.3 rule 6). Not applicable here:
+> type-level guards (§11.2 rule 14) — this SDK has none; DPoP proof verification (§21.7.2) —
+> declined, below; drift of grants (§27.6.1 item 5) — the C manifest declares no grants of a
+> role; §38 — not shipped in C; a helper that reads a mailed link — none (see §25 below).
+> The guards are given the request's method by the caller (`_ex` forms), so it is your
+> framework's real method that must be passed, never a method-override header.
 >
 > **Contract 1.76** (§34.20; AXIAM 1.9.0). `management-registry.json` holds 216 operations in 30
 > namespaces. New: `axiam_email_templates_*()` (eight) and `axiam_privacy_get_oidc_consent_client()`,
@@ -1783,6 +1801,19 @@ which point the user has typed one. A `404` from that call means unknown, expire
 **or** already-consumed, deliberately indistinguishable; do not invent a
 distinction the server refused to make.
 
+**An application with its own reset or confirmation page** (contract 1.77, §25.4 rule 4): the
+mailed link is `…?tenant_id=<uuid>#token=<token>` — the token is in the **fragment**. Links mailed
+by an older server carry `?token=`. Read the fragment first, then the query, and remove both from
+the address bar. This SDK has no helper that parses such a link.
+
+**Changing a sign-in factor (§5.2 rule 4).** `current_password` is the account's password; an
+account held in a directory sends its **directory** password, for its first factor too. When the
+account already has a factor the change also needs an `axiam_factor_proof_t`
+(`axiam_factor_proof_totp()`, or `axiam_webauthn_step_up_start()` and
+`axiam_factor_proof_webauthn()`), passed to the `_with_proofs` form; without it the result is
+`AXIAM_ERR_SECOND_FACTOR_REQUIRED` and the sign-in is kept. An account with no password of its own
+sends a `step_up_token` instead of `current_password`.
+
 ### Two resends, and why neither replaces the other (§25.7)
 
 ```c
@@ -2197,7 +2228,7 @@ Three operations need no session: `axiam_platform_health()`, `axiam_platform_rea
 `axiam_privacy_cancel_delete()`, so the owner of an account marked for deletion, who cannot sign
 in, can cancel it. Without a session they are sent with no credential.
 
-216 administrative operations across 30 namespaces (190 across 28 before contract 1.62; 202 before contract 1.74; 206 before contract 1.75; 207 across 29 before contract 1.76; 216 before contract 1.77), as **flat symbols** —
+218 administrative operations across 30 namespaces (190 across 28 before contract 1.62; 202 before contract 1.74; 206 before contract 1.75; 207 across 29 before contract 1.76; 216 before contract 1.77), as **flat symbols** —
 `axiam_<namespace>_<operation>()`, the exact shape CONTRACT.md **§27.3's** per-language
 table gives C (its row reads `axiam_service_accounts_rotate_secret(client, id, &out)`).
 C is the only SDK that takes it; every other language in that table, C++ included, gets a

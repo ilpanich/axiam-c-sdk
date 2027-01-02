@@ -117,7 +117,8 @@ axiam_error_kind_t axiam_mfa_enroll(axiam_client_t *client,
  * POST /api/v1/auth/mfa/confirm (§25.1) — activate the factor axiam_mfa_enroll()
  * offered.
  *
- * @param current_password the caller's own password (§5.2 rule 4, contract 1.74),
+ * @param current_password the caller's own password (§5.2 rule 4, contract 1.74; for an account
+ *        held in a directory, its directory password, for the first factor too),
  *        or NULL. The server REQUIRES it (`400 validation_error`) when the account
  *        already has a confirmed factor and answers a wrong one `401`, which counts
  *        toward lockout; it is not needed for the first factor. Sent as

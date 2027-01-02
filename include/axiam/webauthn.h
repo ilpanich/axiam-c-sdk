@@ -238,7 +238,8 @@ axiam_error_kind_t axiam_webauthn_step_up_start(axiam_client_t *client,
  *        It reaches the wire byte for byte, because re-encoding a signed buffer
  *        is three chances to corrupt it in service of nothing. A string that is
  *        not a JSON object is refused client-side, with no wire call.
- * @param current_password the caller's own password (§5.2 rule 4, contract 1.74),
+ * @param current_password the caller's own password (§5.2 rule 4, contract 1.74; for an account
+ *        held in a directory, its directory password),
  *        or NULL. The server REQUIRES it (`400 validation_error`) when the account
  *        already has a confirmed factor and answers a wrong one `401`, which counts
  *        toward lockout. Sent as `current_password` only when given, and never
