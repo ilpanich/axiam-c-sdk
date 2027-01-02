@@ -3,6 +3,7 @@
  * axiam_reactor_verify_event() and through axiam_reactor_serve().
  */
 #include <pthread.h>
+#include <stdatomic.h>
 #include <unistd.h>
 
 #include "axiam/reactor.h"
@@ -103,10 +104,10 @@ static long pinned_clock(void *ctx) {
     return vector_now;
 }
 
-static int g_calls;
+static atomic_int g_calls; /* handlers may run beside one another */
 static axiam_reactor_decision_t hang_on_first(const axiam_reactor_event_t *event, void *ctx) {
     (void)ctx;
-    if (++g_calls == 1) usleep((useconds_t)(event->timeout_ms + 400) * 1000);
+    if (atomic_fetch_add(&g_calls, 1) == 0) usleep((useconds_t)(event->timeout_ms + 400) * 1000);
     return axiam_reactor_allow();
 }
 
@@ -143,7 +144,7 @@ static void test_the_runtime_survives_every_delivery(void) {
     axiam_error_t err;
     TEST_ASSERT_EQUAL_INT(AXIAM_OK,
                           axiam_reactor_serve(&config, &transport, hang_on_first, NULL, &err));
-    TEST_ASSERT_EQUAL_INT(handled, g_calls);
+    TEST_ASSERT_EQUAL_INT(handled, atomic_load(&g_calls));
     TEST_ASSERT_EQUAL_INT(handled - 1, script.published); /* all but the one that hung */
     TEST_ASSERT_EQUAL_INT(refused + 1, script.warnings);
     for (int i = 0; i < script.n; i++) free(script.bodies[i]);
