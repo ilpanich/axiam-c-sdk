@@ -203,9 +203,22 @@ const char *axiam_mgmt_resolved_tenant_id(axiam_client_t *c, const axiam_mgmt_ca
 
 int axiam_mgmt_refuse_segment(const char *operation, const char *const *names,
                               const char *const *values, size_t count, axiam_error_t *err) {
+    /* The parameters openapi.json declares without `format: uuid` (§27.4 rule 2): text. */
+    static const char *const text[] = {"client_id", "kind", "method_id", "token"};
     for (size_t i = 0; i < count; i++) {
-        if (!axiam_bad_segment(values[i])) continue;
-        axiam_local_refusal(err, operation, names[i], "must not be empty, \".\" or \"..\"");
+        int is_text = 0;
+        for (size_t t = 0; t < sizeof text / sizeof text[0]; t++)
+            if (strcmp(names[i], text[t]) == 0) is_text = 1;
+        if (is_text) {
+            if (!axiam_bad_segment(values[i])) continue;
+            axiam_local_refusal(err, operation, names[i],
+                                "must not be empty, \".\" or \"..\"");
+        } else {
+            /* A missing implicit id is reported by axiam_mgmt_path()'s caller. */
+            if (!values[i] || oidc_is_uuid(values[i])) continue;
+            axiam_local_refusal(err, operation, names[i],
+                                "must be a UUID (CONTRACT.md \xc2\xa7" "27.4 rule 2)");
+        }
         return 1;
     }
     return 0;

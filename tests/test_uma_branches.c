@@ -736,10 +736,10 @@ void test_challenge_header_refuses_values_that_break_the_quoting(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Resource ids are escaped into the path                             */
+/* Resource ids are UUIDs                                              */
 /* ------------------------------------------------------------------ */
 
-void test_a_resource_id_is_percent_escaped_into_the_path(void) {
+void test_a_resource_id_that_is_not_a_uuid_is_refused(void) {
     b.other_body = "{\"name\":\"n\"}";
 
     axiam_client_t *c = make_branch_client();
@@ -748,9 +748,9 @@ void test_a_resource_id_is_percent_escaped_into_the_path(void) {
     axiam_error_reset(&err);
 
     axiam_uma_resource_set_t rs;
-    /* Resource ids are UUIDs in practice, but an id that arrived from somewhere
-     * else must not be able to reshape the URL. */
-    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_uma_read_resource(c, pat, "a/../b?x=1", &rs, &err));
+    /* §27.4 rule 2 (contract 1.77): refused before any request. */
+    TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK,
+                      axiam_uma_read_resource(c, pat, "a/../b?x=1", &rs, &err));
     axiam_uma_resource_set_dispose(&rs);
 
     axiam_sensitive_free(pat);
@@ -841,7 +841,7 @@ int main(void) {
     RUN_TEST(test_challenge_parser_grammar_edges);
     RUN_TEST(test_challenge_header_refuses_incomplete_input);
     RUN_TEST(test_challenge_header_refuses_values_that_break_the_quoting);
-    RUN_TEST(test_a_resource_id_is_percent_escaped_into_the_path);
+    RUN_TEST(test_a_resource_id_that_is_not_a_uuid_is_refused);
     RUN_TEST(test_the_oauth_error_field_is_cleared_between_failures);
     RUN_TEST(test_an_empty_error_code_falls_through_to_the_status_mapping);
     return UNITY_END();

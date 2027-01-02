@@ -47,6 +47,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Manifest keys per kind (TA-54).** A role and a group (or any two kinds) with the same
   manifest key no longer resolve to each other: `axiam_mgmt_plan()` refused such a manifest or
   `axiam_mgmt_apply()` assigned the wrong id.
+- **Breaking.** **Ids are UUIDs (contract 1.77, TA-48).** A management or UMA resource path id
+  that is not the hyphenated `8-4-4-4-12` form is refused before any request. The three text
+  parameters (the consent `client_id`, `method_id`, the export `token`) and the template `kind`
+  are as before.
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.
 - CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
   the compilation database comes from the coverage job and is checked first.
