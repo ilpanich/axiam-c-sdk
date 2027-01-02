@@ -2423,6 +2423,18 @@ static axiam_error_kind_t authz_post(axiam_client_t *client, unsigned long epoch
     return kind;
 }
 
+/* §11.2 rule 15: an action or scope of at most 256 bytes of UTF-8. Never cut. */
+static int refuse_long_names(const char *operation, const char *action, const char *scope,
+                             axiam_error_t *err) {
+    const char *field = NULL;
+    if (action && strlen(action) > AXIAM_AUTHZ_NAME_MAX_BYTES) field = "action";
+    else if (scope && strlen(scope) > AXIAM_AUTHZ_NAME_MAX_BYTES) field = "scope";
+    if (!field) return 0;
+    axiam_local_refusal(err, operation, field,
+                        "is longer than 256 bytes of UTF-8 (CONTRACT.md \xc2\xa7" "11.2 rule 15)");
+    return 1;
+}
+
 axiam_error_kind_t axiam_check_access(axiam_client_t *client, const char *action,
                                       const char *resource_id, const char *scope,
                                       const char *subject_id, axiam_check_result_t *out,
@@ -2434,6 +2446,7 @@ axiam_error_kind_t axiam_check_access(axiam_client_t *client, const char *action
         return AXIAM_ERR_NETWORK;
     }
     if (client_is_closed(client)) return closed_error(err);
+    if (refuse_long_names("check_access", action, scope, err)) return AXIAM_ERR_NETWORK;
 
     /* §9 rule 10: read before the acting tenant of the key, so that no change can come between
      * the two unseen. */
@@ -2498,16 +2511,11 @@ axiam_error_kind_t axiam_can(axiam_client_t *client, const char *action,
     return axiam_check_access(client, action, resource_id, scope, NULL, out, err);
 }
 
-axiam_error_kind_t axiam_batch_check(axiam_client_t *client, const axiam_check_input_t *checks,
-                                     size_t n, axiam_check_result_t *out_results,
-                                     size_t *out_count, axiam_error_t *err) {
-    axiam_error_reset(err);
-    if (out_count) *out_count = 0;
-    if (!client || (!checks && n > 0) || !out_results) {
-        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
-        return AXIAM_ERR_NETWORK;
-    }
-    if (client_is_closed(client)) return closed_error(err);
+/* One request of at most AXIAM_AUTHZ_BATCH_MAX checks, under the session of `epoch`. */
+static axiam_error_kind_t batch_once(axiam_client_t *client, unsigned long epoch,
+                                     const axiam_check_input_t *checks, size_t n,
+                                     axiam_check_result_t *out_results, size_t *out_count,
+                                     axiam_error_t *err) {
     char *body = axiam_build_batch_body(checks, n);
     if (!body) { axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory"); return AXIAM_ERR_NETWORK; }
 
@@ -2518,7 +2526,7 @@ axiam_error_kind_t axiam_batch_check(axiam_client_t *client, const axiam_check_i
      * some from the memo, one composite result). §17 says nothing about batch,
      * so this SDK does the conservative thing rather than inventing semantics. */
     axiam_error_kind_t kind =
-        authz_post(client, axiam_client_epoch(client), PATH_AUTHZ_BATCH, body, "batch_check",
+        authz_post(client, epoch, PATH_AUTHZ_BATCH, body, "batch_check",
                    &resp_body, err);
     free(body);
     if (kind == AXIAM_OK && resp_body) {
@@ -2540,4 +2548,43 @@ axiam_error_kind_t axiam_batch_check(axiam_client_t *client, const axiam_check_i
     }
     free(resp_body);
     return kind;
+}
+
+axiam_error_kind_t axiam_batch_check(axiam_client_t *client, const axiam_check_input_t *checks,
+                                     size_t n, axiam_check_result_t *out_results,
+                                     size_t *out_count, axiam_error_t *err) {
+    axiam_error_reset(err);
+    if (out_count) *out_count = 0;
+    if (!client || (!checks && n > 0) || !out_results) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (client_is_closed(client)) return closed_error(err);
+    for (size_t i = 0; i < n; i++)
+        if (refuse_long_names("batch_check", checks[i].action, checks[i].scope, err))
+            return AXIAM_ERR_NETWORK;
+
+    /* §11.2 rule 15: a longer list goes in requests of at most 100, in order, all under the
+     * session the call began in. */
+    unsigned long epoch = axiam_client_epoch(client);
+    size_t done = 0;
+    do {
+        size_t chunk = n - done > AXIAM_AUTHZ_BATCH_MAX ? AXIAM_AUTHZ_BATCH_MAX : n - done;
+        size_t got = 0;
+        axiam_error_kind_t kind = batch_once(client, epoch, checks ? checks + done : NULL, chunk,
+                                             out_results + done, &got, err);
+        if (kind == AXIAM_OK && n > AXIAM_AUTHZ_BATCH_MAX && got != chunk) {
+            axiam_error_set(err, AXIAM_ERR_NETWORK, 0,
+                            "batch_check: a part of the batch was not answered in full");
+            kind = AXIAM_ERR_NETWORK;
+        }
+        if (kind != AXIAM_OK) {
+            /* The whole call fails: nothing of an earlier part is left to be read. */
+            for (size_t i = 0; i < done + got; i++) axiam_check_result_dispose(&out_results[i]);
+            return kind;
+        }
+        done += chunk;
+        if (out_count) *out_count += got;
+    } while (done < n);
+    return AXIAM_OK;
 }

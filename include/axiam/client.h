@@ -382,6 +382,11 @@ axiam_error_kind_t axiam_can(axiam_client_t *client,
  * POST /api/v1/authz/check/batch. Results are written to out_results (caller
  * provides an array of at least n entries) in the SAME order as the input.
  * *out_count is set to the number of results returned.
+ *
+ * A list of more than 100 is split into requests of at most 100, sent in order (§11.2 rule 15);
+ * when one of them fails, or is not answered in full, the whole call fails and no result is left
+ * to read. An `action` or `scope` longer than 256 bytes of UTF-8 is refused before any request,
+ * here and in axiam_check_access().
  */
 axiam_error_kind_t axiam_batch_check(axiam_client_t *client,
                                      const axiam_check_input_t *checks,

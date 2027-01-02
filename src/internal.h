@@ -865,6 +865,9 @@ int   axiam_url_is_secure(const char *url);
  * address §6 refuses. */
 int   axiam_url_refused(const char *url, axiam_http_response_t *resp);
 /* 1 when the `len` bytes are well-formed UTF-8 (RFC 3629). */
+/* §11.2 rule 15. */
+#define AXIAM_AUTHZ_BATCH_MAX 100
+#define AXIAM_AUTHZ_NAME_MAX_BYTES 256
 int   axiam_utf8_valid(const char *s, size_t len);
 
 /* base64url encode without padding (RFC 4648 §5); malloc'd, or NULL. */

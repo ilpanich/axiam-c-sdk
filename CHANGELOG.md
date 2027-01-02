@@ -51,6 +51,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   that is not the hyphenated `8-4-4-4-12` form is refused before any request. The three text
   parameters (the consent `client_id`, `method_id`, the export `token`) and the template `kind`
   are as before.
+- **Batch and name limits (contract 1.77, TA-48).** `axiam_batch_check()` sends more than 100
+  checks as several requests of at most 100, in order, and fails whole when one fails. An
+  `action` or `scope` over 256 bytes of UTF-8 is refused before any request.
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.
 - CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
   the compilation database comes from the coverage job and is checked first.
