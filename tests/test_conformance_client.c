@@ -4,6 +4,8 @@
 #include "axiam/axiam.h"
 #include "axiam/management.h"
 #include "axiam/management_ops.h"
+#include "axiam/management_helpers.h"
+#include "axiam/webauthn.h"
 #include "conformance_util.h"
 #include "internal.h"
 #include "test_util.h"
@@ -14,6 +16,7 @@ static int g_requests;
 static long g_status = 200;
 static char *g_body;
 static char g_last_url[512];
+static char g_sent[1024];
 
 static int transport(void *ctx, const axiam_http_request_t *req, axiam_http_response_t *resp) {
     (void)ctx;
@@ -32,6 +35,8 @@ static int transport(void *ctx, const axiam_http_request_t *req, axiam_http_resp
         return 0;
     }
     g_requests++;
+    snprintf(g_sent, sizeof g_sent, "%.*s", (int)(req->body ? req->body_len : 0),
+             req->body ? req->body : "");
     snprintf(g_last_url, sizeof g_last_url, "%s", req->url);
     resp_fill(resp, g_status, g_body ? g_body : "{}", NULL);
     return 0;
@@ -174,10 +179,120 @@ static void test_every_authz_limit(void) {
     axiam_client_free(c);
 }
 
+/* ---- second_factor ---- */
+
+#define UID "22222222-2222-2222-2222-222222222222"
+
+static axiam_error_kind_t one_change(axiam_client_t *c, int which, const axiam_sensitive_t *pw,
+                                     const axiam_sensitive_t *step_up,
+                                     const axiam_factor_proof_t *proof) {
+    axiam_error_t err;
+    axiam_sensitive_t *state = axiam_sensitive_new("st");
+    axiam_error_kind_t kind = AXIAM_OK;
+    int enabled = 0;
+    switch (which) {
+        case 0: kind = axiam_mfa_confirm_with_proofs(c, "123456", pw, step_up, proof, &enabled,
+                                                     &err); break;
+        case 1: kind = axiam_webauthn_register_finish_with_proofs(c, state, "key", "{\"id\":\"a\"}",
+                                                                  pw, step_up, proof, NULL, &err);
+                break;
+        case 2: kind = axiam_users_delete_mfa_method_with_proofs(c, UID, "totp", pw, step_up, proof,
+                                                                 &err); break;
+        default: kind = axiam_users_reset_mfa_with_proofs(c, UID, pw, step_up, proof, &err); break;
+    }
+    axiam_sensitive_free(state);
+    return kind;
+}
+
+
+static void test_every_second_factor_case(void) {
+    axiam_client_t *c = signed_in();
+    axiam_sensitive_t *pw = axiam_sensitive_new("pw");
+    const cJSON *item = NULL;
+    cJSON_ArrayForEach(item, conf_get(conf_group("second_factor"), "cases")) {
+        const char *name = conf_str(item, "name");
+        const char *want = conf_str(item, "expect");
+        axiam_error_kind_t expected =
+            strcmp(want, "SecondFactorRequired") == 0 ? AXIAM_ERR_SECOND_FACTOR_REQUIRED
+            : strcmp(want, "AuthzError") == 0         ? AXIAM_ERR_AUTHZ
+            : strcmp(want, "AuthError") == 0          ? AXIAM_ERR_AUTH
+                                                      : AXIAM_OK;
+        TEST_ASSERT_NOT_EQUAL_MESSAGE(AXIAM_OK, expected, name);
+        g_status = (long)conf_get(item, "status")->valuedouble;
+        free(g_body);
+        g_body = cJSON_PrintUnformatted(conf_get(item, "body"));
+        for (int which = 0; which < 4; which++) {
+            g_requests = 0;
+            TEST_ASSERT_EQUAL_INT_MESSAGE(expected, one_change(c, which, pw, NULL, NULL), name);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(1, g_requests, name);
+            TEST_ASSERT_TRUE_MESSAGE(axiam_client_has_session(c), name);
+        }
+    }
+    axiam_sensitive_free(pw);
+    axiam_client_free(c);
+}
+
+static void test_the_proofs_on_the_wire(void) {
+    axiam_client_t *c = signed_in();
+    axiam_error_t err;
+    axiam_sensitive_t *pw = axiam_sensitive_new("pw");
+    axiam_sensitive_t *code = axiam_sensitive_new("654321");
+    axiam_sensitive_t *state = axiam_sensitive_new("st-2");
+    axiam_sensitive_t *token = axiam_sensitive_new("su-1");
+    axiam_factor_proof_t *totp = axiam_factor_proof_totp(code);
+    axiam_factor_proof_t *key = axiam_factor_proof_webauthn(state, "{\"id\":\"b\"}", &err);
+    TEST_ASSERT_NOT_NULL(totp);
+    TEST_ASSERT_NOT_NULL(key);
+    TEST_ASSERT_NULL(axiam_factor_proof_webauthn(state, "[1]", &err));
+    TEST_ASSERT_NULL(axiam_factor_proof_totp(NULL));
+    for (int which = 0; which < 4; which++) {
+        free(g_body);
+        g_body = strdup("{}");
+        g_status = 401; /* one request, no refresh */
+        g_requests = 0;
+        (void)one_change(c, which, pw, NULL, totp);
+        TEST_ASSERT_EQUAL_INT(1, g_requests);
+        TEST_ASSERT_NOT_NULL(strstr(g_sent, "\"current_password\":\"pw\""));
+        TEST_ASSERT_NOT_NULL(strstr(g_sent, "\"factor_proof\":{\"totp_code\":\"654321\"}"));
+        TEST_ASSERT_NULL(strstr(g_sent, "step_up_token"));
+        g_requests = 0;
+        (void)one_change(c, which, NULL, token, key);
+        TEST_ASSERT_EQUAL_INT(1, g_requests);
+        TEST_ASSERT_NOT_NULL(strstr(g_sent, "\"step_up_token\":\"su-1\""));
+        TEST_ASSERT_NOT_NULL(strstr(
+            g_sent, "\"factor_proof\":{\"state_token\":\"st-2\",\"response\":{\"id\":\"b\"}}"));
+        TEST_ASSERT_NULL(strstr(g_sent, "current_password"));
+        cJSON *parsed = cJSON_Parse(g_sent);
+        TEST_ASSERT_NOT_NULL_MESSAGE(parsed, g_sent);
+        cJSON_Delete(parsed);
+        (void)one_change(c, which, pw, NULL, NULL);
+        TEST_ASSERT_NULL(strstr(g_sent, "factor_proof"));
+        TEST_ASSERT_NULL(strstr(g_sent, "step_up_token"));
+    }
+    /* The ceremony's start: no body, and it signs nobody in. */
+    g_status = 200;
+    free(g_body);
+    g_body = strdup("{\"challenge\":{\"publicKey\":{}},\"state_token\":\"st-3\"}");
+    axiam_webauthn_challenge_t challenge;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_webauthn_step_up_start(c, &challenge, &err));
+    TEST_ASSERT_NOT_NULL(strstr(g_last_url, "/api/v1/auth/webauthn/step-up/start"));
+    TEST_ASSERT_EQUAL_STRING("", g_sent);
+    axiam_webauthn_challenge_dispose(&challenge);
+    axiam_factor_proof_free(totp);
+    axiam_factor_proof_free(key);
+    axiam_sensitive_free(pw);
+    axiam_sensitive_free(code);
+    axiam_sensitive_free(state);
+    axiam_sensitive_free(token);
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_every_management_id);
     RUN_TEST(test_every_authz_limit);
+    RUN_TEST(test_every_second_factor_case);
+    RUN_TEST(test_the_proofs_on_the_wire);
     cJSON_Delete(g_vectors);
     return UNITY_END();
 }

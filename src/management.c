@@ -86,6 +86,10 @@ void axiam_mgmt_classify(axiam_error_t *err, long status, const char *operation,
                  operation ? operation : "management", what, status);
     }
     axiam_error_set(err, kind, status, msg);
+    if (axiam_second_factor_required(status, body, err)) {
+        cJSON_Delete(parsed);
+        return;
+    }
     /* §36.4: a `409`'s `reason_code`, and §2's SDK-Q02 `action` / `resource_id` on a
      * `403`, are surfaced as members -- never recovered from `message`, which this SDK
      * does not parse. A member that is absent, or not a string, leaves "" (a server that

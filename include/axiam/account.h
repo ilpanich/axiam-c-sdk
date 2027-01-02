@@ -130,6 +130,40 @@ axiam_error_kind_t axiam_mfa_confirm(axiam_client_t *client,
                                      int *out_enabled,
                                      axiam_error_t *err);
 
+/**
+ * A proof of a second factor the account already has (§5.2 rule 4, contract 1.77): either a
+ * TOTP code or a signed passkey / security-key assertion, never both and never half of one.
+ * Every proof works once. Holds secrets; free with axiam_factor_proof_free(), which wipes it.
+ */
+typedef struct axiam_factor_proof axiam_factor_proof_t;
+
+/** `{"totp_code": …}`: the code of the authenticator app the account already has. NULL on an
+ * empty code or out of memory. */
+axiam_factor_proof_t *axiam_factor_proof_totp(const axiam_sensitive_t *totp_code);
+
+/**
+ * `{"state_token": …, "response": …}`: the `state_token` of axiam_webauthn_step_up_start() and
+ * the authenticator's answer to its challenge, verbatim. NULL, with `err` set, when either is
+ * missing or `response` is not a JSON object.
+ */
+axiam_factor_proof_t *axiam_factor_proof_webauthn(const axiam_sensitive_t *state_token,
+                                                  const char *response, axiam_error_t *err);
+
+void axiam_factor_proof_free(axiam_factor_proof_t *proof);
+
+/**
+ * axiam_mfa_confirm() with the proofs of contract 1.77. `step_up_token` is sent instead of
+ * `current_password` by an account with no password of its own; `factor_proof` beside the first
+ * proof when the account already has a factor (its TOTP code is the OLD app's, `totp_code` the
+ * new one's). Either may be NULL and is then not sent. A `401` is not retried. Without a
+ * needed proof the result is AXIAM_ERR_SECOND_FACTOR_REQUIRED and the sign-in is kept.
+ */
+axiam_error_kind_t axiam_mfa_confirm_with_proofs(axiam_client_t *client, const char *totp_code,
+                                                 const axiam_sensitive_t *current_password,
+                                                 const axiam_sensitive_t *step_up_token,
+                                                 const axiam_factor_proof_t *factor_proof,
+                                                 int *out_enabled, axiam_error_t *err);
+
 /* ------------------------------------------------------------------ */
 /* Forced enrolment (§25.2 rule 2)                                    */
 /* ------------------------------------------------------------------ */

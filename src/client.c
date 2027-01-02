@@ -495,7 +495,8 @@ static int needs_session(const char *url) {
     if (!strstr(url, "/api/v1/auth/")) return 1;
     return strstr(url, "/api/v1/auth/refresh") || strstr(url, "/api/v1/auth/mfa/enroll") ||
            strstr(url, "/api/v1/auth/mfa/confirm") ||
-           strstr(url, "/api/v1/auth/webauthn/register/");
+           strstr(url, "/api/v1/auth/webauthn/register/") ||
+           strstr(url, "/api/v1/auth/webauthn/step-up/");
 }
 
 static int exchange_under(axiam_client_t *c, unsigned long made_under,
@@ -2338,7 +2339,8 @@ int axiam_client_after_401(axiam_client_t *c, unsigned long epoch, unsigned long
 
 int axiam_client_carries_proof(const char *path, const char *body) {
     static const char *const MEMBERS[] = {"\"current_password\"", "\"totp_code\"",
-                                          "\"state_token\"", "\"setup_token\""};
+                                          "\"state_token\"", "\"setup_token\"",
+                                          "\"step_up_token\"", "\"factor_proof\""};
     /* Operations whose `code` and `state` are spent by one attempt. */
     static const char *const PATHS[] = {"/oidc/callback", "/oauth2/callback",
                                         "/federation/handoff", "/account/delete/cancel"};

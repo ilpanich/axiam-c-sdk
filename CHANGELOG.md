@@ -57,6 +57,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Breaking.** **The access guards take UUID resource ids only (contract 1.77, TA-48).**
   `axiam_require_access*()` answers `AXIAM_GUARD_BAD_REQUEST` for a resource id that is not a
   UUID, including one that is not UTF-8, and asks the server nothing.
+- **Second factor on factor changes (contract 1.77, TA-48).** A `403` `step_up_required` with
+  `reason_code` `second_factor` is the new error code `AXIAM_ERR_SECOND_FACTOR_REQUIRED`
+  (**Breaking.** it was `AXIAM_ERR_AUTHZ`); the sign-in is kept. `axiam_factor_proof_t`,
+  `axiam_mfa_confirm_with_proofs()`, `axiam_webauthn_register_finish_with_proofs()`,
+  `axiam_users_delete_mfa_method_with_proofs()` and `axiam_users_reset_mfa_with_proofs()` send
+  `factor_proof` and `step_up_token`, and `axiam_webauthn_step_up_start()` starts the proof by
+  passkey or security key.
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.
 - CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
   the compilation database comes from the coverage job and is checked first.
