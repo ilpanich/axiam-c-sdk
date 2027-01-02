@@ -31,6 +31,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   runs on a thread of its own and is not waited for past `timeout_ms`, so handlers must be safe
   to run beside one another. New, optional: `axiam_reactor_config_t.warn_fn` (recompile;
   zero the struct, as before).
+- **`axiam_batch_check()` leaves nothing of the caller's memory in its results (R-28).** An answer
+  that was too short or malformed left the entries it did not fill as they were, and the call
+  could still return `AXIAM_OK`; an application could then read such an entry as allowed. Every
+  entry now starts as refused.
 - **Revocation feed (contract 1.77, TA-43).** The feed is fetched in the background: one fetch
   at a time, guards no longer wait for a poll (only for the first fetch, at most 5 s), the held
   set ages out after the document's `ttl`, `ETag` and `Retry-After` are honoured, and repeated
