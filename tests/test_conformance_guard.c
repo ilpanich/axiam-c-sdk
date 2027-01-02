@@ -1,6 +1,7 @@
 /* CONTRACT §34.21, groups "revocation_feed" (§10.4 rule 3) and "guard_input" (§10.1), through
  * the guard's public entry points, and the feed's background fetch of contract 1.77. */
 #include <netinet/in.h>
+#include <openssl/evp.h>
 #include <pthread.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -263,10 +264,59 @@ static void test_the_bundled_transport_loads_the_feed(void) {
     axiam_client_free(c);
 }
 
+/* ---- guard_input (§11.2 rule 16) ---- */
+
+static void test_every_guard_input_case(void) {
+    const char *sid = "11111111-2222-3333-4444-555555555555";
+    char feed[256];
+    serve(200, listing(feed, sizeof feed, "nobody", 900));
+    axiam_client_t *client = make_client();
+    char *good = token_for(sid);
+    const cJSON *c = NULL;
+    cJSON_ArrayForEach(c, conf_get(conf_group("guard_input"), "cases")) {
+        const char *name = conf_str(c, "name");
+        const char *where = conf_str(c, "where");
+        const char *b64 = conf_str(c, "value_b64");
+        size_t cap = strlen(b64) + 32;
+        char *value = calloc(1, cap), *header = calloc(1, cap + 2048);
+        int n = EVP_DecodeBlock((unsigned char *)value, (const unsigned char *)b64,
+                                (int)strlen(b64));
+        TEST_ASSERT_TRUE_MESSAGE(n > 0, name);
+        axiam_headers_t *h = NULL;
+        axiam_guard_status_t st;
+        if (strcmp(where, "resource_id") == 0) {
+            sprintf(header, "Bearer %s", good);
+            h = axiam_kv_append(h, "Authorization", header);
+            st = axiam_require_access(client, h, "read", value, NULL);
+        } else {
+            if (strcmp(where, "bearer_token") == 0) {
+                sprintf(header, "Bearer %s", value);
+                h = axiam_kv_append(h, "Authorization", header);
+            } else {
+                TEST_ASSERT_EQUAL_STRING_MESSAGE("session_cookie", where, name);
+                sprintf(header, "axiam_access=%s", value);
+                h = axiam_kv_append(h, "Cookie", header);
+            }
+            st = axiam_require_auth_ex(client, "GET", h);
+        }
+        TEST_ASSERT_EQUAL_INT_MESSAGE((int)conf_get(c, "status")->valuedouble,
+                                      st == AXIAM_GUARD_UNAUTHENTICATED ? 401
+                                      : st == AXIAM_GUARD_BAD_REQUEST   ? 400
+                                                                        : (int)st,
+                                      name);
+        axiam_kv_free(h);
+        free(value);
+        free(header);
+    }
+    free(good);
+    axiam_client_free(client);
+}
+
 int main(void) {
     jwt_keep_key();
     UNITY_BEGIN();
     RUN_TEST(test_every_revocation_feed_case);
+    RUN_TEST(test_every_guard_input_case);
     RUN_TEST(test_the_first_fetch_is_shared_and_a_later_one_is_not_waited_for);
     RUN_TEST(test_a_silent_feed_holds_no_guard_past_the_timeout);
     RUN_TEST(test_the_held_set_ages_out_and_failures_are_reported_once);

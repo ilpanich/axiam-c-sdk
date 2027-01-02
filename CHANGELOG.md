@@ -54,6 +54,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Batch and name limits (contract 1.77, TA-48).** `axiam_batch_check()` sends more than 100
   checks as several requests of at most 100, in order, and fails whole when one fails. An
   `action` or `scope` over 256 bytes of UTF-8 is refused before any request.
+- **Breaking.** **The access guards take UUID resource ids only (contract 1.77, TA-48).**
+  `axiam_require_access*()` answers `AXIAM_GUARD_BAD_REQUEST` for a resource id that is not a
+  UUID, including one that is not UTF-8, and asks the server nothing.
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.
 - CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
   the compilation database comes from the coverage job and is checked first.

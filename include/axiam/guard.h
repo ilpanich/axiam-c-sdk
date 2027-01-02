@@ -38,7 +38,7 @@ typedef enum axiam_guard_status {
     AXIAM_GUARD_ALLOW = 200,        /**< Authenticated and authorized. */
     AXIAM_GUARD_UNAUTHENTICATED = 401, /**< No/invalid session (authentication_failed). */
     AXIAM_GUARD_DENIED = 403,       /**< Authenticated but denied (authorization_denied). */
-    AXIAM_GUARD_BAD_REQUEST = 400,  /**< Unresolvable resource id (invalid_request). */
+    AXIAM_GUARD_BAD_REQUEST = 400,  /**< Resource id missing or not a UUID (invalid_request). */
     AXIAM_GUARD_UNAVAILABLE = 503,  /**< Authz endpoint unreachable — fail closed (authz_unavailable). */
     AXIAM_GUARD_MISCONFIGURED = 500 /**< axiam_guard_init() was not called, or failed (contract 1.75). */
 } axiam_guard_status_t;
