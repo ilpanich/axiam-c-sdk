@@ -2566,6 +2566,9 @@ axiam_error_kind_t axiam_batch_check(axiam_client_t *client, const axiam_check_i
         if (refuse_long_names("batch_check", checks[i].action, checks[i].scope, err))
             return AXIAM_ERR_NETWORK;
 
+    /* An entry the answer does not fill reads as a refusal, never as what was there before. */
+    if (n) memset(out_results, 0, n * sizeof *out_results);
+
     /* §11.2 rule 15: a longer list goes in requests of at most 100, in order, all under the
      * session the call began in. */
     unsigned long epoch = axiam_client_epoch(client);

@@ -196,6 +196,12 @@ static void test_every_authz_limit(void) {
     size_t count = 7;
     TEST_ASSERT_EQUAL(AXIAM_ERR_NETWORK, axiam_batch_check(c, checks, 101, results, &count, &err));
     TEST_ASSERT_EQUAL_size_t(0, count);
+    /* An unanswered entry of a short answer reads as a refusal. */
+    free(g_body);
+    g_body = strdup("{}");
+    results[0].allowed = 1;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_batch_check(c, checks, 1, results, &count, &err));
+    TEST_ASSERT_FALSE(results[0].allowed);
     axiam_client_free(c);
 }
 
