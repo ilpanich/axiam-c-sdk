@@ -302,6 +302,8 @@ axiam_error_kind_t axiam_uma_discover(axiam_client_t *client, axiam_uma_config_t
 
     kind = parse_uma_config(body, out, err);
     free(body);
+    if (kind == AXIAM_OK && (kind = axiam_issuer_as_configured(client, out->issuer, err)) != AXIAM_OK)
+        axiam_uma_config_dispose(out);
     if (kind != AXIAM_OK) return kind;
 
     pthread_mutex_lock(&client->state_mtx);

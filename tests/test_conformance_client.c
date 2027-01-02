@@ -7,6 +7,7 @@
 #include "axiam/management_helpers.h"
 #include "axiam/webauthn.h"
 #include "axiam/oidc.h"
+#include "axiam/uma.h"
 #include "conformance_util.h"
 #include "internal.h"
 #include "test_util.h"
@@ -18,6 +19,12 @@ static long g_status = 200;
 static char *g_body;
 static char g_last_url[512];
 static char g_sent[1024];
+static char g_authorization[128], g_cookie[256], g_csrf[64];
+
+static void keep(char *to, size_t n, const axiam_http_request_t *req, const char *name) {
+    const char *v = axiam_kv_get(req->headers, name);
+    snprintf(to, n, "%s", v ? v : "");
+}
 
 static int transport(void *ctx, const axiam_http_request_t *req, axiam_http_response_t *resp) {
     (void)ctx;
@@ -25,7 +32,7 @@ static int transport(void *ctx, const axiam_http_request_t *req, axiam_http_resp
         resp_fill(resp, 200, "{\"session_id\":\"" RES "\",\"expires_in\":900}", "tok");
         return 0;
     }
-    if (strstr(req->url, "/.well-known/")) {
+    if (strstr(req->url, "/.well-known/openid")) {
         resp_fill(resp, 200,
                   "{\"issuer\":\"https://iam.example.test\","
                   "\"authorization_endpoint\":\"https://iam.example.test/oauth2/authorize\","
@@ -35,6 +42,18 @@ static int transport(void *ctx, const axiam_http_request_t *req, axiam_http_resp
                   NULL);
         return 0;
     }
+    if (strstr(req->url, "uma2-configuration")) {
+        resp_fill(resp, 200,
+                  "{\"issuer\":\"https://iam.example.test\","
+                  "\"token_endpoint\":\"https://iam.example.test/oauth2/token\","
+                  "\"resource_registration_endpoint\":\"https://iam.example.test/uma2/rreg/resource_set\","
+                  "\"permission_endpoint\":\"https://iam.example.test/uma2/permission\"}",
+                  NULL);
+        return 0;
+    }
+    keep(g_authorization, sizeof g_authorization, req, "Authorization");
+    keep(g_cookie, sizeof g_cookie, req, "Cookie");
+    keep(g_csrf, sizeof g_csrf, req, "X-CSRF-Token");
     g_requests++;
     snprintf(g_sent, sizeof g_sent, "%.*s", (int)(req->body ? req->body_len : 0),
              req->body ? req->body : "");
@@ -344,10 +363,53 @@ static void test_every_introspection_case(void) {
     axiam_client_free(c);
 }
 
+/* ---- a configured issuer and the discovery document (§12.3 rule 6) ---- */
+
+static void test_a_discovery_document_of_another_issuer_is_refused(void) {
+    const char *issuers[] = {NULL, "https://iam.example.test", "https://other.example.test"};
+    for (size_t i = 0; i < 3; i++) {
+        axiam_client_config_t *cfg = axiam_client_config_new();
+        axiam_client_config_set_base_url(cfg, "https://iam.example.test");
+        axiam_client_config_set_tenant_id(cfg, AXIAM_TEST_TENANT_ID);
+        axiam_client_config_set_transport(cfg, transport, NULL);
+        axiam_client_config_set_expected_issuer(cfg, issuers[i]);
+        axiam_error_t err;
+        axiam_client_t *c = axiam_client_new(cfg, &err);
+        TEST_ASSERT_NOT_NULL(c);
+        axiam_client_config_free(cfg);
+        axiam_oidc_config_t doc;
+        TEST_ASSERT_EQUAL(i == 2 ? AXIAM_ERR_AUTH : AXIAM_OK, axiam_oidc_discover(c, &doc, &err));
+        if (i != 2) axiam_oidc_config_dispose(&doc);
+        else TEST_ASSERT_NULL(doc.token_endpoint);
+        axiam_client_free(c);
+    }
+}
+
+/* ---- §20.2 rule 1: the PAT is the only credential ---- */
+
+static void test_a_protection_call_of_a_signed_in_client_carries_the_pat_only(void) {
+    axiam_client_t *c = signed_in();
+    axiam_sensitive_t *pat = axiam_sensitive_new("the-pat");
+    free(g_body);
+    g_body = strdup("[]");
+    g_status = 401;
+    axiam_uma_resource_set_t rs;
+    axiam_error_t err;
+    (void)axiam_uma_read_resource(c, pat, RES, &rs, &err);
+    TEST_ASSERT_EQUAL_INT(1, g_requests); /* no refresh */
+    TEST_ASSERT_EQUAL_STRING("Bearer the-pat", g_authorization);
+    TEST_ASSERT_EQUAL_STRING("", g_cookie);
+    TEST_ASSERT_EQUAL_STRING("", g_csrf);
+    axiam_sensitive_free(pat);
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_every_management_id);
     RUN_TEST(test_every_authz_limit);
+    RUN_TEST(test_a_discovery_document_of_another_issuer_is_refused);
+    RUN_TEST(test_a_protection_call_of_a_signed_in_client_carries_the_pat_only);
     RUN_TEST(test_every_introspection_case);
     RUN_TEST(test_every_second_factor_case);
     RUN_TEST(test_the_proofs_on_the_wire);

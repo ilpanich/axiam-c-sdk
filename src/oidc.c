@@ -751,6 +751,15 @@ static long oidc_discovery_ttl(const axiam_client_t *c) {
     return ttl < AXIAM_OIDC_DISCOVERY_TTL_FLOOR_S ? AXIAM_OIDC_DISCOVERY_TTL_FLOOR_S : ttl;
 }
 
+axiam_error_kind_t axiam_issuer_as_configured(const axiam_client_t *c, const char *issuer,
+                                              axiam_error_t *err) {
+    const char *want = c->cfg->expected_issuer;
+    if (!want || (issuer && strcmp(issuer, want) == 0)) return AXIAM_OK;
+    axiam_error_set(err, AXIAM_ERR_AUTH, 0,
+                    "the discovery document names another issuer than the configured one");
+    return AXIAM_ERR_AUTH;
+}
+
 axiam_error_kind_t axiam_oidc_discover(axiam_client_t *client, axiam_oidc_config_t *out,
                                        axiam_error_t *err) {
     axiam_error_reset(err);
@@ -793,6 +802,8 @@ axiam_error_kind_t axiam_oidc_discover(axiam_client_t *client, axiam_oidc_config
     }
     kind = parse_discovery(body, out, err);
     free(body);
+    if (kind == AXIAM_OK && (kind = axiam_issuer_as_configured(client, out->issuer, err)) != AXIAM_OK)
+        axiam_oidc_config_dispose(out);
     if (kind != AXIAM_OK) {
         pthread_mutex_unlock(&client->oidc_config_mtx);
         return kind;

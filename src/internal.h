@@ -875,6 +875,10 @@ char *axiam_body_with_proofs(char *body, const axiam_sensitive_t *step_up_token,
 /* The response of an authenticator, checked to be a JSON object; NULL sets `err`. */
 const char *axiam_webauthn_checked_response(const char *response, const char *operation,
                                             axiam_error_t *err);
+/* §12.3 rule 6 (contract 1.77): where the application configured the expected issuer, a
+ * discovery document that names another is refused before any of its endpoints is used. */
+axiam_error_kind_t axiam_issuer_as_configured(const axiam_client_t *c, const char *issuer,
+                                              axiam_error_t *err);
 /* §11.2 rule 15. */
 #define AXIAM_AUTHZ_BATCH_MAX 100
 #define AXIAM_AUTHZ_NAME_MAX_BYTES 256

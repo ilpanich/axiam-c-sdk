@@ -67,6 +67,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Introspection bindings (contract 1.77, TA-48, TA-54).** `axiam_introspection_result_t` carries
   `cnf` and `permissions`, absent told apart from empty; an empty `aud` is kept. A resource server
   that introspects can now see that a token is sender-constrained.
+- **A configured issuer holds for discovery (contract 1.77, TA-48).** With
+  `axiam_client_config_set_expected_issuer()`, an OIDC or UMA discovery document that names
+  another issuer is refused before any of its endpoints is used.
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.
 - CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
   the compilation database comes from the coverage job and is checked first.
