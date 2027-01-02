@@ -324,6 +324,13 @@ struct axiam_jwk {
     struct axiam_jwk *next;
 };
 
+/* What a refresh got. */
+typedef struct {
+    int done;
+    long status; /* -1: it was never sent; 0: no HTTP answer */
+    char *csrf;
+} axiam_flight_answer_t;
+
 struct axiam_known_id {
     struct axiam_known_id *next;
     char *id;
@@ -394,7 +401,11 @@ struct axiam_client {
     unsigned long tenant_switches; /* also guarded by state_mtx */
     int signed_out;
     unsigned long refreshed; /* refreshes that succeeded; guarded by state_mtx */
-    unsigned long refresh_epoch; /* of the refresh in flight; guarded by refresh_mtx */
+    /* Of the refresh in flight, both guarded by refresh_mtx: the epoch it was asked in, and the
+     * session (`commits`) it is for. A sign-in moves the first when it starts and the second only
+     * when it is adopted. */
+    unsigned long refresh_epoch;
+    unsigned long refresh_session;
 
     /* CSRF (§3): last captured X-CSRF-Token */
     pthread_mutex_t state_mtx;
@@ -481,10 +492,9 @@ struct axiam_client {
     pthread_cond_t refresh_cond;
     int refresh_in_flight;
     int refresh_waiters; /* callers waiting on the flight; guarded by refresh_mtx */
-    /* What the last refresh got, for a logout that waited on it (§9 rule 9). Guarded by
-     * state_mtx. -1: it was never sent; 0: no HTTP answer. */
-    long flight_status;
-    char *flight_csrf;
+    /* The logout that ended the session of the flight and waits for its answer (§9 rule 9), or
+     * NULL. Guarded by refresh_mtx. */
+    axiam_flight_answer_t *flight_taker;
     axiam_error_kind_t refresh_result;
     unsigned long refresh_count;
 

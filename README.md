@@ -432,7 +432,8 @@ int main(void) {
   grant ends that grant with `axiam_revoke()`.
 - **Only a `204` of the logout is success.** A refused refresh is an error too: it does not prove
   that the session is over. A refresh already in flight that fails still lets the logout be sent
-  once with the token held. **After a failed `axiam_logout()` do not tell the person that they are
+  once with the token held; one that an earlier session sent is neither waited for nor used.
+  **After a failed `axiam_logout()` do not tell the person that they are
   signed out**: say that the sign-out could not be confirmed. The client holds nothing either way.
 
 **Threads.** Threads may share one client: management calls, checks, sign-ins, refreshes and

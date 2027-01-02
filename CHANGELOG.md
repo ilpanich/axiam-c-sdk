@@ -75,6 +75,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   logout had just freed. What `axiam_mgmt_resolved_tenant_id()` and `axiam_mgmt_resolved_org_id()`
   return now stays valid until the client is freed, as `management.h` always said; nothing to
   change in an application. `axiam_client_refresh_count()` is read under the lock.
+- **A logout ends the session held when it is called (contract 1.77, §9 rule 9; TA-49).** With a
+  refresh of an earlier session still unanswered, `axiam_logout()` waited for it and sent its CSRF
+  token with the newer session's cookies: the server refused the logout and that session went on.
+  Now it neither waits for such a refresh nor uses its answer. The password fallback of
+  `axiam_login_opaque()` keeps its sign-in's place in the order, so a later sign-in that was
+  adopted is no longer replaced by it, and a further request of a sign-in that waits for the
+  transport is not sent after a logout or a later sign-in.
 - An access check or batch whose body cannot be built whole for lack of memory fails instead of
   being sent without its scope or subject, `axiam_login_opaque()` and `axiam_opaque_enrollment()`
   accept a NULL `err` when the server refuses the start, and the transport's copy of the client

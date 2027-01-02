@@ -250,7 +250,6 @@ void axiam_client_free(axiam_client_t *client) {
     pthread_mutex_destroy(&client->refresh_mtx);
     pthread_cond_destroy(&client->refresh_cond);
     pthread_cond_destroy(&client->detach_cond);
-    free_scrubbed(client->flight_csrf);
     axiam_revocation_dispose(client);
     pthread_mutex_destroy(&client->revocation_mtx);
     pthread_cond_destroy(&client->revocation_cv);
@@ -310,8 +309,7 @@ static const char *tenant_header_value(const axiam_client_t *c) {
 }
 
 /* A malloc'd copy of the currently-set acting tenant (NULL if none), taken under
- * the lock that also guards axiam_client_set_acting_tenant()'s writes. Shared by
- * build_headers() and the §17 memo key. */
+ * the lock that also guards axiam_client_set_acting_tenant()'s writes. */
 static char *current_acting_tenant(axiam_client_t *c) {
     pthread_mutex_lock(&c->state_mtx);
     char *copy = axiam_strdup0(c->acting_tenant);
@@ -319,8 +317,9 @@ static char *current_acting_tenant(axiam_client_t *c) {
     return copy;
 }
 
-static axiam_kv_t *build_headers(axiam_client_t *c, int state_changing, int has_body,
-                                 int oauth2) {
+/* Caller holds state_mtx, so that the headers are all of one session. */
+static axiam_kv_t *build_headers_locked(axiam_client_t *c, int state_changing, int has_body,
+                                        int oauth2) {
     axiam_kv_t *h = NULL;
     /* §5: X-Tenant-ID on every request. */
     h = axiam_kv_append(h, "X-Tenant-ID", tenant_header_value(c));
@@ -330,9 +329,7 @@ static axiam_kv_t *build_headers(axiam_client_t *c, int state_changing, int has_
      * byte as before 1.51 when it is not. §5.2.2 rule 4 forbids clearing or
      * rewriting it for the self-service routes; this function draws no such
      * distinction, so none is made. */
-    char *acting = current_acting_tenant(c);
-    if (acting) h = axiam_kv_append(h, "X-Axiam-Tenant", acting);
-    free(acting);
+    if (c->acting_tenant) h = axiam_kv_append(h, "X-Axiam-Tenant", c->acting_tenant);
     /* §6.1 rule 6: a device credential rides as an explicit bearer header, never
      * the cookie jar -- and travels with an EXPLICIT EMPTY Cookie header, which
      * axiam_curl_transport() reads as a signal to withhold the whole jar for
@@ -346,11 +343,9 @@ static axiam_kv_t *build_headers(axiam_client_t *c, int state_changing, int has_
     /* §6.1 rule 11: no /oauth2/{*} request carries an adopted credential (GET /oauth2/jwks and
      * /oauth2/revocations go through here; the token, device and PAR endpoints do not). */
     if (!oauth2) {
-        pthread_mutex_lock(&c->state_mtx);
         bearer = c->device_access_token
                      ? axiam_strdup0(axiam_sensitive_reveal(c->device_access_token))
                      : NULL;
-        pthread_mutex_unlock(&c->state_mtx);
     }
     if (bearer) {
         char value[2048];
@@ -365,10 +360,16 @@ static axiam_kv_t *build_headers(axiam_client_t *c, int state_changing, int has_
     h = axiam_kv_append(h, "Accept", "application/json");
     /* §3: echo captured CSRF token on state-changing methods. */
     if (state_changing) {
-        pthread_mutex_lock(&c->state_mtx);
         if (c->csrf_token) h = axiam_kv_append(h, "X-CSRF-Token", c->csrf_token);
-        pthread_mutex_unlock(&c->state_mtx);
     }
+    return h;
+}
+
+static axiam_kv_t *build_headers(axiam_client_t *c, int state_changing, int has_body,
+                                 int oauth2) {
+    pthread_mutex_lock(&c->state_mtx);
+    axiam_kv_t *h = build_headers_locked(c, state_changing, has_body, oauth2);
+    pthread_mutex_unlock(&c->state_mtx);
     return h;
 }
 
@@ -468,6 +469,8 @@ void (*axiam_i_after_memo_key)(void);
 #endif
 
 int axiam_client_may_send(const axiam_send_t *send) {
+    /* §9 rule 9: no further request of a sign-in that a logout or a later one has overtaken. */
+    if (send->signin && !axiam_signin_current(send->signin)) return 0;
     return !send->bound || axiam_client_epoch(send->client) == send->made_under;
 }
 
@@ -772,7 +775,7 @@ static axiam_error_kind_t session_changed(axiam_error_t *err) {
 }
 
 static axiam_error_kind_t perform_refresh(axiam_client_t *c, unsigned long epoch,
-                                          axiam_error_t *err) {
+                                          axiam_flight_answer_t *answer, axiam_error_t *err) {
     /* Prefer the UUIDs resolved from the access-token claims (D-14); fall back
      * to any UUID-form construction options. A slug is never valid here. */
     pthread_mutex_lock(&c->state_mtx);
@@ -791,11 +794,8 @@ static axiam_error_kind_t perform_refresh(axiam_client_t *c, unsigned long epoch
     int rc = transport_once_ex(c, epoch, "POST", "/api/v1/auth/refresh", body, 1, 0, 0, 0, 0, NULL,
                                &resp);
     free(body);
-    pthread_mutex_lock(&c->state_mtx);
-    c->flight_status = request_not_sent ? -1 : (rc != 0 ? 0 : resp.status);
-    free_scrubbed(c->flight_csrf);
-    c->flight_csrf = axiam_strdup0(axiam_kv_get(resp.headers, "X-CSRF-Token"));
-    pthread_mutex_unlock(&c->state_mtx);
+    answer->status = request_not_sent ? -1 : (rc != 0 ? 0 : resp.status);
+    answer->csrf = axiam_strdup0(axiam_kv_get(resp.headers, "X-CSRF-Token"));
     axiam_error_kind_t kind;
     if (axiam_client_epoch(c) != epoch) {
         /* §9 rule 8: whatever it answered, it says nothing about the session held now. */
@@ -866,15 +866,25 @@ static axiam_error_kind_t single_flight_refresh(axiam_client_t *c, unsigned long
     }
     c->refresh_in_flight = 1;
     c->refresh_epoch = epoch;
+    /* A session adopted since `epoch` was compared would be the wrong one, but then the
+     * transport is not reached either: perform_refresh() sends under `epoch` only. */
     pthread_mutex_lock(&c->state_mtx);
-    c->flight_status = -1;
+    c->refresh_session = c->commits;
     pthread_mutex_unlock(&c->state_mtx);
     pthread_mutex_unlock(&c->refresh_mtx);
 
-    axiam_error_kind_t r = perform_refresh(c, epoch, err);
+    axiam_flight_answer_t answer = {0, -1, NULL};
+    axiam_error_kind_t r = perform_refresh(c, epoch, &answer, err);
 
     pthread_mutex_lock(&c->refresh_mtx);
     c->refresh_in_flight = 0;
+    answer.done = 1;
+    if (c->flight_taker) {
+        *c->flight_taker = answer;
+        c->flight_taker = NULL;
+    } else {
+        free_scrubbed(answer.csrf);
+    }
     c->refresh_result = r;
     c->refresh_count++;
     pthread_cond_broadcast(&c->refresh_cond);
@@ -1307,6 +1317,16 @@ static axiam_error_kind_t post_login_like(axiam_client_t *client, const char *pa
     return kind;
 }
 
+/* The password request of a sign-in that the caller began. */
+static axiam_error_kind_t password_login(axiam_client_t *client, const char *username_or_email,
+                                         const char *password, axiam_login_result_t *out,
+                                         axiam_error_t *err) {
+    /* §7: the body carries the password; post_login_like scrubs it. */
+    return post_login_like(client, "/api/v1/auth/login",
+                           axiam_build_login_body(username_or_email, password, client->cfg),
+                           out, err);
+}
+
 axiam_error_kind_t axiam_login(axiam_client_t *client, const char *username_or_email,
                                const char *password, axiam_login_result_t *out,
                                axiam_error_t *err) {
@@ -1322,13 +1342,9 @@ axiam_error_kind_t axiam_login(axiam_client_t *client, const char *username_or_e
      * so a login that failed still means this caller is done with the principal
      * whose decisions are cached. */
     axiam_memo_clear(&client->memo);
-    /* §7: the body carries the password; post_login_like scrubs it. */
     axiam_signin_t signin;
     axiam_signin_begin(client, &signin);
-    axiam_error_kind_t kind =
-        post_login_like(client, "/api/v1/auth/login",
-                        axiam_build_login_body(username_or_email, password, client->cfg),
-                        out, err);
+    axiam_error_kind_t kind = password_login(client, username_or_email, password, out, err);
     axiam_signin_end(&signin);
     return kind;
 }
@@ -1557,13 +1573,15 @@ static axiam_error_kind_t login_opaque(axiam_client_t *client, const char *usern
              * tenant — which would make enabling `optional` indistinguishable
              * from enabling `required` with nobody enrolled.
              *
-             * The whole retry is axiam_login(), not a second hand-rolled round
-             * trip: the caller must get one login result type, one session
-             * adoption and one MFA branch whichever path answered. It resets
-             * `err` and re-zeroes `out` itself, so its outcome — success or
-             * failure — is returned verbatim and the OPAQUE error above is
-             * replaced rather than merged into it. */
-            return axiam_login(client, username_or_email, password, out, err);
+             * The whole retry is axiam_login()'s request, not a second hand-rolled
+             * round trip: the caller must get one login result type, one session
+             * adoption and one MFA branch whichever path answered. Its outcome —
+             * success or failure — is returned verbatim and the OPAQUE error above
+             * is replaced rather than merged into it. It belongs to the sign-in
+             * that began with login/start: axiam_login() would begin a new one
+             * (§9 rules 9 and 10). */
+            axiam_error_reset(err);
+            return password_login(client, username_or_email, password, out, err);
         }
         return kind;
     }
@@ -1738,6 +1756,7 @@ typedef struct {
     struct curl_slist *cookies; /* bundled transport only */
     unsigned long adopted;      /* the sign-in that was in effect */
     int was_signed_in, device;
+    axiam_flight_answer_t flight; /* `done`: of this session's own refresh, on the wire then */
 } detached_t;
 
 static axiam_kv_t *with_header(axiam_kv_t *headers, const char *name, const char *value) {
@@ -1755,16 +1774,16 @@ static axiam_kv_t *with_header(axiam_kv_t *headers, const char *name, const char
     return axiam_kv_append(headers, name, value);
 }
 
-/* Ends the session locally and takes its credentials into `held`. A refresh already on the
- * wire is waited for: `*flight` says whether there was one. */
-static void detach_session(axiam_client_t *c, detached_t *held, int *flight) {
+/* Ends the session locally and takes its credentials into `held`. A refresh of this session
+ * already on the wire is waited for; one that an earlier session sent is not, and leaves
+ * nothing here (§9 rule 9). */
+static void detach_session(axiam_client_t *c, detached_t *held) {
     memset(held, 0, sizeof(*held));
     /* Held across the change, so a refresh is either over before it or seen as in flight. */
     pthread_mutex_lock(&c->refresh_mtx);
-    *flight = c->refresh_in_flight;
-    held->headers = build_headers(c, 1, 0, 0);
-
     pthread_mutex_lock(&c->state_mtx);
+    int own_flight = c->refresh_in_flight && c->refresh_session == c->commits;
+    held->headers = build_headers_locked(c, 1, 0, 0);
     c->detaching++;
     c->ended++;
     c->commits++;
@@ -1796,8 +1815,10 @@ static void detach_session(axiam_client_t *c, detached_t *held, int *flight) {
     axiam_memo_clear(&c->memo);
     pthread_mutex_unlock(&c->state_mtx);
 
-    while (c->refresh_in_flight)
-        pthread_cond_wait(&c->refresh_cond, &c->refresh_mtx);
+    if (own_flight) {
+        c->flight_taker = &held->flight;
+        while (!held->flight.done) pthread_cond_wait(&c->refresh_cond, &c->refresh_mtx);
+    }
     pthread_mutex_unlock(&c->refresh_mtx);
 
     if (c->curl_ctx) held->cookies = axiam_curl_ctx_take_cookies(c->curl_ctx);
@@ -1898,35 +1919,29 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
     if (client_is_closed(client)) return closed_error(err);
 
     detached_t held;
-    int flight = 0;
     /* §9 rules 8 and 9: the client holds nothing from here on, whatever the server answers,
      * and nothing below writes to it (another sign-in may be running by then). */
-    detach_session(client, &held, &flight);
+    detach_session(client, &held);
 
     axiam_error_kind_t kind = AXIAM_OK;
     /* §6.1 rule 11: a device-certificate token names no session at the server, so there is
      * nothing to send: it is dropped, and the logout has done all it can. */
     int send = !held.device, refreshed = 0;
     axiam_error_kind_t refresh_failed = AXIAM_OK;
-    if (flight && send) {
+    if (held.flight.done && held.flight.status >= 0 && send) {
         /* The refresh token is single-use: take the answer of the refresh already sent. */
-        pthread_mutex_lock(&client->state_mtx);
-        long status = client->flight_status;
-        char *csrf = axiam_strdup0(client->flight_csrf);
-        pthread_mutex_unlock(&client->state_mtx);
-        if (status >= 0) {
-            refreshed = 1;
-            if (status >= 200 && status < 300) {
-                if (csrf) held.headers = with_header(held.headers, "X-CSRF-Token", csrf);
-            } else {
-                /* A 401, a 5xx or no answer: the token held may still be good, so try it once. */
-                refresh_failed = status == 0 ? AXIAM_ERR_NETWORK
-                                             : axiam_error_kind_from_http_status(status);
-                axiam_error_set(err, refresh_failed, status,
-                                "logout failed: the session could not be refreshed");
-            }
+        long status = held.flight.status;
+        refreshed = 1;
+        if (status >= 200 && status < 300) {
+            if (held.flight.csrf)
+                held.headers = with_header(held.headers, "X-CSRF-Token", held.flight.csrf);
+        } else {
+            /* A 401, a 5xx or no answer: the token held may still be good, so try it once. */
+            refresh_failed = status == 0 ? AXIAM_ERR_NETWORK
+                                         : axiam_error_kind_from_http_status(status);
+            axiam_error_set(err, refresh_failed, status,
+                            "logout failed: the session could not be refreshed");
         }
-        free_scrubbed(csrf);
     }
     /* Without the ids a refresh needs there is none to send: the logout goes as it is. */
     int can_refresh = !held.device && held.refresh_body &&
@@ -1974,6 +1989,7 @@ axiam_error_kind_t axiam_logout(axiam_client_t *client, axiam_error_t *err) {
             axiam_http_response_dispose(&resp);
         }
     }
+    free_scrubbed(held.flight.csrf);
     axiam_curl_slist_wipe_free(held.cookies);
     axiam_kv_free(held.headers);
     if (held.refresh_body) {

@@ -45,9 +45,10 @@ typedef struct {
     char url[256], csrf[64], body[512];
 } seen_t;
 
+#define HOLDS 3
 static struct {
     pthread_mutex_t mtx;
-    hold_t hold[2];
+    hold_t hold[HOLDS];
     seen_t seen[128];
     int n;
     char user; /* whom the next sign-in without a password names */
@@ -100,7 +101,7 @@ static int fake_transport(void *ctx, const axiam_http_request_t *req,
         snprintf(s->body, sizeof(s->body), "%s", req->body ? req->body : "");
     }
     hold_t *h = NULL;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < HOLDS; i++) {
         if (g.hold[i].hold && strstr(url, g.hold[i].hold)) {
             h = &g.hold[i];
             h->hold = NULL;
@@ -483,7 +484,7 @@ static void sign_in_a(void) {
     pthread_mutex_lock(&g.mtx);
     g.n = 0;
     g.user = 'b';
-    for (int i = 0; i < 2; i++) g.hold[i].hold = NULL;
+    for (int i = 0; i < HOLDS; i++) g.hold[i].hold = NULL;
     pthread_mutex_unlock(&g.mtx);
     g_on_refresh = g_on_request_end = NULL;
     g.once_path = g.always_path = NULL;
@@ -1130,17 +1131,21 @@ static const char *got(const char *path, int i) {
     return NULL;
 }
 
-/* A transport that stops the refresh after the SDK decided to send it and before libcurl has
- * it, so that a session change can happen there. */
+/* A transport that stops a request after the SDK decided to send it and before libcurl has
+ * it, so that a session change can happen there; `g_gate_after`: once libcurl is done with it. */
 static sem_t g_at_send, g_send_now;
+static const char *g_gate = "/auth/refresh";
+static int g_gate_after;
 
 static int gated_transport(void *ctx, const axiam_http_request_t *req,
                            axiam_http_response_t *resp) {
-    if (strstr(req->url, "/auth/refresh")) {
+    int gated = strstr(req->url, g_gate) != NULL;
+    int rc = gated && g_gate_after ? axiam_curl_transport(ctx, req, resp) : 0;
+    if (gated) {
         sem_post(&g_at_send);
         sem_wait(&g_send_now);
     }
-    return axiam_curl_transport(ctx, req, resp);
+    return gated && g_gate_after ? rc : axiam_curl_transport(ctx, req, resp);
 }
 
 static void row02(void (*change)(void)) {
@@ -1833,9 +1838,195 @@ void tearDown(void) {
     client = NULL;
 }
 
+/* ---- §9 tests 24 and 25 (rule 9) ---------------------------------- */
+
+/* A refresh of A is on the wire, B signs in, then logout is called: it ends B, without waiting
+ * for A's answer and without anything of it. `late`: that answer arrives after the logout. */
+static void row24(size_t kind, int late) {
+    sign_in_a();
+    hold(0, "/auth/refresh", 200);
+    call_t r, out;
+    held(&r, 0, refresh);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_OK, SIGN_INS[kind].fn(), SIGN_INS[kind].name);
+    unsigned long epoch = axiam_client_epoch(client);
+    start(&out, do_logout);
+    while (axiam_client_epoch(client) == epoch) sched_yield();
+    /* Bounded, so that a logout that waits for A's refresh fails here instead of hanging. */
+    int waited = 0;
+    struct timespec ms = {0, 1000000};
+    while (late && SIGN_INS[kind].cookie_session && !sent("/auth/logout") && waited < 1000) {
+        nanosleep(&ms, NULL);
+        waited++;
+    }
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, finish(&r, 0));
+    pthread_join(out.thread, NULL);
+    TEST_ASSERT_LESS_THAN_INT_MESSAGE(1000, waited, "the logout of B waited for A's refresh");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(AXIAM_OK, out.out, SIGN_INS[kind].name);
+    /* A device certificate's token names no session at the server (§6.1 rule 11). */
+    TEST_ASSERT_EQUAL_INT_MESSAGE(SIGN_INS[kind].cookie_session, sent("/auth/logout"),
+                                  SIGN_INS[kind].name);
+    if (SIGN_INS[kind].cookie_session)
+        TEST_ASSERT_EQUAL_STRING_MESSAGE("csrf-b", last_sent("/auth/logout")->csrf,
+                                         SIGN_INS[kind].name);
+    TEST_ASSERT_EQUAL_INT(1, sent("/auth/refresh"));
+    assert_signed_out();
+}
+
+static void test_row24_a_logout_ends_the_session_held_now(void) {
+    for (size_t i = 0; i < SIGN_IN_COUNT; i++) row24(i, 0);
+}
+
+static void test_row24_also_when_the_earlier_refresh_is_answered_later(void) {
+    for (size_t i = 0; i < SIGN_IN_COUNT; i++) row24(i, 1);
+}
+
+/* The bundled transport has one request on the wire at a time: A's refresh is answered, and its
+ * caller not yet back from the transport. */
+static void test_row24_with_the_cookies_of_the_bundled_transport(void) {
+    server_start();
+    rule("/api/v1/auth/login", LOGIN_A);
+    rule("/api/v1/auth/login", LOGIN_B);
+    rule("/api/v1/auth/refresh", ROTATED);
+    rule("/api/v1/auth/logout", STATUS("204 No Content"));
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, login_as("a"));
+    sem_init(&g_at_send, 0, 0);
+    sem_init(&g_send_now, 0, 0);
+    g_gate_after = 1;
+    client->transport = gated_transport;
+    call_t r, out;
+    start(&r, refresh);
+    sem_wait(&g_at_send);
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, login_as("b"));
+    unsigned long epoch = axiam_client_epoch(client);
+    start(&out, do_logout);
+    while (axiam_client_epoch(client) == epoch) sched_yield();
+    sem_post(&g_send_now);
+    pthread_join(r.thread, NULL);
+    pthread_join(out.thread, NULL);
+    g_gate_after = 0;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, r.out);
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, out.out);
+    const char *logout_sent = got("/api/v1/auth/logout", 0);
+    TEST_ASSERT_NOT_NULL(logout_sent);
+    TEST_ASSERT_NULL(got("/api/v1/auth/logout", 1));
+    TEST_ASSERT_NOT_NULL(strstr(logout_sent, JWT_B));
+    TEST_ASSERT_NOT_NULL(strstr(logout_sent, "X-CSRF-Token: csrf-b"));
+    server_stop();
+    sem_destroy(&g_at_send);
+    sem_destroy(&g_send_now);
+}
+
+/* A sign-in that failed did not replace A: the refresh on the wire is still A's own. */
+static void test_row24_a_failed_sign_in_leaves_the_refresh_to_its_session(void) {
+    sign_in_a();
+    hold(0, "/auth/refresh", 200);
+    call_t r, out;
+    held(&r, 0, refresh);
+    g.once_path = "/auth/login";
+    g.once_status = 401;
+    g.once_body = "{}";
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, login_as("b"));
+    unsigned long epoch = axiam_client_epoch(client);
+    start(&out, do_logout);
+    while (axiam_client_epoch(client) == epoch) sched_yield();
+    TEST_ASSERT_EQUAL_INT(0, sent("/auth/logout"));
+    (void)finish(&r, 0);
+    pthread_join(out.thread, NULL);
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, out.out);
+    TEST_ASSERT_EQUAL_STRING("stale", last_sent("/auth/logout")->csrf);
+}
+
+/* Test 25 binds the OPAQUE login and its password fallback. In this API the WebAuthn pair is two
+ * calls and the sign-in starts with the finish (rule 10), and every sso_complete is one request.
+ * close() while another call runs is not allowed (client.h), so logout is what can interrupt. */
+#define OPAQUE_OPTIONAL "{\"opaque_session\":\"h\",\"ke2\":\"6b\",\"ksf\":\"argon2id\","        \
+                        "\"memory_kib\":19456,\"iterations\":2,\"parallelism\":1,"             \
+                        "\"mode\":\"optional\"}"
+
+static axiam_error_kind_t si_opaque_a(void) {
+    axiam_login_result_t res;
+    axiam_error_t err;
+    axiam_error_kind_t k = axiam_login_opaque(client, "a@example.test", "pw", &res, &err);
+    axiam_login_result_dispose(&res);
+    return k;
+}
+
+static void test_row25_the_fallback_stops_after_a_logout(void) {
+    sign_in_a();
+    hold(0, "/opaque/login/start", 200)->held_body = OPAQUE_OPTIONAL;
+    g_fake_opaque.fail[FAKE_LOGIN_FINISH] = 1; /* KE2 does not open: fall back */
+    call_t c;
+    held(&c, 0, si_opaque);
+    logout();
+    axiam_error_kind_t k = finish(&c, 0);
+    g_fake_opaque.fail[FAKE_LOGIN_FINISH] = 0;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, k);
+    TEST_ASSERT_EQUAL_INT(1, sent("/auth/login")); /* the one of sign_in_a() */
+    assert_signed_out();
+}
+
+/* The fallback is the same sign-in, so it keeps its place in the order (rule 10): one that began
+ * after it and was adopted is the later one. */
+static void test_row25_the_fallback_keeps_the_place_of_its_start(void) {
+    sign_in_a();
+    hold(0, "/opaque/login/start", 200)->held_body = OPAQUE_OPTIONAL;
+    g_fake_opaque.fail[FAKE_LOGIN_FINISH] = 1;
+    call_t a, b;
+    held(&a, 0, si_opaque_a);
+    hold(1, "/auth/login", 200);
+    held(&b, 1, si_password);
+    hold(2, "/auth/login", 200);
+    sem_post(&g.hold[0].release);
+    sem_wait(&g.hold[2].entered); /* A's fallback is on the wire */
+    TEST_ASSERT_EQUAL_INT(AXIAM_OK, finish(&b, 1));
+    axiam_error_kind_t k = finish(&a, 2);
+    g_fake_opaque.fail[FAKE_LOGIN_FINISH] = 0;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, k);
+    assert_signed_in_b();
+}
+
+/* A logout while the second request waits for the bundled transport. */
+static void row25_queued(const char *second) {
+    server_start();
+    int fallback = strcmp(second, "/auth/login") == 0;
+    static char start_reply[512];
+    snprintf(start_reply, sizeof(start_reply),
+             "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: %zu\r\n\r\n%s",
+             strlen(OPAQUE_OPTIONAL), OPAQUE_OPTIONAL);
+    rule("/api/v1/auth/opaque/login/start", start_reply);
+    rule("/api/v1/auth/login", LOGIN_B);
+    rule("/api/v1/auth/opaque/login/finish", LOGIN_B);
+    g_fake_opaque.fail[FAKE_LOGIN_FINISH] = fallback;
+    sem_init(&g_at_send, 0, 0);
+    sem_init(&g_send_now, 0, 0);
+    const char *gate = g_gate;
+    g_gate = second;
+    client->transport = gated_transport;
+    call_t c;
+    start(&c, si_opaque);
+    sem_wait(&g_at_send);
+    logout();
+    sem_post(&g_send_now);
+    pthread_join(c.thread, NULL);
+    g_gate = gate;
+    g_fake_opaque.fail[FAKE_LOGIN_FINISH] = 0;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, c.out);
+    TEST_ASSERT_NULL_MESSAGE(got("/api/v1/auth/login", 0), second);
+    TEST_ASSERT_NULL_MESSAGE(got("/api/v1/auth/opaque/login/finish", 0), second);
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_AUTH, check("after"));
+    server_stop();
+    sem_destroy(&g_at_send);
+    sem_destroy(&g_send_now);
+}
+
+static void test_row25_a_queued_request_is_not_sent_after_a_logout(void) {
+    row25_queued("/opaque/login/finish");
+    row25_queued("/auth/login");
+}
+
 int main(void) {
     pthread_mutex_init(&g.mtx, NULL);
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < HOLDS; i++) {
         sem_init(&g.hold[i].entered, 0, 0);
         sem_init(&g.hold[i].release, 0, 0);
     }
@@ -1894,6 +2085,13 @@ int main(void) {
     RUN_TEST(test_row09_a_sign_in_without_the_session_cookie_fails_and_changes_nothing);
     RUN_TEST(test_row17_a_logout_tries_the_held_token_when_the_refresh_fails);
     RUN_TEST(test_row18_a_waiting_retry_is_abandoned);
+    RUN_TEST(test_row24_a_logout_ends_the_session_held_now);
+    RUN_TEST(test_row24_also_when_the_earlier_refresh_is_answered_later);
+    RUN_TEST(test_row24_with_the_cookies_of_the_bundled_transport);
+    RUN_TEST(test_row24_a_failed_sign_in_leaves_the_refresh_to_its_session);
+    RUN_TEST(test_row25_the_fallback_stops_after_a_logout);
+    RUN_TEST(test_row25_the_fallback_keeps_the_place_of_its_start);
+    RUN_TEST(test_row25_a_queued_request_is_not_sent_after_a_logout);
     RUN_TEST(test_row18_a_device_login_stops_polling_after_a_logout);
     RUN_TEST(test_row18_a_ciba_wait_stops_polling_after_a_logout);
     return UNITY_END();

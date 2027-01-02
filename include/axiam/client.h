@@ -292,7 +292,8 @@ axiam_error_kind_t axiam_refresh(axiam_client_t *client, axiam_error_t *err);
  * POST /api/v1/auth/logout. The client's credentials and session state are cleared BEFORE the
  * request is sent, whatever the server then answers, and the answer writes nothing back.
  *
- * A refresh already in flight is waited for. With the bundled transport, a session whose
+ * A refresh of this session already in flight is waited for; one that an earlier session sent
+ * is not, and its answer is not used. With the bundled transport, a session whose
  * access cookie has expired (or whose logout is answered 401) is refreshed once, privately, and
  * logged out once. A refresh already in flight that fails, with 401 too, still lets the logout
  * be sent once with the token held. Only a 204 of the logout is AXIAM_OK: a refused refresh of
