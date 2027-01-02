@@ -1291,6 +1291,61 @@ static axiam_error_kind_t oidc_token_admin_call(
     return kind;
 }
 
+/* The `cnf` and `permissions` of an introspection answer. Absent (or null) is left out; anything
+ * else is kept as present, so that a bound token is never read as an unbound one. */
+static int read_bindings(const cJSON *root, axiam_introspection_result_t *out) {
+    const cJSON *cnf = cJSON_GetObjectItemCaseSensitive(root, "cnf");
+    if (cnf && !cJSON_IsNull(cnf)) {
+        axiam_token_confirmation_t *c = calloc(1, sizeof *c);
+        if (!c) return 0;
+        out->cnf = c;
+        const cJSON *object = cJSON_IsObject(cnf) ? cnf : NULL;
+        if (!object) c->other_members = 1;
+        const cJSON *m = NULL;
+        cJSON_ArrayForEach(m, object) {
+            char **to = strcmp(m->string, "x5t#S256") == 0 ? &c->x5t_s256
+                        : strcmp(m->string, "jkt") == 0    ? &c->jkt
+                                                           : NULL;
+            if (!to || !cJSON_IsString(m) || *to) {
+                c->other_members = 1;
+                continue;
+            }
+            if (!(*to = axiam_strdup0(m->valuestring))) return 0;
+        }
+    }
+    const cJSON *list = cJSON_GetObjectItemCaseSensitive(root, "permissions");
+    if (!list || cJSON_IsNull(list)) return 1;
+    if (!cJSON_IsArray(list)) return 0;
+    out->has_permissions = 1;
+    size_t n = (size_t)cJSON_GetArraySize(list);
+    if (n == 0) return 1;
+    if (!(out->permissions = calloc(n, sizeof *out->permissions))) return 0;
+    const cJSON *entry = NULL;
+    cJSON_ArrayForEach(entry, list) {
+        const cJSON *id = cJSON_GetObjectItemCaseSensitive(entry, "resource_id");
+        const cJSON *scopes = cJSON_GetObjectItemCaseSensitive(entry, "resource_scopes");
+        double exp = 0;
+        if (!cJSON_IsString(id) || !cJSON_IsArray(scopes) ||
+            !axiam_numeric_date(cJSON_GetObjectItemCaseSensitive(entry, "exp"), &exp))
+            return 0;
+        axiam_token_permission_t *p = &out->permissions[out->permission_count++];
+        p->expires_at = (long long)exp;
+        size_t count = (size_t)cJSON_GetArraySize(scopes);
+        if (!(p->resource_id = axiam_strdup0(id->valuestring)) ||
+            (count && !(p->resource_scopes = calloc(count, sizeof *p->resource_scopes))))
+            return 0;
+        const cJSON *scope = NULL;
+        cJSON_ArrayForEach(scope, scopes) {
+            if (!cJSON_IsString(scope) ||
+                !(p->resource_scopes[p->resource_scope_count] =
+                      axiam_strdup0(scope->valuestring)))
+                return 0;
+            p->resource_scope_count++;
+        }
+    }
+    return 1;
+}
+
 axiam_error_kind_t axiam_introspect(axiam_client_t *client, const axiam_sensitive_t *token,
                                     const char *token_type_hint, const char *tenant_id,
                                     axiam_introspection_result_t *out, axiam_error_t *err) {
@@ -1322,7 +1377,15 @@ axiam_error_kind_t axiam_introspect(axiam_client_t *client, const axiam_sensitiv
     out->username = json_opt(root, "username");
     out->token_type = json_opt(root, "token_type");
     out->subject = json_opt(root, "sub");
-    out->audience = json_opt(root, "aud");
+    const cJSON *aud = cJSON_GetObjectItemCaseSensitive(root, "aud");
+    out->audience = cJSON_IsString(aud) ? axiam_strdup0(aud->valuestring) : NULL;
+    if (!read_bindings(root, out)) {
+        cJSON_Delete(root);
+        axiam_introspection_result_dispose(out);
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0,
+                        "introspect: the answer's cnf or permissions could not be read");
+        return AXIAM_ERR_NETWORK;
+    }
     out->issuer = json_opt(root, "iss");
     out->jwt_id = json_opt(root, "jti");
     const cJSON *exp = cJSON_GetObjectItemCaseSensitive(root, "exp");

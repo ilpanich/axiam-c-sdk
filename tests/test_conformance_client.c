@@ -6,6 +6,7 @@
 #include "axiam/management_ops.h"
 #include "axiam/management_helpers.h"
 #include "axiam/webauthn.h"
+#include "axiam/oidc.h"
 #include "conformance_util.h"
 #include "internal.h"
 #include "test_util.h"
@@ -287,10 +288,67 @@ static void test_the_proofs_on_the_wire(void) {
     axiam_client_free(c);
 }
 
+/* ---- introspection ---- */
+
+static void test_every_introspection_case(void) {
+    axiam_client_t *c = signed_in();
+    axiam_sensitive_t *token = axiam_sensitive_new("opaque");
+    const cJSON *item = NULL;
+    cJSON_ArrayForEach(item, conf_get(conf_group("introspection"), "cases")) {
+        const char *name = conf_str(item, "name");
+        const cJSON *present = conf_get(item, "present");
+        free(g_body);
+        g_body = cJSON_PrintUnformatted(conf_get(item, "body"));
+        axiam_introspection_result_t out;
+        axiam_error_t err;
+        TEST_ASSERT_EQUAL_MESSAGE(AXIAM_OK,
+                                  axiam_introspect(c, token, NULL, NULL, &out, &err), name);
+        const cJSON *aud = cJSON_GetObjectItemCaseSensitive(present, "aud");
+        if (aud) TEST_ASSERT_EQUAL_STRING_MESSAGE(aud->valuestring, out.audience, name);
+        else TEST_ASSERT_NULL_MESSAGE(out.audience, name);
+        const cJSON *cnf = cJSON_GetObjectItemCaseSensitive(present, "cnf");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(cnf != NULL, out.cnf != NULL, name);
+        if (cnf) {
+            const cJSON *x5t = cJSON_GetObjectItemCaseSensitive(cnf, "x5t#S256");
+            const cJSON *jkt = cJSON_GetObjectItemCaseSensitive(cnf, "jkt");
+            if (x5t) TEST_ASSERT_EQUAL_STRING(x5t->valuestring, out.cnf->x5t_s256);
+            else TEST_ASSERT_NULL(out.cnf->x5t_s256);
+            if (jkt) TEST_ASSERT_EQUAL_STRING(jkt->valuestring, out.cnf->jkt);
+            else TEST_ASSERT_NULL(out.cnf->jkt);
+            TEST_ASSERT_FALSE(out.cnf->other_members);
+        }
+        const cJSON *permissions = cJSON_GetObjectItemCaseSensitive(present, "permissions");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(permissions != NULL, out.has_permissions, name);
+        TEST_ASSERT_EQUAL_size_t((size_t)cJSON_GetArraySize(permissions), out.permission_count);
+        for (size_t i = 0; i < out.permission_count; i++) {
+            const cJSON *e = cJSON_GetArrayItem(permissions, (int)i);
+            TEST_ASSERT_EQUAL_STRING(conf_str(e, "resource_id"), out.permissions[i].resource_id);
+            TEST_ASSERT_EQUAL_size_t(
+                (size_t)cJSON_GetArraySize(conf_get(e, "resource_scopes")),
+                out.permissions[i].resource_scope_count);
+            TEST_ASSERT_EQUAL_INT64((long long)conf_get(e, "exp")->valuedouble,
+                                    out.permissions[i].expires_at);
+        }
+        axiam_introspection_result_dispose(&out);
+    }
+    /* A `cnf` that cannot be read is never "none". */
+    free(g_body);
+    g_body = strdup("{\"active\":true,\"cnf\":\"x\"}");
+    axiam_introspection_result_t odd;
+    axiam_error_t err;
+    TEST_ASSERT_EQUAL(AXIAM_OK, axiam_introspect(c, token, NULL, NULL, &odd, &err));
+    TEST_ASSERT_NOT_NULL(odd.cnf);
+    TEST_ASSERT_TRUE(odd.cnf->other_members);
+    axiam_introspection_result_dispose(&odd);
+    axiam_sensitive_free(token);
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_every_management_id);
     RUN_TEST(test_every_authz_limit);
+    RUN_TEST(test_every_introspection_case);
     RUN_TEST(test_every_second_factor_case);
     RUN_TEST(test_the_proofs_on_the_wire);
     cJSON_Delete(g_vectors);

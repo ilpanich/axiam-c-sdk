@@ -116,6 +116,18 @@ void axiam_introspection_result_dispose(axiam_introspection_result_t *r) {
     free(r->audience);
     free(r->issuer);
     free(r->jwt_id);
+    if (r->cnf) {
+        free(r->cnf->x5t_s256);
+        free(r->cnf->jkt);
+        free(r->cnf);
+    }
+    for (size_t i = 0; i < r->permission_count; i++) {
+        axiam_token_permission_t *p = &r->permissions[i];
+        free(p->resource_id);
+        for (size_t s = 0; s < p->resource_scope_count; s++) free(p->resource_scopes[s]);
+        free(p->resource_scopes);
+    }
+    free(r->permissions);
     memset(r, 0, sizeof(*r));
 }
 

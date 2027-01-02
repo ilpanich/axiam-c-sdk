@@ -64,6 +64,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `axiam_users_delete_mfa_method_with_proofs()` and `axiam_users_reset_mfa_with_proofs()` send
   `factor_proof` and `step_up_token`, and `axiam_webauthn_step_up_start()` starts the proof by
   passkey or security key.
+- **Introspection bindings (contract 1.77, TA-48, TA-54).** `axiam_introspection_result_t` carries
+  `cnf` and `permissions`, absent told apart from empty; an empty `aud` is kept. A resource server
+  that introspects can now see that a token is sender-constrained.
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.
 - CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
   the compilation database comes from the coverage job and is checked first.
