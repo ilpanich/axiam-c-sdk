@@ -300,7 +300,7 @@ void axiam_curl_ctx_free(void *vctx) {
     free(ctx->ca_pem);
     free(ctx->cert_pem);
     if (ctx->key_pem) {
-        memset(ctx->key_pem, 0, ctx->key_len); /* scrub key material (§7) */
+        axiam_secure_zero(ctx->key_pem, ctx->key_len); /* scrub key material (§7) */
         free(ctx->key_pem);
     }
     free(ctx);

@@ -187,18 +187,27 @@ static const char *first_nonempty(const char *a, const char *b, const char *c) {
     return NULL;
 }
 
+/* The id of the session held now: another thread can be replacing it. What it points to stays
+ * until the client is freed. */
+static const char *signed_in_id(axiam_client_t *c, const char *const *id) {
+    pthread_mutex_lock(&c->state_mtx);
+    const char *out = *id;
+    pthread_mutex_unlock(&c->state_mtx);
+    return out;
+}
+
 const char *axiam_mgmt_resolved_org_id(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope) {
     const axiam_client_config_t *cfg = axiam_client_config_of(c);
     return first_nonempty(scope ? scope->org_id : NULL,
                           cfg ? cfg->org_id : NULL,
-                          c ? c->resolved_org_id : NULL);
+                          c ? signed_in_id(c, &c->resolved_org_id) : NULL);
 }
 
 const char *axiam_mgmt_resolved_tenant_id(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope) {
     const axiam_client_config_t *cfg = axiam_client_config_of(c);
     return first_nonempty(scope ? scope->tenant_id : NULL,
                           cfg ? cfg->tenant_id : NULL,
-                          c ? c->resolved_tenant_id : NULL);
+                          c ? signed_in_id(c, &c->resolved_tenant_id) : NULL);
 }
 
 /* ---------------------------------------------------------------- */

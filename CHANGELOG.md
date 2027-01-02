@@ -70,6 +70,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A configured issuer holds for discovery (contract 1.77, TA-48).** With
   `axiam_client_config_set_expected_issuer()`, an OIDC or UMA discovery document that names
   another issuer is refused before any of its endpoints is used.
+- **Tenant and organization ids across threads (TA-44).** On a client configured with slugs, a
+  management call could build its path from the id of a sign-in that another thread's sign-in or
+  logout had just freed. What `axiam_mgmt_resolved_tenant_id()` and `axiam_mgmt_resolved_org_id()`
+  return now stays valid until the client is freed, as `management.h` always said; nothing to
+  change in an application. `axiam_client_refresh_count()` is read under the lock.
+- An access check or batch whose body cannot be built whole for lack of memory fails instead of
+  being sent without its scope or subject, `axiam_login_opaque()` and `axiam_opaque_enrollment()`
+  accept a NULL `err` when the server refuses the start, and the transport's copy of the client
+  key is wiped with a call the compiler cannot remove (TA-44).
 - **Own callback pages (contract 1.77, TA-48).** `axiam_sso_complete_from_callback()` and
   `axiam_sso_complete_oauth2_from_callback()` pass `callback_config_id` and `iss` to the server.
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.

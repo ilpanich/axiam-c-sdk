@@ -201,7 +201,8 @@ typedef struct axiam_mgmt_call_scope {
  * available — the caller then reports rather than sending an empty path segment, since
  * `/api/v1/organizations//tenants` is not a 404 anybody can act on.
  *
- * The returned pointer is owned by the client and stays valid until it is freed.
+ * The returned pointer is the override's, or is owned by the client and stays valid until the
+ * client is freed, also when a sign-in or a logout on another thread changes the id meanwhile.
  */
 const char *axiam_mgmt_resolved_org_id(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope);
 

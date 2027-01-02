@@ -74,19 +74,24 @@ char *axiam_build_refresh_body(const char *tenant_id, const char *org_id) {
     return print_and_free(root);
 }
 
-static void add_check_fields(cJSON *obj, const char *action, const char *resource_id,
-                             const char *scope, const char *subject_id) {
-    cJSON_AddStringToObject(obj, "action", action ? action : "");
-    cJSON_AddStringToObject(obj, "resource_id", resource_id ? resource_id : "");
-    if (scope) cJSON_AddStringToObject(obj, "scope", scope);
-    if (subject_id) cJSON_AddStringToObject(obj, "subject_id", subject_id);
+/* 0 when a member could not be added: a check without its scope or subject asks another
+ * question, so it is not sent. */
+static int add_check_fields(cJSON *obj, const char *action, const char *resource_id,
+                            const char *scope, const char *subject_id) {
+    return cJSON_AddStringToObject(obj, "action", action ? action : "") &&
+           cJSON_AddStringToObject(obj, "resource_id", resource_id ? resource_id : "") &&
+           (!scope || cJSON_AddStringToObject(obj, "scope", scope)) &&
+           (!subject_id || cJSON_AddStringToObject(obj, "subject_id", subject_id));
 }
 
 char *axiam_build_check_body(const char *action, const char *resource_id,
                              const char *scope, const char *subject_id) {
     cJSON *root = cJSON_CreateObject();
     if (!root) return NULL;
-    add_check_fields(root, action, resource_id, scope, subject_id);
+    if (!add_check_fields(root, action, resource_id, scope, subject_id)) {
+        cJSON_Delete(root);
+        return NULL;
+    }
     return print_and_free(root);
 }
 
@@ -98,8 +103,12 @@ char *axiam_build_batch_body(const axiam_check_input_t *checks, size_t n) {
     for (size_t i = 0; i < n; i++) {
         cJSON *obj = cJSON_CreateObject();
         if (!obj) { cJSON_Delete(root); return NULL; }
-        add_check_fields(obj, checks[i].action, checks[i].resource_id,
-                         checks[i].scope, checks[i].subject_id);
+        if (!add_check_fields(obj, checks[i].action, checks[i].resource_id,
+                              checks[i].scope, checks[i].subject_id)) {
+            cJSON_Delete(obj);
+            cJSON_Delete(root);
+            return NULL;
+        }
         cJSON_AddItemToArray(arr, obj);
     }
     return print_and_free(root);

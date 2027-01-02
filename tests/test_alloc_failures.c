@@ -1307,6 +1307,50 @@ static void test_opaque_enrollment_alloc_failure_sweep(void) {
     axiam_opaque_native_reset_for_tests();
 }
 
+static int g_checks_sent, g_narrowed_checks;
+
+static int narrowed_check_transport(void *ctx, const axiam_http_request_t *req,
+                                    axiam_http_response_t *resp) {
+    (void)ctx;
+    g_checks_sent++;
+    if (strstr(req->body, "\"action\":\"read\"") && strstr(req->body, "\"resource_id\":\"res-1\"") &&
+        strstr(req->body, "\"scope\":\"secret\"") && strstr(req->body, "\"subject_id\":\"bob\""))
+        g_narrowed_checks++;
+    resp_fill(resp, 200, "{\"allowed\":true}", NULL);
+    return 0;
+}
+
+/* A check that lost its scope or subject would be answered for the whole resource or for the
+ * caller: short of memory, the call fails instead. */
+static void test_a_check_is_sent_whole_or_not_at_all(void) {
+    axiam_client_config_t *cfg = axiam_client_config_new();
+    axiam_client_config_set_base_url(cfg, "https://iam.example.com");
+    axiam_client_config_set_tenant_slug(cfg, "acme");
+    axiam_client_config_set_transport(cfg, narrowed_check_transport, NULL);
+    axiam_client_t *c = axiam_client_new(cfg, NULL);
+    axiam_client_config_free(cfg);
+    TEST_ASSERT_NOT_NULL(c);
+    axiam_check_input_t in = {0};
+    in.action = "read";
+    in.resource_id = "res-1";
+    in.scope = "secret";
+    in.subject_id = "bob";
+    g_checks_sent = g_narrowed_checks = 0;
+    for (long i = 1; i <= 40; i++) {
+        axiam_check_result_t one = {0}, many[1] = {{0}};
+        alloc_fail_after(i);
+        (void)axiam_check_access(c, in.action, in.resource_id, in.scope, in.subject_id, &one, NULL);
+        alloc_fail_after(i);
+        (void)axiam_batch_check(c, &in, 1, many, NULL, NULL);
+        alloc_fail_reset();
+        axiam_check_result_dispose(&one);
+        axiam_check_result_dispose(&many[0]);
+    }
+    TEST_ASSERT_GREATER_THAN_INT(0, g_checks_sent);
+    TEST_ASSERT_EQUAL_INT(g_checks_sent, g_narrowed_checks);
+    axiam_client_free(c);
+}
+
 static void test_memo_store_alloc_failure_is_silent(void) {
     /* src/memo.c:159-166 — the memo is an OPTIMISATION, so an entry that
      * could not be allocated is dropped rather than surfaced. The assertion is
@@ -2025,6 +2069,7 @@ int main(void) {
     RUN_TEST(test_opaque_login_alloc_failure_sweep);
     RUN_TEST(test_opaque_enrollment_alloc_failure_sweep);
     RUN_TEST(test_memo_store_alloc_failure_is_silent);
+    RUN_TEST(test_a_check_is_sent_whole_or_not_at_all);
     RUN_TEST(test_webhook_verify_headers_body_malloc_failure);
     RUN_TEST(test_webauthn_alloc_failure_sweep);
     RUN_TEST(test_account_alloc_failure_sweep);

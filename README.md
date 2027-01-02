@@ -435,6 +435,12 @@ int main(void) {
   once with the token held. **After a failed `axiam_logout()` do not tell the person that they are
   signed out**: say that the sign-out could not be confirmed. The client holds nothing either way.
 
+**Threads.** Threads may share one client: management calls, checks, sign-ins, refreshes and
+logouts can overlap. `axiam_client_close()` and `axiam_client_free()` cannot: no other call on the
+client may be running then. What `axiam_mgmt_resolved_tenant_id()` and
+`axiam_mgmt_resolved_org_id()` return stays readable until the client is freed, also after the
+sign-in it came from has ended; it does not follow a later sign-in, so call them again after one.
+
 ## TLS & mTLS
 
 Strict server verification is **always on** and cannot be disabled — there is no

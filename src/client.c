@@ -230,8 +230,12 @@ void axiam_client_free(axiam_client_t *client) {
     axiam_client_close(client);
     axiam_client_config_free(client->cfg);
     free(client->csrf_token);
-    free(client->resolved_tenant_id);
-    free(client->resolved_org_id);
+    while (client->known_ids) {
+        struct axiam_known_id *next = client->known_ids->next;
+        free(client->known_ids->id);
+        free(client->known_ids);
+        client->known_ids = next;
+    }
     free(client->principal_tenant_id);
     free(client->acting_tenant);
     if (client->reachable_tenant_ids) {
@@ -276,7 +280,12 @@ static axiam_error_kind_t closed_error(axiam_error_t *err) {
 }
 
 unsigned long axiam_client_refresh_count(const axiam_client_t *client) {
-    return client ? client->refresh_count : 0;
+    if (!client) return 0;
+    axiam_client_t *c = (axiam_client_t *)client;
+    pthread_mutex_lock(&c->refresh_mtx);
+    unsigned long count = c->refresh_count;
+    pthread_mutex_unlock(&c->refresh_mtx);
+    return count;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1115,6 +1124,26 @@ static int lacks_session_cookie(const axiam_client_t *c, const axiam_http_respon
     return 1;
 }
 
+/* Takes `id` over and returns the client's one copy of it, or NULL. Caller holds state_mtx. */
+static const char *known_id_locked(axiam_client_t *c, char *id) {
+    if (!id) return NULL;
+    for (struct axiam_known_id *k = c->known_ids; k; k = k->next) {
+        if (strcmp(k->id, id) == 0) {
+            free(id);
+            return k->id;
+        }
+    }
+    struct axiam_known_id *k = malloc(sizeof(*k));
+    if (!k) {
+        free(id);
+        return NULL;
+    }
+    k->id = id;
+    k->next = c->known_ids;
+    c->known_ids = k;
+    return k->id;
+}
+
 /* 1: adopted. 0: overtaken. -1: the answer carries no session. Nothing changes unless 1. */
 static int adopt_session(axiam_client_t *c, const axiam_http_response_t *resp,
                          const cJSON *user, axiam_sensitive_t *device_token) {
@@ -1154,10 +1183,8 @@ static int adopt_session(axiam_client_t *c, const axiam_http_response_t *resp,
         axiam_sensitive_free(c->device_access_token);
         c->device_access_token = device_token;
         c->device_session = device_token != NULL;
-        free(c->resolved_tenant_id);
-        c->resolved_tenant_id = tid;
-        free(c->resolved_org_id);
-        c->resolved_org_id = oid;
+        c->resolved_tenant_id = known_id_locked(c, tid);
+        c->resolved_org_id = known_id_locked(c, oid);
         free(c->principal_tenant_id);
         c->principal_tenant_id = principal;
         /* §5.2 rule 1's gate: from `user` when the answer carries one, else unknown. */
@@ -1384,15 +1411,15 @@ static void opaque_read_ksf(const cJSON *root, axiam_opaque_ksf_params_t *out) {
     opaque_json_cost(root, "p", &out->has_p, &out->p);
 }
 
-/* One `*_/start` round trip. Returns 0 with *out_root owned by the caller, or
- * fills `err` and returns non-zero.
+/* One `*_/start` round trip. Returns AXIAM_OK with *out_root owned by the caller, or
+ * fills `err` and returns its kind.
  *
  * Shared by both OPAQUE paths so the meaning of a failure cannot drift between
  * them. `what` names the endpoint in the malformed-response message only. */
-static int opaque_start(axiam_client_t *client, const char *path, char *body,
-                        const char *what, cJSON **out_root, axiam_error_t *err) {
+static axiam_error_kind_t opaque_start(axiam_client_t *client, const char *path, char *body,
+                                       const char *what, cJSON **out_root, axiam_error_t *err) {
     *out_root = NULL;
-    if (!body) { axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory"); return -1; }
+    if (!body) { axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory"); return AXIAM_ERR_NETWORK; }
 
     axiam_http_response_t resp;
     int rc = transport_once(client, "POST", path, body, 1, &resp);
@@ -1404,7 +1431,7 @@ static int opaque_start(axiam_client_t *client, const char *path, char *body,
         axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
                         resp.transport_msg ? resp.transport_msg : "network failure");
         axiam_http_response_dispose(&resp);
-        return -1;
+        return AXIAM_ERR_NETWORK;
     }
 
     if (resp.status == 404) {
@@ -1415,7 +1442,7 @@ static int opaque_start(axiam_client_t *client, const char *path, char *body,
                         "OPAQUE: this tenant does not offer OPAQUE (opaque_mode is disabled); "
                         "use axiam_login() instead");
         axiam_http_response_dispose(&resp);
-        return -1;
+        return AXIAM_ERR_NETWORK;
     }
     if (resp.status != 200) {
         axiam_error_kind_t kind = axiam_error_kind_from_http_status(resp.status);
@@ -1424,7 +1451,7 @@ static int opaque_start(axiam_client_t *client, const char *path, char *body,
         snprintf(msg, sizeof(msg), "OPAQUE: %s failed", what);
         axiam_error_set(err, kind, resp.status, msg);
         axiam_http_response_dispose(&resp);
-        return -1;
+        return kind;
     }
 
     cJSON *root = resp.body ? cJSON_Parse(resp.body) : NULL;
@@ -1433,10 +1460,10 @@ static int opaque_start(axiam_client_t *client, const char *path, char *body,
         char msg[128];
         snprintf(msg, sizeof(msg), "OPAQUE: the %s response was not the shape §23 defines", what);
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, msg);
-        return -1;
+        return AXIAM_ERR_NETWORK;
     }
     *out_root = root;
-    return 0;
+    return AXIAM_OK;
 }
 
 static axiam_error_kind_t login_opaque(axiam_client_t *client, const char *username_or_email,
@@ -1472,16 +1499,17 @@ static axiam_error_kind_t login_opaque(axiam_client_t *client, const char *usern
     if (kind != AXIAM_OK) return kind;
 
     cJSON *started = NULL;
-    if (opaque_start(client, PATH_OPAQUE_LOGIN_START,
-                     axiam_build_opaque_login_start_body(username_or_email, x.first_message,
-                                                         client->cfg),
-                     "login/start", &started, err) != 0) {
+    kind = opaque_start(client, PATH_OPAQUE_LOGIN_START,
+                        axiam_build_opaque_login_start_body(username_or_email, x.first_message,
+                                                            client->cfg),
+                        "login/start", &started, err);
+    if (kind != AXIAM_OK) {
         /* A no-op once finish has spent the handle; the point is the paths
          * where it has not — a refused KSF, a malformed response, a non-200
          * start. Without it a misconfigured tenant leaks a native allocation
          * once per login attempt. */
         axiam_opaque_exchange_close(&x);
-        return err->kind;
+        return kind;
     }
 
     const char *ke2 = opaque_json_str(started, "ke2");
@@ -1567,12 +1595,13 @@ static axiam_error_kind_t opaque_enroll(axiam_client_t *client, const char *pass
     if (kind != AXIAM_OK) return kind;
 
     cJSON *started = NULL;
-    if (opaque_start(client, PATH_OPAQUE_REGISTER_START,
-                     axiam_build_opaque_register_start_body(x.first_message, client->cfg,
-                                                            principal_tenant_id),
-                     "register/start", &started, err) != 0) {
+    kind = opaque_start(client, PATH_OPAQUE_REGISTER_START,
+                        axiam_build_opaque_register_start_body(x.first_message, client->cfg,
+                                                               principal_tenant_id),
+                        "register/start", &started, err);
+    if (kind != AXIAM_OK) {
         axiam_opaque_exchange_close(&x);
-        return err->kind;
+        return kind;
     }
 
     const char *response = opaque_json_str(started, "registration_response");
@@ -1758,9 +1787,7 @@ static void detach_session(axiam_client_t *c, detached_t *held, int *flight) {
     c->device_session = 0;
     free(c->principal_tenant_id);
     c->principal_tenant_id = NULL;
-    free(c->resolved_tenant_id);
     c->resolved_tenant_id = NULL;
-    free(c->resolved_org_id);
     c->resolved_org_id = NULL;
     /* §5.2 rule 1: a logged-out client holds no session to gate an acting tenant on. */
     free(c->acting_tenant);

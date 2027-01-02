@@ -324,6 +324,11 @@ struct axiam_jwk {
     struct axiam_jwk *next;
 };
 
+struct axiam_known_id {
+    struct axiam_known_id *next;
+    char *id;
+};
+
 struct curl_slist;
 
 /* One sign-in in progress (§9 rule 10). Lives on the stack of the public call; what its
@@ -397,9 +402,12 @@ struct axiam_client {
 
     /* Tenant/org UUIDs resolved from the access-token claims at login (D-14),
      * used to build the refresh body when the client was configured with slugs.
-     * Guarded by state_mtx. */
-    char *resolved_tenant_id;
-    char *resolved_org_id;
+     * Guarded by state_mtx. Both point into `known_ids`. */
+    const char *resolved_tenant_id;
+    const char *resolved_org_id;
+    /* Every id a sign-in resolved, once each, kept until the client is freed: callers hold
+     * what axiam_mgmt_resolved_*_id() returned. Guarded by state_mtx. */
+    struct axiam_known_id *known_ids;
 
     /* CONTRACT.md §5.2.2 — the tenant the signed-in principal's record LIVES in, as
      * reported by the login response. Distinct from cfg->tenant_id/tenant_slug, which
