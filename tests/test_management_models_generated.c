@@ -43,8 +43,14 @@ axiam_mgmt_assign_role_to_user_request_t *axiam_mgmt_assign_role_to_user_request
 cJSON *axiam_mgmt_assign_role_to_user_request_build(const axiam_mgmt_assign_role_to_user_request_t *value);
 axiam_mgmt_attribute_mapping_t *axiam_mgmt_attribute_mapping_parse(const cJSON *src);
 cJSON *axiam_mgmt_attribute_mapping_build(const axiam_mgmt_attribute_mapping_t *value);
+axiam_mgmt_audit_chain_head_t *axiam_mgmt_audit_chain_head_parse(const cJSON *src);
+cJSON *axiam_mgmt_audit_chain_head_build(const axiam_mgmt_audit_chain_head_t *value);
+axiam_mgmt_audit_finding_t *axiam_mgmt_audit_finding_parse(const cJSON *src);
+cJSON *axiam_mgmt_audit_finding_build(const axiam_mgmt_audit_finding_t *value);
 axiam_mgmt_audit_log_entry_t *axiam_mgmt_audit_log_entry_parse(const cJSON *src);
 cJSON *axiam_mgmt_audit_log_entry_build(const axiam_mgmt_audit_log_entry_t *value);
+axiam_mgmt_audit_verification_t *axiam_mgmt_audit_verification_parse(const cJSON *src);
+cJSON *axiam_mgmt_audit_verification_build(const axiam_mgmt_audit_verification_t *value);
 axiam_mgmt_bind_certificate_t *axiam_mgmt_bind_certificate_parse(const cJSON *src);
 cJSON *axiam_mgmt_bind_certificate_build(const axiam_mgmt_bind_certificate_t *value);
 axiam_mgmt_ca_certificate_t *axiam_mgmt_ca_certificate_parse(const cJSON *src);
@@ -129,6 +135,8 @@ axiam_mgmt_encrypt_request_t *axiam_mgmt_encrypt_request_parse(const cJSON *src)
 cJSON *axiam_mgmt_encrypt_request_build(const axiam_mgmt_encrypt_request_t *value);
 axiam_mgmt_encrypted_export_t *axiam_mgmt_encrypted_export_parse(const cJSON *src);
 cJSON *axiam_mgmt_encrypted_export_build(const axiam_mgmt_encrypted_export_t *value);
+axiam_mgmt_factor_proof_t *axiam_mgmt_factor_proof_parse(const cJSON *src);
+cJSON *axiam_mgmt_factor_proof_build(const axiam_mgmt_factor_proof_t *value);
 axiam_mgmt_federation_config_response_t *axiam_mgmt_federation_config_response_parse(const cJSON *src);
 cJSON *axiam_mgmt_federation_config_response_build(const axiam_mgmt_federation_config_response_t *value);
 axiam_mgmt_federation_link_invitation_response_t *axiam_mgmt_federation_link_invitation_response_parse(const cJSON *src);
@@ -1064,6 +1072,134 @@ static void test_attribute_mapping_rejects_a_non_object(void) {
     cJSON_Delete(scalar);
 }
 
+/* `AuditChainHead`: a full wire object parses, builds back and frees. */
+static void test_audit_chain_head_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"digest\": \"example\", \"sequence\": 1, \"signed_at\": \"2026-08-26T00:00:00Z\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_audit_chain_head_t *model = axiam_mgmt_audit_chain_head_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_audit_chain_head_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_audit_chain_head_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `AuditChainHead`: an EMPTY object parses without crashing. A server that omits a field
+ * openapi.json marks required is malformed, and this SDK's answer is a model with that
+ * member unset rather than an abort -- the caller is in a position to decide, and a parser
+ * that segfaults on a bad response is a worse failure than one that hands back a null. This
+ * also reaches the ABSENT arm of every field guard, required ones included, which no
+ * well-formed fixture can.
+ */
+static void test_audit_chain_head_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_audit_chain_head_t *model = axiam_mgmt_audit_chain_head_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_audit_chain_head_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_audit_chain_head_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_audit_chain_head_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_audit_chain_head_parse(scalar));
+    axiam_mgmt_audit_chain_head_free(NULL);
+    cJSON_Delete(scalar);
+}
+
+/* `AuditFinding`: a full wire object parses, builds back and frees. */
+static void test_audit_finding_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"kind\": \"row_changed\", \"row_id\": \"11111111-1111-4111-8111-111111111111\", \"sequence\": 1, \"timestamp\": \"2026-08-26T00:00:00Z\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_audit_finding_t *model = axiam_mgmt_audit_finding_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_audit_finding_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_audit_finding_free(model);
+    cJSON_Delete(src);
+}
+
+/* `AuditFinding`: the server omitting every OPTIONAL field is not an error. */
+static void test_audit_finding_parses_without_optionals(void) {
+    cJSON *src = cJSON_Parse("{\"kind\": \"row_changed\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_audit_finding_t *model = axiam_mgmt_audit_finding_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    /*
+     * Building it back must not invent the fields that were absent: an unset member is
+     * OMITTED, not emitted as null (27.4 rule 5).
+     */
+    cJSON *rebuilt = axiam_mgmt_audit_finding_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    for (const cJSON *f = rebuilt->child; f; f = f->next)
+        TEST_ASSERT_FALSE_MESSAGE(cJSON_IsNull(f), f->string);
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_audit_finding_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `AuditFinding`: an EMPTY object parses without crashing. A server that omits a field
+ * openapi.json marks required is malformed, and this SDK's answer is a model with that
+ * member unset rather than an abort -- the caller is in a position to decide, and a parser
+ * that segfaults on a bad response is a worse failure than one that hands back a null. This
+ * also reaches the ABSENT arm of every field guard, required ones included, which no
+ * well-formed fixture can.
+ */
+static void test_audit_finding_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_audit_finding_t *model = axiam_mgmt_audit_finding_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_audit_finding_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_audit_finding_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_audit_finding_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_audit_finding_parse(scalar));
+    axiam_mgmt_audit_finding_free(NULL);
+    cJSON_Delete(scalar);
+}
+
 /* `AuditLogEntry`: a full wire object parses, builds back and frees. */
 static void test_audit_log_entry_round_trips(void) {
     cJSON *src = cJSON_Parse("{\"action\": \"example\", \"actor_id\": \"11111111-1111-4111-8111-111111111111\", \"actor_type\": \"User\", \"id\": \"11111111-1111-4111-8111-111111111111\", \"ip_address\": \"example\", \"metadata\": {}, \"organization_id\": \"11111111-1111-4111-8111-111111111111\", \"outcome\": \"Success\", \"resource_id\": \"11111111-1111-4111-8111-111111111111\", \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"timestamp\": \"2026-08-26T00:00:00Z\"}");
@@ -1136,6 +1272,81 @@ static void test_audit_log_entry_rejects_a_non_object(void) {
     cJSON *scalar = cJSON_CreateString("nope");
     TEST_ASSERT_NULL(axiam_mgmt_audit_log_entry_parse(scalar));
     axiam_mgmt_audit_log_entry_free(NULL);
+    cJSON_Delete(scalar);
+}
+
+/* `AuditVerification`: a full wire object parses, builds back and frees. */
+static void test_audit_verification_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"batches_verified\": 1, \"findings\": [{\"kind\": \"row_changed\", \"row_id\": \"11111111-1111-4111-8111-111111111111\", \"sequence\": 1, \"timestamp\": \"2026-08-26T00:00:00Z\"}], \"head\": {\"digest\": \"example\", \"sequence\": 1, \"signed_at\": \"2026-08-26T00:00:00Z\"}, \"next_cursor\": \"example\", \"oldest_pending_at\": \"2026-08-26T00:00:00Z\", \"rows_aged_out\": 1, \"rows_pending\": 1, \"rows_verified\": 1, \"signing_enabled\": true}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_audit_verification_t *model = axiam_mgmt_audit_verification_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_audit_verification_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_audit_verification_free(model);
+    cJSON_Delete(src);
+}
+
+/* `AuditVerification`: the server omitting every OPTIONAL field is not an error. */
+static void test_audit_verification_parses_without_optionals(void) {
+    cJSON *src = cJSON_Parse("{\"batches_verified\": 1, \"findings\": [{\"kind\": \"row_changed\", \"row_id\": \"11111111-1111-4111-8111-111111111111\", \"sequence\": 1, \"timestamp\": \"2026-08-26T00:00:00Z\"}], \"rows_aged_out\": 1, \"rows_pending\": 1, \"rows_verified\": 1, \"signing_enabled\": true}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_audit_verification_t *model = axiam_mgmt_audit_verification_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    /*
+     * Building it back must not invent the fields that were absent: an unset member is
+     * OMITTED, not emitted as null (27.4 rule 5).
+     */
+    cJSON *rebuilt = axiam_mgmt_audit_verification_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    for (const cJSON *f = rebuilt->child; f; f = f->next)
+        TEST_ASSERT_FALSE_MESSAGE(cJSON_IsNull(f), f->string);
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_audit_verification_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `AuditVerification`: an EMPTY object parses without crashing. A server that omits a field
+ * openapi.json marks required is malformed, and this SDK's answer is a model with that
+ * member unset rather than an abort -- the caller is in a position to decide, and a parser
+ * that segfaults on a bad response is a worse failure than one that hands back a null. This
+ * also reaches the ABSENT arm of every field guard, required ones included, which no
+ * well-formed fixture can.
+ */
+static void test_audit_verification_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_audit_verification_t *model = axiam_mgmt_audit_verification_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_audit_verification_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_audit_verification_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_audit_verification_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_audit_verification_parse(scalar));
+    axiam_mgmt_audit_verification_free(NULL);
     cJSON_Delete(scalar);
 }
 
@@ -1775,7 +1986,7 @@ static void test_create_certificate_request_round_trips(void) {
 
 /* `CreateCertificateRequest`: the server omitting every OPTIONAL field is not an error. */
 static void test_create_certificate_request_parses_without_optionals(void) {
-    cJSON *src = cJSON_Parse("{\"cert_type\": \"User\", \"issuer_ca_id\": \"11111111-1111-4111-8111-111111111111\", \"key_algorithm\": \"Rsa4096\", \"subject\": \"example\", \"validity_days\": 1}");
+    cJSON *src = cJSON_Parse("{\"cert_type\": \"User\", \"issuer_ca_id\": \"11111111-1111-4111-8111-111111111111\", \"subject\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_create_certificate_request_t *model = axiam_mgmt_create_certificate_request_parse(src);
@@ -1825,7 +2036,7 @@ static void test_create_certificate_request_rejects_a_non_object(void) {
 
 /* `CreateFederationConfigRequest`: a full wire object parses, builds back and frees. */
 static void test_create_federation_config_request_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"apple_key_id\": \"example\", \"apple_team_id\": \"example\", \"attribute_map\": {}, \"authorization_endpoint\": \"example\", \"button_icon\": \"example\", \"client_id\": \"example\", \"client_secret\": \"example\", \"idp_metadata_signing_cert_pem\": \"example\", \"idp_signing_cert_pem\": \"example\", \"manages_accounts\": true, \"metadata_url\": \"example\", \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"protocol\": \"example\", \"provider\": \"example\", \"provider_kind\": \"example\", \"provider_slug\": \"example\", \"require_pkce\": true, \"scopes\": [\"example\"], \"token_endpoint\": \"example\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}, \"userinfo_endpoint\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"apple_key_id\": \"example\", \"apple_team_id\": \"example\", \"attribute_map\": {}, \"authorization_endpoint\": \"example\", \"button_icon\": \"example\", \"client_id\": \"example\", \"client_secret\": \"example\", \"extra_acs_urls\": [\"example\"], \"idp_entity_id\": \"example\", \"idp_metadata_signing_cert_pem\": \"example\", \"idp_signing_cert_pem\": \"example\", \"manages_accounts\": true, \"metadata_url\": \"example\", \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"protocol\": \"example\", \"provider\": \"example\", \"provider_kind\": \"example\", \"provider_slug\": \"example\", \"require_pkce\": true, \"scopes\": [\"example\"], \"token_endpoint\": \"example\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}, \"userinfo_endpoint\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_create_federation_config_request_t *model = axiam_mgmt_create_federation_config_request_parse(src);
@@ -2293,7 +2504,7 @@ static void test_create_notification_rule_request_rejects_a_non_object(void) {
 
 /* `CreateOAuth2ClientRequest`: a full wire object parses, builds back and frees. */
 static void test_create_o_auth2_client_request_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"allowed_resources\": [\"example\"], \"authn_request_params\": \"ignore\", \"backchannel_authentication_request_signing_alg\": \"example\", \"backchannel_client_notification_endpoint\": \"example\", \"backchannel_logout_uri\": \"example\", \"backchannel_token_delivery_mode\": \"example\", \"backchannel_user_code_parameter\": true, \"browser_sso\": true, \"default_idp\": \"11111111-1111-4111-8111-111111111111\", \"dpop_bound_access_tokens\": true, \"dpop_require_nonce\": true, \"grant_types\": [\"example\"], \"jwks\": \"example\", \"jwks_uri\": \"example\", \"name\": \"example\", \"post_logout_redirect_uris\": [\"example\"], \"profile\": \"standard\", \"redirect_uris\": [\"example\"], \"require_par\": true, \"scopes\": [\"example\"], \"self_signed_tls_client_auth_thumbprints\": [\"example\"], \"tls_client_auth_san_dns\": \"example\", \"tls_client_auth_san_uri\": \"example\", \"tls_client_auth_subject_dn\": \"example\", \"tls_client_certificate_bound_access_tokens\": true, \"token_endpoint_auth_method\": \"client_secret_post\"}");
+    cJSON *src = cJSON_Parse("{\"allowed_resources\": [\"example\"], \"authn_request_params\": \"ignore\", \"backchannel_authentication_request_signing_alg\": \"example\", \"backchannel_client_notification_endpoint\": \"example\", \"backchannel_logout_uri\": \"example\", \"backchannel_token_delivery_mode\": \"example\", \"backchannel_user_code_parameter\": true, \"browser_sso\": true, \"default_idp\": \"11111111-1111-4111-8111-111111111111\", \"dpop_bound_access_tokens\": true, \"dpop_require_nonce\": true, \"grant_types\": [\"example\"], \"id_token_signed_response_alg\": \"example\", \"jwks\": \"example\", \"jwks_uri\": \"example\", \"name\": \"example\", \"post_logout_redirect_uris\": [\"example\"], \"profile\": \"standard\", \"redirect_uris\": [\"example\"], \"require_par\": true, \"scopes\": [\"example\"], \"self_signed_tls_client_auth_thumbprints\": [\"example\"], \"tls_client_auth_san_dns\": \"example\", \"tls_client_auth_san_uri\": \"example\", \"tls_client_auth_subject_dn\": \"example\", \"tls_client_certificate_bound_access_tokens\": true, \"token_endpoint_auth_method\": \"client_secret_post\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_create_o_auth2_client_request_t *model = axiam_mgmt_create_o_auth2_client_request_parse(src);
@@ -2438,6 +2649,28 @@ static void test_create_pgp_key_request_round_trips(void) {
         TEST_ASSERT_NOT_NULL_MESSAGE(
             cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
     }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_create_pgp_key_request_free(model);
+    cJSON_Delete(src);
+}
+
+/* `CreatePgpKeyRequest`: the server omitting every OPTIONAL field is not an error. */
+static void test_create_pgp_key_request_parses_without_optionals(void) {
+    cJSON *src = cJSON_Parse("{\"email\": \"example\", \"name\": \"example\", \"purpose\": \"AuditSigning\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_create_pgp_key_request_t *model = axiam_mgmt_create_pgp_key_request_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    /*
+     * Building it back must not invent the fields that were absent: an unset member is
+     * OMITTED, not emitted as null (27.4 rule 5).
+     */
+    cJSON *rebuilt = axiam_mgmt_create_pgp_key_request_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    for (const cJSON *f = rebuilt->child; f; f = f->next)
+        TEST_ASSERT_FALSE_MESSAGE(cJSON_IsNull(f), f->string);
 
     cJSON_Delete(rebuilt);
     axiam_mgmt_create_pgp_key_request_free(model);
@@ -3971,9 +4204,84 @@ static void test_encrypted_export_rejects_a_non_object(void) {
     cJSON_Delete(scalar);
 }
 
+/* `FactorProof`: a full wire object parses, builds back and frees. */
+static void test_factor_proof_round_trips(void) {
+    cJSON *src = cJSON_Parse("{\"response\": {}, \"state_token\": \"example\", \"totp_code\": \"example\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_factor_proof_t *model = axiam_mgmt_factor_proof_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_factor_proof_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    /*
+     * Every key the server sent must survive parse AND build. A field the model can read
+     * but not write again is data it silently loses on anything the SDK re-sends.
+     */
+    for (const cJSON *f = src->child; f; f = f->next) {
+        if (cJSON_IsNull(f)) continue;
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
+    }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_factor_proof_free(model);
+    cJSON_Delete(src);
+}
+
+/* `FactorProof`: the server omitting every OPTIONAL field is not an error. */
+static void test_factor_proof_parses_without_optionals(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_factor_proof_t *model = axiam_mgmt_factor_proof_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    /*
+     * Building it back must not invent the fields that were absent: an unset member is
+     * OMITTED, not emitted as null (27.4 rule 5).
+     */
+    cJSON *rebuilt = axiam_mgmt_factor_proof_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    for (const cJSON *f = rebuilt->child; f; f = f->next)
+        TEST_ASSERT_FALSE_MESSAGE(cJSON_IsNull(f), f->string);
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_factor_proof_free(model);
+    cJSON_Delete(src);
+}
+
+/*
+ * `FactorProof`: an EMPTY object parses without crashing. A server that omits a field
+ * openapi.json marks required is malformed, and this SDK's answer is a model with that
+ * member unset rather than an abort -- the caller is in a position to decide, and a parser
+ * that segfaults on a bad response is a worse failure than one that hands back a null. This
+ * also reaches the ABSENT arm of every field guard, required ones included, which no
+ * well-formed fixture can.
+ */
+static void test_factor_proof_parses_an_empty_object(void) {
+    cJSON *src = cJSON_Parse("{}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_factor_proof_t *model = axiam_mgmt_factor_proof_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    cJSON *rebuilt = axiam_mgmt_factor_proof_build(model);
+    if (rebuilt) cJSON_Delete(rebuilt);
+    axiam_mgmt_factor_proof_free(model);
+    cJSON_Delete(src);
+}
+
+static void test_factor_proof_rejects_a_non_object(void) {
+    cJSON *scalar = cJSON_CreateString("nope");
+    TEST_ASSERT_NULL(axiam_mgmt_factor_proof_parse(scalar));
+    axiam_mgmt_factor_proof_free(NULL);
+    cJSON_Delete(scalar);
+}
+
 /* `FederationConfigResponse`: a full wire object parses, builds back and frees. */
 static void test_federation_config_response_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"apple_key_id\": \"example\", \"apple_team_id\": \"example\", \"attribute_map\": {}, \"authorization_endpoint\": \"example\", \"button_icon\": \"example\", \"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"effective_scopes\": [\"example\"], \"enabled\": true, \"has_bundled_mark\": true, \"id\": \"11111111-1111-4111-8111-111111111111\", \"idp_metadata_signing_cert_pem\": \"example\", \"manages_accounts\": true, \"metadata_url\": \"example\", \"mints_client_secret\": true, \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"pkce_required\": true, \"protocol\": \"example\", \"provider\": \"example\", \"provider_kind\": \"example\", \"provider_slug\": \"example\", \"scopes\": [\"example\"], \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"token_endpoint\": \"example\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}, \"updated_at\": \"2026-08-26T00:00:00Z\", \"userinfo_endpoint\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"apple_key_id\": \"example\", \"apple_team_id\": \"example\", \"attribute_map\": {}, \"authorization_endpoint\": \"example\", \"button_icon\": \"example\", \"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"effective_scopes\": [\"example\"], \"enabled\": true, \"enforce_idp_issuer\": true, \"extra_acs_urls\": [\"example\"], \"has_bundled_mark\": true, \"id\": \"11111111-1111-4111-8111-111111111111\", \"idp_entity_id\": \"example\", \"idp_metadata_signing_cert_pem\": \"example\", \"manages_accounts\": true, \"metadata_url\": \"example\", \"mints_client_secret\": true, \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"pkce_required\": true, \"protocol\": \"example\", \"provider\": \"example\", \"provider_kind\": \"example\", \"provider_slug\": \"example\", \"scopes\": [\"example\"], \"shared_callback_url\": true, \"shared_callback_url_available\": true, \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"token_endpoint\": \"example\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}, \"updated_at\": \"2026-08-26T00:00:00Z\", \"userinfo_endpoint\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_federation_config_response_t *model = axiam_mgmt_federation_config_response_parse(src);
@@ -3998,7 +4306,7 @@ static void test_federation_config_response_round_trips(void) {
 
 /* `FederationConfigResponse`: the server omitting every OPTIONAL field is not an error. */
 static void test_federation_config_response_parses_without_optionals(void) {
-    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"attribute_map\": {}, \"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"effective_scopes\": [\"example\"], \"enabled\": true, \"has_bundled_mark\": true, \"id\": \"11111111-1111-4111-8111-111111111111\", \"manages_accounts\": true, \"mints_client_secret\": true, \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"pkce_required\": true, \"protocol\": \"example\", \"provider\": \"example\", \"provider_kind\": \"example\", \"scopes\": [\"example\"], \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}, \"updated_at\": \"2026-08-26T00:00:00Z\"}");
+    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"attribute_map\": {}, \"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"effective_scopes\": [\"example\"], \"enabled\": true, \"enforce_idp_issuer\": true, \"extra_acs_urls\": [\"example\"], \"has_bundled_mark\": true, \"id\": \"11111111-1111-4111-8111-111111111111\", \"manages_accounts\": true, \"mints_client_secret\": true, \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"pkce_required\": true, \"protocol\": \"example\", \"provider\": \"example\", \"provider_kind\": \"example\", \"scopes\": [\"example\"], \"shared_callback_url\": true, \"shared_callback_url_available\": true, \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}, \"updated_at\": \"2026-08-26T00:00:00Z\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_federation_config_response_t *model = axiam_mgmt_federation_config_response_parse(src);
@@ -4476,7 +4784,7 @@ static void test_grant_permission_request_rejects_a_non_object(void) {
 
 /* `GrantScopeConsent`: a full wire object parses, builds back and frees. */
 static void test_grant_scope_consent_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"client_id\": \"example\", \"scopes\": [\"example\"]}");
+    cJSON *src = cJSON_Parse("{\"client_id\": \"example\", \"resource\": \"example\", \"scopes\": [\"example\"]}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_grant_scope_consent_t *model = axiam_mgmt_grant_scope_consent_parse(src);
@@ -4493,6 +4801,28 @@ static void test_grant_scope_consent_round_trips(void) {
         TEST_ASSERT_NOT_NULL_MESSAGE(
             cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
     }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_grant_scope_consent_free(model);
+    cJSON_Delete(src);
+}
+
+/* `GrantScopeConsent`: the server omitting every OPTIONAL field is not an error. */
+static void test_grant_scope_consent_parses_without_optionals(void) {
+    cJSON *src = cJSON_Parse("{\"client_id\": \"example\", \"scopes\": [\"example\"]}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_grant_scope_consent_t *model = axiam_mgmt_grant_scope_consent_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    /*
+     * Building it back must not invent the fields that were absent: an unset member is
+     * OMITTED, not emitted as null (27.4 rule 5).
+     */
+    cJSON *rebuilt = axiam_mgmt_grant_scope_consent_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    for (const cJSON *f = rebuilt->child; f; f = f->next)
+        TEST_ASSERT_FALSE_MESSAGE(cJSON_IsNull(f), f->string);
 
     cJSON_Delete(rebuilt);
     axiam_mgmt_grant_scope_consent_free(model);
@@ -5981,7 +6311,7 @@ static void test_o_auth2_client_created_response_rejects_a_non_object(void) {
 
 /* `OAuth2ClientResponse`: a full wire object parses, builds back and frees. */
 static void test_o_auth2_client_response_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"allowed_resources\": [\"example\"], \"authn_request_params\": \"ignore\", \"backchannel_authentication_request_signing_alg\": \"PS256\", \"backchannel_client_notification_endpoint\": \"example\", \"backchannel_token_delivery_mode\": \"poll\", \"browser_sso\": true, \"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"default_idp\": \"11111111-1111-4111-8111-111111111111\", \"dpop_bound_access_tokens\": true, \"dpop_require_nonce\": true, \"grant_types\": [\"example\"], \"id\": \"11111111-1111-4111-8111-111111111111\", \"jwks\": \"example\", \"jwks_uri\": \"example\", \"last_authorized_at\": \"2026-08-26T00:00:00Z\", \"managed_by\": \"admin\", \"name\": \"example\", \"profile\": \"standard\", \"redirect_uris\": [\"example\"], \"require_par\": true, \"scopes\": [\"example\"], \"self_signed_tls_client_auth_thumbprints\": [\"example\"], \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"tls_client_auth_san_dns\": \"example\", \"tls_client_auth_san_uri\": \"example\", \"tls_client_auth_subject_dn\": \"example\", \"tls_client_certificate_bound_access_tokens\": true, \"token_endpoint_auth_method\": \"client_secret_post\", \"updated_at\": \"2026-08-26T00:00:00Z\"}");
+    cJSON *src = cJSON_Parse("{\"allowed_resources\": [\"example\"], \"authn_request_params\": \"ignore\", \"backchannel_authentication_request_signing_alg\": \"PS256\", \"backchannel_client_notification_endpoint\": \"example\", \"backchannel_token_delivery_mode\": \"poll\", \"browser_sso\": true, \"client_id\": \"example\", \"created_at\": \"2026-08-26T00:00:00Z\", \"default_idp\": \"11111111-1111-4111-8111-111111111111\", \"dpop_bound_access_tokens\": true, \"dpop_require_nonce\": true, \"grant_types\": [\"example\"], \"id\": \"11111111-1111-4111-8111-111111111111\", \"id_token_signed_response_alg\": \"EdDSA\", \"jwks\": \"example\", \"jwks_uri\": \"example\", \"last_authorized_at\": \"2026-08-26T00:00:00Z\", \"managed_by\": \"admin\", \"name\": \"example\", \"profile\": \"standard\", \"redirect_uris\": [\"example\"], \"require_par\": true, \"scopes\": [\"example\"], \"self_signed_tls_client_auth_thumbprints\": [\"example\"], \"tenant_id\": \"11111111-1111-4111-8111-111111111111\", \"tls_client_auth_san_dns\": \"example\", \"tls_client_auth_san_uri\": \"example\", \"tls_client_auth_subject_dn\": \"example\", \"tls_client_certificate_bound_access_tokens\": true, \"token_endpoint_auth_method\": \"client_secret_post\", \"updated_at\": \"2026-08-26T00:00:00Z\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_o_auth2_client_response_t *model = axiam_mgmt_o_auth2_client_response_parse(src);
@@ -6131,7 +6461,7 @@ static void test_o_auth2_policy_rejects_a_non_object(void) {
 
 /* `OidcAuthorizeRequest`: a full wire object parses, builds back and frees. */
 static void test_oidc_authorize_request_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"config_id\": \"11111111-1111-4111-8111-111111111111\", \"current_password\": \"example\", \"nonce\": \"example\", \"redirect_uri\": \"example\", \"state\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"config_id\": \"11111111-1111-4111-8111-111111111111\", \"current_password\": \"example\", \"factor_proof\": {\"response\": {}, \"state_token\": \"example\", \"totp_code\": \"example\"}, \"nonce\": \"example\", \"redirect_uri\": \"example\", \"state\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_oidc_authorize_request_t *model = axiam_mgmt_oidc_authorize_request_parse(src);
@@ -6259,7 +6589,7 @@ static void test_oidc_authorize_response_rejects_a_non_object(void) {
 
 /* `OidcCallbackRequest`: a full wire object parses, builds back and frees. */
 static void test_oidc_callback_request_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"code\": \"example\", \"config_id\": \"11111111-1111-4111-8111-111111111111\", \"nonce\": \"example\", \"redirect_uri\": \"example\", \"state\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"callback_config_id\": \"11111111-1111-4111-8111-111111111111\", \"code\": \"example\", \"config_id\": \"11111111-1111-4111-8111-111111111111\", \"iss\": \"example\", \"nonce\": \"example\", \"redirect_uri\": \"example\", \"state\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_oidc_callback_request_t *model = axiam_mgmt_oidc_callback_request_parse(src);
@@ -6276,6 +6606,28 @@ static void test_oidc_callback_request_round_trips(void) {
         TEST_ASSERT_NOT_NULL_MESSAGE(
             cJSON_GetObjectItemCaseSensitive(rebuilt, f->string), f->string);
     }
+
+    cJSON_Delete(rebuilt);
+    axiam_mgmt_oidc_callback_request_free(model);
+    cJSON_Delete(src);
+}
+
+/* `OidcCallbackRequest`: the server omitting every OPTIONAL field is not an error. */
+static void test_oidc_callback_request_parses_without_optionals(void) {
+    cJSON *src = cJSON_Parse("{\"code\": \"example\", \"config_id\": \"11111111-1111-4111-8111-111111111111\", \"nonce\": \"example\", \"redirect_uri\": \"example\", \"state\": \"example\"}");
+    TEST_ASSERT_NOT_NULL(src);
+
+    axiam_mgmt_oidc_callback_request_t *model = axiam_mgmt_oidc_callback_request_parse(src);
+    TEST_ASSERT_NOT_NULL(model);
+
+    /*
+     * Building it back must not invent the fields that were absent: an unset member is
+     * OMITTED, not emitted as null (27.4 rule 5).
+     */
+    cJSON *rebuilt = axiam_mgmt_oidc_callback_request_build(model);
+    TEST_ASSERT_NOT_NULL(rebuilt);
+    for (const cJSON *f = rebuilt->child; f; f = f->next)
+        TEST_ASSERT_FALSE_MESSAGE(cJSON_IsNull(f), f->string);
 
     cJSON_Delete(rebuilt);
     axiam_mgmt_oidc_callback_request_free(model);
@@ -9553,7 +9905,7 @@ static void test_sign_certificate_csr_request_round_trips(void) {
 
 /* `SignCertificateCsrRequest`: the server omitting every OPTIONAL field is not an error. */
 static void test_sign_certificate_csr_request_parses_without_optionals(void) {
-    cJSON *src = cJSON_Parse("{\"cert_type\": \"User\", \"csr_pem\": \"example\", \"issuer_ca_id\": \"11111111-1111-4111-8111-111111111111\", \"validity_days\": 1}");
+    cJSON *src = cJSON_Parse("{\"cert_type\": \"User\", \"csr_pem\": \"example\", \"issuer_ca_id\": \"11111111-1111-4111-8111-111111111111\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_sign_certificate_csr_request_t *model = axiam_mgmt_sign_certificate_csr_request_parse(src);
@@ -10468,7 +10820,7 @@ static void test_update_directory_config_rejects_a_non_object(void) {
 
 /* `UpdateFederationConfigRequest`: a full wire object parses, builds back and frees. */
 static void test_update_federation_config_request_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"apple_key_id\": \"example\", \"apple_team_id\": \"example\", \"attribute_map\": {}, \"authorization_endpoint\": \"example\", \"button_icon\": \"example\", \"client_id\": \"example\", \"client_secret\": \"example\", \"enabled\": true, \"idp_metadata_signing_cert_pem\": \"example\", \"idp_signing_cert_pem\": \"example\", \"manages_accounts\": true, \"metadata_url\": \"example\", \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"provider\": \"example\", \"provider_slug\": \"example\", \"require_pkce\": true, \"scopes\": [\"example\"], \"token_endpoint\": \"example\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}, \"userinfo_endpoint\": \"example\"}");
+    cJSON *src = cJSON_Parse("{\"allow_sha1_signatures\": true, \"allow_tenant_inheritance\": true, \"allowed_algorithms\": [\"example\"], \"allowed_issuer_tenants\": [\"example\"], \"apple_key_id\": \"example\", \"apple_team_id\": \"example\", \"attribute_map\": {}, \"authorization_endpoint\": \"example\", \"button_icon\": \"example\", \"client_id\": \"example\", \"client_secret\": \"example\", \"enabled\": true, \"enforce_idp_issuer\": true, \"extra_acs_urls\": [\"example\"], \"idp_entity_id\": \"example\", \"idp_metadata_signing_cert_pem\": \"example\", \"idp_signing_cert_pem\": \"example\", \"manages_accounts\": true, \"metadata_url\": \"example\", \"native_login\": {\"client_ids\": [\"example\"], \"enabled\": true, \"max_token_age_secs\": 1}, \"provider\": \"example\", \"provider_slug\": \"example\", \"require_pkce\": true, \"scopes\": [\"example\"], \"shared_callback_url\": true, \"token_endpoint\": \"example\", \"token_exchange\": {\"accepted_audiences\": [\"example\"], \"allowed_client_ids\": [\"example\"], \"enabled\": true, \"max_lifetime_secs\": 1, \"max_token_age_secs\": 1, \"scope_map\": {}, \"single_use\": true, \"subject_mapping\": \"example\"}, \"userinfo_endpoint\": \"example\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_update_federation_config_request_t *model = axiam_mgmt_update_federation_config_request_parse(src);
@@ -10699,7 +11051,7 @@ static void test_update_notification_rule_request_rejects_a_non_object(void) {
 
 /* `UpdateOAuth2ClientRequest`: a full wire object parses, builds back and frees. */
 static void test_update_o_auth2_client_request_round_trips(void) {
-    cJSON *src = cJSON_Parse("{\"allowed_resources\": [\"example\"], \"authn_request_params\": \"ignore\", \"backchannel_authentication_request_signing_alg\": \"example\", \"backchannel_client_notification_endpoint\": \"example\", \"backchannel_logout_uri\": \"example\", \"backchannel_token_delivery_mode\": \"example\", \"backchannel_user_code_parameter\": true, \"browser_sso\": true, \"default_idp\": \"11111111-1111-4111-8111-111111111111\", \"dpop_bound_access_tokens\": true, \"dpop_require_nonce\": true, \"grant_types\": [\"example\"], \"jwks\": \"example\", \"jwks_uri\": \"example\", \"name\": \"example\", \"post_logout_redirect_uris\": [\"example\"], \"profile\": \"standard\", \"redirect_uris\": [\"example\"], \"require_par\": true, \"scopes\": [\"example\"], \"self_signed_tls_client_auth_thumbprints\": [\"example\"], \"tls_client_auth_san_dns\": \"example\", \"tls_client_auth_san_uri\": \"example\", \"tls_client_auth_subject_dn\": \"example\", \"tls_client_certificate_bound_access_tokens\": true, \"token_endpoint_auth_method\": \"client_secret_post\"}");
+    cJSON *src = cJSON_Parse("{\"allowed_resources\": [\"example\"], \"authn_request_params\": \"ignore\", \"backchannel_authentication_request_signing_alg\": \"example\", \"backchannel_client_notification_endpoint\": \"example\", \"backchannel_logout_uri\": \"example\", \"backchannel_token_delivery_mode\": \"example\", \"backchannel_user_code_parameter\": true, \"browser_sso\": true, \"default_idp\": \"11111111-1111-4111-8111-111111111111\", \"dpop_bound_access_tokens\": true, \"dpop_require_nonce\": true, \"grant_types\": [\"example\"], \"id_token_signed_response_alg\": \"example\", \"jwks\": \"example\", \"jwks_uri\": \"example\", \"name\": \"example\", \"post_logout_redirect_uris\": [\"example\"], \"profile\": \"standard\", \"redirect_uris\": [\"example\"], \"require_par\": true, \"scopes\": [\"example\"], \"self_signed_tls_client_auth_thumbprints\": [\"example\"], \"tls_client_auth_san_dns\": \"example\", \"tls_client_auth_san_uri\": \"example\", \"tls_client_auth_subject_dn\": \"example\", \"tls_client_certificate_bound_access_tokens\": true, \"token_endpoint_auth_method\": \"client_secret_post\"}");
     TEST_ASSERT_NOT_NULL(src);
 
     axiam_mgmt_update_o_auth2_client_request_t *model = axiam_mgmt_update_o_auth2_client_request_parse(src);
@@ -12071,6 +12423,48 @@ static void test_attribute_source_enum_round_trips(void) {
 }
 
 /*
+ * `AuditFindingKind`: every wire value round-trips through its constant, an unrecognised
+ * value decodes to UNKNOWN (27.11 rule 1) and encodes as the empty string, and a NULL
+ * argument is refused.
+ */
+static void test_audit_finding_kind_enum_round_trips(void) {
+    static const char *const wire[] = {
+        "row_changed",
+        "row_deleted",
+        "row_inserted",
+        "batch_invalid",
+        "batch_unknown_key",
+        "batch_missing",
+        "batch_chain_broken",
+    };
+    static const axiam_mgmt_audit_finding_kind_t constant[] = {
+        AXIAM_MGMT_AUDIT_FINDING_KIND_ROW_CHANGED,
+        AXIAM_MGMT_AUDIT_FINDING_KIND_ROW_DELETED,
+        AXIAM_MGMT_AUDIT_FINDING_KIND_ROW_INSERTED,
+        AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_INVALID,
+        AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_UNKNOWN_KEY,
+        AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_MISSING,
+        AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_CHAIN_BROKEN,
+    };
+    axiam_mgmt_audit_finding_kind_t got;
+    for (size_t i = 0; i < sizeof wire / sizeof wire[0]; i++) {
+        TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_audit_finding_kind_from_wire(wire[i], &got));
+        TEST_ASSERT_EQUAL_INT(constant[i], got);
+        TEST_ASSERT_EQUAL_STRING(wire[i], axiam_mgmt_audit_finding_kind_to_wire(constant[i]));
+    }
+    TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_audit_finding_kind_from_wire("not-a-server-value", &got));
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_AUDIT_FINDING_KIND_UNKNOWN, got);
+    TEST_ASSERT_EQUAL_STRING("", axiam_mgmt_audit_finding_kind_to_wire(got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_audit_finding_kind_from_wire(NULL, &got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_audit_finding_kind_from_wire(wire[0], NULL));
+    /*
+     * A value outside the enumeration (a corrupted struct) encodes as the first wire value
+     * rather than reading past a table.
+     */
+    TEST_ASSERT_EQUAL_STRING(wire[0], axiam_mgmt_audit_finding_kind_to_wire((axiam_mgmt_audit_finding_kind_t) 0x7fff));
+}
+
+/*
  * `AuditOutcome`: every wire value round-trips through its constant, an unrecognised value
  * decodes to UNKNOWN (27.11 rule 1) and encodes as the empty string, and a NULL argument is
  * refused.
@@ -12288,11 +12682,13 @@ static void test_ciba_request_signing_alg_enum_round_trips(void) {
         "PS256",
         "ES256",
         "EdDSA",
+        "ES384",
     };
     static const axiam_mgmt_ciba_request_signing_alg_t constant[] = {
         AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_PS256,
         AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_ES256,
         AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_ED_DSA,
+        AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_ES384,
     };
     axiam_mgmt_ciba_request_signing_alg_t got;
     for (size_t i = 0; i < sizeof wire / sizeof wire[0]; i++) {
@@ -12673,6 +13069,7 @@ static void test_notification_event_type_enum_round_trips(void) {
         "service_account_created",
         "service_account_deleted",
         "scim_delivery_failed",
+        "audit_signing_failed",
     };
     static const axiam_mgmt_notification_event_type_t constant[] = {
         AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_LOGIN_FAILURE,
@@ -12693,6 +13090,7 @@ static void test_notification_event_type_enum_round_trips(void) {
         AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_SERVICE_ACCOUNT_CREATED,
         AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_SERVICE_ACCOUNT_DELETED,
         AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_SCIM_DELIVERY_FAILED,
+        AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_AUDIT_SIGNING_FAILED,
     };
     axiam_mgmt_notification_event_type_t got;
     for (size_t i = 0; i < sizeof wire / sizeof wire[0]; i++) {
@@ -13319,6 +13717,7 @@ static void test_template_kind_enum_round_trips(void) {
         "federation_link_invitation",
         "federation_unlinked",
         "password_changed",
+        "sign_in_factor_changed",
     };
     static const axiam_mgmt_template_kind_t constant[] = {
         AXIAM_MGMT_TEMPLATE_KIND_ACTIVATION,
@@ -13333,6 +13732,7 @@ static void test_template_kind_enum_round_trips(void) {
         AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_LINK_INVITATION,
         AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_UNLINKED,
         AXIAM_MGMT_TEMPLATE_KIND_PASSWORD_CHANGED,
+        AXIAM_MGMT_TEMPLATE_KIND_SIGN_IN_FACTOR_CHANGED,
     };
     axiam_mgmt_template_kind_t got;
     for (size_t i = 0; i < sizeof wire / sizeof wire[0]; i++) {
@@ -13448,6 +13848,38 @@ static void test_tenant_status_enum_round_trips(void) {
      * rather than reading past a table.
      */
     TEST_ASSERT_EQUAL_STRING(wire[0], axiam_mgmt_tenant_status_to_wire((axiam_mgmt_tenant_status_t) 0x7fff));
+}
+
+/*
+ * `TokenSigningAlg`: every wire value round-trips through its constant, an unrecognised
+ * value decodes to UNKNOWN (27.11 rule 1) and encodes as the empty string, and a NULL
+ * argument is refused.
+ */
+static void test_token_signing_alg_enum_round_trips(void) {
+    static const char *const wire[] = {
+        "EdDSA",
+        "ES384",
+    };
+    static const axiam_mgmt_token_signing_alg_t constant[] = {
+        AXIAM_MGMT_TOKEN_SIGNING_ALG_ED_DSA,
+        AXIAM_MGMT_TOKEN_SIGNING_ALG_ES384,
+    };
+    axiam_mgmt_token_signing_alg_t got;
+    for (size_t i = 0; i < sizeof wire / sizeof wire[0]; i++) {
+        TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_token_signing_alg_from_wire(wire[i], &got));
+        TEST_ASSERT_EQUAL_INT(constant[i], got);
+        TEST_ASSERT_EQUAL_STRING(wire[i], axiam_mgmt_token_signing_alg_to_wire(constant[i]));
+    }
+    TEST_ASSERT_EQUAL_INT(0, axiam_mgmt_token_signing_alg_from_wire("not-a-server-value", &got));
+    TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_TOKEN_SIGNING_ALG_UNKNOWN, got);
+    TEST_ASSERT_EQUAL_STRING("", axiam_mgmt_token_signing_alg_to_wire(got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_token_signing_alg_from_wire(NULL, &got));
+    TEST_ASSERT_EQUAL_INT(-1, axiam_mgmt_token_signing_alg_from_wire(wire[0], NULL));
+    /*
+     * A value outside the enumeration (a corrupted struct) encodes as the first wire value
+     * rather than reading past a table.
+     */
+    TEST_ASSERT_EQUAL_STRING(wire[0], axiam_mgmt_token_signing_alg_to_wire((axiam_mgmt_token_signing_alg_t) 0x7fff));
 }
 
 /*
@@ -13624,6 +14056,7 @@ int main(void) {
     RUN_TEST(test_actor_type_enum_round_trips);
     RUN_TEST(test_attestation_mode_enum_round_trips);
     RUN_TEST(test_attribute_source_enum_round_trips);
+    RUN_TEST(test_audit_finding_kind_enum_round_trips);
     RUN_TEST(test_audit_outcome_enum_round_trips);
     RUN_TEST(test_authn_request_params_mode_enum_round_trips);
     RUN_TEST(test_certificate_status_enum_round_trips);
@@ -13664,6 +14097,7 @@ int main(void) {
     RUN_TEST(test_template_source_enum_round_trips);
     RUN_TEST(test_tenant_kind_enum_round_trips);
     RUN_TEST(test_tenant_status_enum_round_trips);
+    RUN_TEST(test_token_signing_alg_enum_round_trips);
     RUN_TEST(test_unknown_aaguid_action_enum_round_trips);
     RUN_TEST(test_unlock_outcome_enum_round_trips);
     RUN_TEST(test_user_name_source_enum_round_trips);
@@ -13706,10 +14140,21 @@ int main(void) {
     RUN_TEST(test_attribute_mapping_parses_without_optionals);
     RUN_TEST(test_attribute_mapping_parses_an_empty_object);
     RUN_TEST(test_attribute_mapping_rejects_a_non_object);
+    RUN_TEST(test_audit_chain_head_round_trips);
+    RUN_TEST(test_audit_chain_head_parses_an_empty_object);
+    RUN_TEST(test_audit_chain_head_rejects_a_non_object);
+    RUN_TEST(test_audit_finding_round_trips);
+    RUN_TEST(test_audit_finding_parses_without_optionals);
+    RUN_TEST(test_audit_finding_parses_an_empty_object);
+    RUN_TEST(test_audit_finding_rejects_a_non_object);
     RUN_TEST(test_audit_log_entry_round_trips);
     RUN_TEST(test_audit_log_entry_parses_without_optionals);
     RUN_TEST(test_audit_log_entry_parses_an_empty_object);
     RUN_TEST(test_audit_log_entry_rejects_a_non_object);
+    RUN_TEST(test_audit_verification_round_trips);
+    RUN_TEST(test_audit_verification_parses_without_optionals);
+    RUN_TEST(test_audit_verification_parses_an_empty_object);
+    RUN_TEST(test_audit_verification_rejects_a_non_object);
     RUN_TEST(test_bind_certificate_round_trips);
     RUN_TEST(test_bind_certificate_parses_an_empty_object);
     RUN_TEST(test_bind_certificate_rejects_a_non_object);
@@ -13780,6 +14225,7 @@ int main(void) {
     RUN_TEST(test_create_permission_request_parses_an_empty_object);
     RUN_TEST(test_create_permission_request_rejects_a_non_object);
     RUN_TEST(test_create_pgp_key_request_round_trips);
+    RUN_TEST(test_create_pgp_key_request_parses_without_optionals);
     RUN_TEST(test_create_pgp_key_request_parses_an_empty_object);
     RUN_TEST(test_create_pgp_key_request_rejects_a_non_object);
     RUN_TEST(test_create_reactor_request_round_trips);
@@ -13863,6 +14309,10 @@ int main(void) {
     RUN_TEST(test_encrypted_export_round_trips);
     RUN_TEST(test_encrypted_export_parses_an_empty_object);
     RUN_TEST(test_encrypted_export_rejects_a_non_object);
+    RUN_TEST(test_factor_proof_round_trips);
+    RUN_TEST(test_factor_proof_parses_without_optionals);
+    RUN_TEST(test_factor_proof_parses_an_empty_object);
+    RUN_TEST(test_factor_proof_rejects_a_non_object);
     RUN_TEST(test_federation_config_response_round_trips);
     RUN_TEST(test_federation_config_response_parses_without_optionals);
     RUN_TEST(test_federation_config_response_parses_an_empty_object);
@@ -13891,6 +14341,7 @@ int main(void) {
     RUN_TEST(test_grant_permission_request_parses_an_empty_object);
     RUN_TEST(test_grant_permission_request_rejects_a_non_object);
     RUN_TEST(test_grant_scope_consent_round_trips);
+    RUN_TEST(test_grant_scope_consent_parses_without_optionals);
     RUN_TEST(test_grant_scope_consent_parses_an_empty_object);
     RUN_TEST(test_grant_scope_consent_rejects_a_non_object);
     RUN_TEST(test_granted_scope_round_trips);
@@ -13988,6 +14439,7 @@ int main(void) {
     RUN_TEST(test_oidc_authorize_response_parses_an_empty_object);
     RUN_TEST(test_oidc_authorize_response_rejects_a_non_object);
     RUN_TEST(test_oidc_callback_request_round_trips);
+    RUN_TEST(test_oidc_callback_request_parses_without_optionals);
     RUN_TEST(test_oidc_callback_request_parses_an_empty_object);
     RUN_TEST(test_oidc_callback_request_rejects_a_non_object);
     RUN_TEST(test_oidc_callback_response_round_trips);

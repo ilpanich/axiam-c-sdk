@@ -95,7 +95,7 @@ typedef struct {
     /* §24.8 (contract 1.45): whether THIS request carried a session credential —
      * captured per call so a test can assert on a specific one rather than on
      * "any call ever did", which a mixed test (a signed-in client also calling
-     * setup/register/*) needs. */
+     * setup/register/{*}) needs. */
     int saw_authorization[MAX_CALLS];
     int saw_cookie[MAX_CALLS];
     int n_calls;
@@ -654,7 +654,7 @@ void test_a_503_on_register_start_is_not_retried(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/* §24.1 / §25.2 rule 2 — setup/register/*, contract 1.45              */
+/* §24.1 / §25.2 rule 2 — setup/register/{*}, contract 1.45              */
 /*                                                                      */
 /* The WebAuthn twin of mfa_setup_enroll/mfa_setup_confirm (test_account.c):  */
 /* no session, a setup token as the only credential, and a finish that       */
@@ -1218,7 +1218,7 @@ void test_a_start_body_missing_the_challenge_still_yields_a_disposable_result(vo
 
 void test_a_non_200_on_authenticate_finish_maps_through_section_2(void) {
     /* The authentication ceremonies get the GENERIC mapping — §24.4's two
-     * overrides are both about register/*, and widening them here would dress a
+     * overrides are both about register/{*}, and widening them here would dress a
      * failed assertion up as a policy problem. */
     g.status_auth_finish = 401;
 

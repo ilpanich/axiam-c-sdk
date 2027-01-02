@@ -239,6 +239,33 @@ int oidc_presents_client_certificate(const axiam_client_t *client) {
  * server does not support the feature" — the caller raises that, and never
  * concatenates a URL onto the issuer.
  */
+/* §6 (contract 1.77): a discovered endpoint is judged by itself, before the first request to
+ * it; the refusal names the document member. AXIAM_ERR_AUTH, as for every other value of the
+ * document this client cannot use (a network error would be retried). */
+static axiam_error_kind_t require_https(const char *endpoint, const char *member,
+                                        axiam_error_t *err) {
+    if (!endpoint || !endpoint[0] || axiam_url_is_secure(endpoint)) return AXIAM_OK;
+    char message[192];
+    snprintf(message, sizeof message,
+             "the discovery document's %s is not an https URL; no request was sent "
+             "(CONTRACT.md \xc2\xa7" "6)",
+             member);
+    axiam_error_set(err, AXIAM_ERR_AUTH, 0, message);
+    return AXIAM_ERR_AUTH;
+}
+
+static const char *endpoint_member(const axiam_oidc_config_t *config, const char *top_level) {
+    if (top_level == config->token_endpoint) return "token_endpoint";
+    if (top_level == config->introspection_endpoint) return "introspection_endpoint";
+    if (top_level == config->revocation_endpoint) return "revocation_endpoint";
+    if (top_level == config->device_authorization_endpoint) return "device_authorization_endpoint";
+    if (top_level == config->pushed_authorization_request_endpoint)
+        return "pushed_authorization_request_endpoint";
+    if (top_level == config->backchannel_authentication_endpoint)
+        return "backchannel_authentication_endpoint";
+    return "endpoint";
+}
+
 axiam_error_kind_t oidc_preferred_endpoint(const axiam_client_t *client,
                                            const axiam_oidc_config_t *config, const char *alias,
                                            const char *top_level, const char **out_endpoint,
@@ -250,11 +277,14 @@ axiam_error_kind_t oidc_preferred_endpoint(const axiam_client_t *client,
             *out_endpoint = NULL;
             return refused;
         }
-        *out_endpoint = alias;
-        return AXIAM_OK;
+        refused = require_https(alias, "mtls_endpoint_aliases member", err);
+        *out_endpoint = refused == AXIAM_OK ? alias : NULL;
+        return refused;
     }
-    *out_endpoint = top_level;
-    return AXIAM_OK;
+    axiam_error_kind_t refused =
+        require_https(top_level, endpoint_member(config, top_level), err);
+    *out_endpoint = refused == AXIAM_OK ? top_level : NULL;
+    return refused;
 }
 
 /* The scheme of `url`, as a length-delimited slice of `url` itself, or NULL
@@ -434,7 +464,7 @@ static int oidc_transport_jar(axiam_client_t *c, const char *method, const char 
      * Cookie entry withholds the jar -- a cookie login's session cookies never ride an
      * /oauth2/ ... request (§6.1 rule 11; axiam_curl_transport() reads the entry as a signal).
      * §12.1 rule 12b (contract 1.66) is the exception: a federated start and its completion are
-     * /api/v1/auth/federation/* requests that MUST go through the jar, which carries the
+     * /api/v1/auth/federation/{*} requests that MUST go through the jar, which carries the
      * `axiam_fed_bind` browser-binding cookie from the one to the other. */
     if (!present_jar) headers = axiam_kv_append(headers, "Cookie", "");
 
@@ -721,6 +751,15 @@ static long oidc_discovery_ttl(const axiam_client_t *c) {
     return ttl < AXIAM_OIDC_DISCOVERY_TTL_FLOOR_S ? AXIAM_OIDC_DISCOVERY_TTL_FLOOR_S : ttl;
 }
 
+axiam_error_kind_t axiam_issuer_as_configured(const axiam_client_t *c, const char *issuer,
+                                              axiam_error_t *err) {
+    const char *want = c->cfg->expected_issuer;
+    if (!want || (issuer && strcmp(issuer, want) == 0)) return AXIAM_OK;
+    axiam_error_set(err, AXIAM_ERR_AUTH, 0,
+                    "the discovery document names another issuer than the configured one");
+    return AXIAM_ERR_AUTH;
+}
+
 axiam_error_kind_t axiam_oidc_discover(axiam_client_t *client, axiam_oidc_config_t *out,
                                        axiam_error_t *err) {
     axiam_error_reset(err);
@@ -763,6 +802,8 @@ axiam_error_kind_t axiam_oidc_discover(axiam_client_t *client, axiam_oidc_config
     }
     kind = parse_discovery(body, out, err);
     free(body);
+    if (kind == AXIAM_OK && (kind = axiam_issuer_as_configured(client, out->issuer, err)) != AXIAM_OK)
+        axiam_oidc_config_dispose(out);
     if (kind != AXIAM_OK) {
         pthread_mutex_unlock(&client->oidc_config_mtx);
         return kind;
@@ -1261,6 +1302,61 @@ static axiam_error_kind_t oidc_token_admin_call(
     return kind;
 }
 
+/* The `cnf` and `permissions` of an introspection answer. Absent (or null) is left out; anything
+ * else is kept as present, so that a bound token is never read as an unbound one. */
+static int read_bindings(const cJSON *root, axiam_introspection_result_t *out) {
+    const cJSON *cnf = cJSON_GetObjectItemCaseSensitive(root, "cnf");
+    if (cnf && !cJSON_IsNull(cnf)) {
+        axiam_token_confirmation_t *c = calloc(1, sizeof *c);
+        if (!c) return 0;
+        out->cnf = c;
+        const cJSON *object = cJSON_IsObject(cnf) ? cnf : NULL;
+        if (!object) c->other_members = 1;
+        const cJSON *m = NULL;
+        cJSON_ArrayForEach(m, object) {
+            char **to = strcmp(m->string, "x5t#S256") == 0 ? &c->x5t_s256
+                        : strcmp(m->string, "jkt") == 0    ? &c->jkt
+                                                           : NULL;
+            if (!to || !cJSON_IsString(m) || *to) {
+                c->other_members = 1;
+                continue;
+            }
+            if (!(*to = axiam_strdup0(m->valuestring))) return 0;
+        }
+    }
+    const cJSON *list = cJSON_GetObjectItemCaseSensitive(root, "permissions");
+    if (!list || cJSON_IsNull(list)) return 1;
+    if (!cJSON_IsArray(list)) return 0;
+    out->has_permissions = 1;
+    size_t n = (size_t)cJSON_GetArraySize(list);
+    if (n == 0) return 1;
+    if (!(out->permissions = calloc(n, sizeof *out->permissions))) return 0;
+    const cJSON *entry = NULL;
+    cJSON_ArrayForEach(entry, list) {
+        const cJSON *id = cJSON_GetObjectItemCaseSensitive(entry, "resource_id");
+        const cJSON *scopes = cJSON_GetObjectItemCaseSensitive(entry, "resource_scopes");
+        double exp = 0;
+        if (!cJSON_IsString(id) || !cJSON_IsArray(scopes) ||
+            !axiam_numeric_date(cJSON_GetObjectItemCaseSensitive(entry, "exp"), &exp))
+            return 0;
+        axiam_token_permission_t *p = &out->permissions[out->permission_count++];
+        p->expires_at = (long long)exp;
+        size_t count = (size_t)cJSON_GetArraySize(scopes);
+        if (!(p->resource_id = axiam_strdup0(id->valuestring)) ||
+            (count && !(p->resource_scopes = calloc(count, sizeof *p->resource_scopes))))
+            return 0;
+        const cJSON *scope = NULL;
+        cJSON_ArrayForEach(scope, scopes) {
+            if (!cJSON_IsString(scope) ||
+                !(p->resource_scopes[p->resource_scope_count] =
+                      axiam_strdup0(scope->valuestring)))
+                return 0;
+            p->resource_scope_count++;
+        }
+    }
+    return 1;
+}
+
 axiam_error_kind_t axiam_introspect(axiam_client_t *client, const axiam_sensitive_t *token,
                                     const char *token_type_hint, const char *tenant_id,
                                     axiam_introspection_result_t *out, axiam_error_t *err) {
@@ -1292,7 +1388,15 @@ axiam_error_kind_t axiam_introspect(axiam_client_t *client, const axiam_sensitiv
     out->username = json_opt(root, "username");
     out->token_type = json_opt(root, "token_type");
     out->subject = json_opt(root, "sub");
-    out->audience = json_opt(root, "aud");
+    const cJSON *aud = cJSON_GetObjectItemCaseSensitive(root, "aud");
+    out->audience = cJSON_IsString(aud) ? axiam_strdup0(aud->valuestring) : NULL;
+    if (!read_bindings(root, out)) {
+        cJSON_Delete(root);
+        axiam_introspection_result_dispose(out);
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0,
+                        "introspect: the answer's cnf or permissions could not be read");
+        return AXIAM_ERR_NETWORK;
+    }
     out->issuer = json_opt(root, "iss");
     out->jwt_id = json_opt(root, "jti");
     const cJSON *exp = cJSON_GetObjectItemCaseSensitive(root, "exp");
@@ -1362,7 +1466,7 @@ static axiam_error_kind_t oidc_json_post_ex(axiam_client_t *c, const char *path,
     strcpy(url + blen, path);
 
     /* §12.1 rule 12b (contract 1.66): every caller of this helper is a POST
-     * /api/v1/auth/federation/* start or completion, sent once (never retried) and
+     * /api/v1/auth/federation/{*} start or completion, sent once (never retried) and
      * THROUGH the §4 jar, so the completion presents the start's `axiam_fed_bind`. */
     axiam_http_response_t resp;
     int rc = oidc_transport_jar(c, "POST", url, "application/json", json, 0, 1, &resp);
@@ -1580,9 +1684,26 @@ axiam_error_kind_t axiam_sso_start(axiam_client_t *client, const char *federatio
                             out, err);
 }
 
+/* §12.1 rule 12e: both go as they came, and only when given. */
+static void add_callback(cJSON *root, const char *callback_config_id, const char *iss) {
+    if (!root) return;
+    if (callback_config_id)
+        cJSON_AddStringToObject(root, "callback_config_id", callback_config_id);
+    if (iss) cJSON_AddStringToObject(root, "iss", iss);
+}
+
 axiam_error_kind_t axiam_sso_complete(axiam_client_t *client, const char *code,
                                       const char *state, axiam_sso_complete_result_t *out,
                                       axiam_error_t *err) {
+    return axiam_sso_complete_from_callback(client, code, state, NULL, NULL, out, err);
+}
+
+axiam_error_kind_t axiam_sso_complete_from_callback(axiam_client_t *client, const char *code,
+                                                    const char *state,
+                                                    const char *callback_config_id,
+                                                    const char *iss,
+                                                    axiam_sso_complete_result_t *out,
+                                                    axiam_error_t *err) {
     static const federation_msgs_t msgs = {
         "sso complete failed",
         "sso complete: malformed response body",
@@ -1601,6 +1722,7 @@ axiam_error_kind_t axiam_sso_complete(axiam_client_t *client, const char *code,
         cJSON_AddStringToObject(root, "code", code);
         cJSON_AddStringToObject(root, "state", state);
     }
+    add_callback(root, callback_config_id, iss);
     return federation_complete(client, PATH_SSO_COMPLETE, root, &msgs, out, err);
 }
 
@@ -1778,6 +1900,15 @@ axiam_error_kind_t axiam_sso_complete_oauth2(axiam_client_t *client, const char 
                                              const char *state,
                                              axiam_sso_complete_result_t *out,
                                              axiam_error_t *err) {
+    return axiam_sso_complete_oauth2_from_callback(client, code, state, NULL, NULL, out, err);
+}
+
+axiam_error_kind_t axiam_sso_complete_oauth2_from_callback(axiam_client_t *client,
+                                                           const char *code, const char *state,
+                                                           const char *callback_config_id,
+                                                           const char *iss,
+                                                           axiam_sso_complete_result_t *out,
+                                                           axiam_error_t *err) {
     axiam_error_reset(err);
     if (!out || !code || !state) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
@@ -1791,6 +1922,7 @@ axiam_error_kind_t axiam_sso_complete_oauth2(axiam_client_t *client, const char 
         cJSON_AddStringToObject(root, "state", state);
         cJSON_AddStringToObject(root, "code", code);
     }
+    add_callback(root, callback_config_id, iss);
     static const federation_msgs_t msgs = {
         "sso complete oauth2 failed",
         "malformed response body",

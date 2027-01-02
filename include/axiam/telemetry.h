@@ -22,7 +22,7 @@
  * not carried by the event's kind is NULL (or 0).
  *
  * THREADING: the hook is invoked on the calling thread, inside the operation
- * that produced the event, and MUST NOT block (§19.2 rule 4). Buffering is the
+ * that produced the event (AXIAM_TELEMETRY_REVOCATION_FEED excepted), and MUST NOT block (§19.2 rule 4). Buffering is the
  * caller's job so they can pick the policy; every mature metrics library
  * already buffers.
  */
@@ -52,7 +52,13 @@ typedef enum axiam_telemetry_kind {
      * (§19.1 `ssf_unjudged`, contract 1.60; §34.2 P1). A hook's `switch` over
      * this enum should keep a `default:` arm: §19.1 may add kinds.
      */
-    AXIAM_TELEMETRY_SSF_UNJUDGED = 6
+    AXIAM_TELEMETRY_SSF_UNJUDGED = 6,
+    /**
+     * The §10.4 revocation feed (contract 1.77): FAILURE once after three failed fetches in
+     * a row, SUCCESS once on the next good one. `operation` is "revocation.feed" and `reason`
+     * a fixed text. Called on the feed's own fetch thread.
+     */
+    AXIAM_TELEMETRY_REVOCATION_FEED = 7
 } axiam_telemetry_kind_t;
 
 /** Why a request finished. */

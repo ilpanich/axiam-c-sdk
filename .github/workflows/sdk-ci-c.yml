@@ -224,7 +224,8 @@ jobs:
       # runs parsing and token verification on several threads (ilpanich/axiam-c-sdk#91: the vendored
       # cJSON's process-global error record), and to test_ciba, whose accept thread shares state
       # with the test body (ilpanich/axiam-c-sdk#92), and to test_transport_curl_extra, whose server
-      # thread's counters the test body reads (ilpanich/axiam-c-sdk#93). TSan exits non-zero on a report.
+      # thread's counters the test body reads (ilpanich/axiam-c-sdk#93), and to the three suites that
+      # overlap calls on one client. TSan exits non-zero on a report.
       - name: Configure (TSan)
         run: |
           cmake -S . -B build-tsan \
@@ -233,14 +234,14 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
 
       - name: Build (TSan)
-        run: cmake --build build-tsan -j --target test_cjson_threads test_ciba test_transport_curl_extra test_session_change test_session_matrix
+        run: cmake --build build-tsan -j --target test_cjson_threads test_ciba test_transport_curl_extra test_session_change test_session_matrix test_scope_id_threads
 
       - name: Test under TSan
         env:
           TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
         # Through ctest, not the bare binaries: test_transport_curl_extra needs the PKI fixture
         # (FIXTURES_REQUIRED AXIAM_PKI pulls in gen_pki and passes its directory).
-        run: ctest --test-dir build-tsan --output-on-failure -R '^(test_cjson_threads|test_ciba|test_transport_curl_extra|test_session_change|test_session_matrix)$'
+        run: ctest --test-dir build-tsan --output-on-failure -R '^(test_cjson_threads|test_ciba|test_transport_curl_extra|test_session_change|test_session_matrix|test_scope_id_threads)$'
 
       - name: Configure (plain, for valgrind)
         run: cmake -S . -B build-vg -DCMAKE_BUILD_TYPE=Debug -DAXIAM_BUILD_TESTS=ON
@@ -284,7 +285,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      # The §27 surface -- the model structs, 216 flat operations and the generated test
+      # The §27 surface -- the model structs, 218 flat operations and the generated test
       # files, ~24k lines -- is produced by scripts/gen_management.py from the VENDORED
       # management-registry.json and openapi.json, and the output is committed so a
       # consumer never needs Python to build this library.

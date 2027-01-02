@@ -244,7 +244,7 @@ typedef struct axiam_oidc_config {
     size_t response_types_supported_count;
     /**
      * Advertised ID-token algorithms. INFORMATIONAL ONLY: §12.4 rule 1 pins
-     * verification to `EdDSA` regardless of what this list says, so a server
+     * verification to `EdDSA` and `ES384` regardless of what this list says, so a server
      * that additionally advertised `RS256` could not talk this SDK into it.
      */
     char **id_token_signing_alg_values_supported;
@@ -424,6 +424,23 @@ typedef struct axiam_oidc_token_set {
     axiam_id_token_claims_t *id_claims;   /**< Validated claims of `id_token`. */
 } axiam_oidc_token_set_t;
 
+/** The `cnf` of a sender-constrained token (§12.1, contract 1.77): the holder has to prove
+ * every method it names (§10.1 rule 9). */
+typedef struct axiam_token_confirmation {
+    char *x5t_s256;    /**< `x5t#S256`, or NULL. */
+    char *jkt;         /**< `jkt`, or NULL. */
+    int other_members; /**< Non-zero when `cnf` names something else, or is not as expected:
+                            such a token cannot be verified here, so refuse it. */
+} axiam_token_confirmation_t;
+
+/** One entry of a permission token's `permissions` (§20). */
+typedef struct axiam_token_permission {
+    char *resource_id;
+    char **resource_scopes;
+    size_t resource_scope_count;
+    long long expires_at;
+} axiam_token_permission_t;
+
 /**
  * RFC 7662 introspection result (§12.1).
  *
@@ -443,6 +460,12 @@ typedef struct axiam_introspection_result {
     char *jwt_id;
     long long expires_at;
     long long issued_at;
+    /** NULL when the server sent no `cnf`. A `cnf` of `{}` is not NULL. */
+    axiam_token_confirmation_t *cnf;
+    /** Non-zero when the server sent `permissions`, also an empty list. */
+    int has_permissions;
+    axiam_token_permission_t *permissions;
+    size_t permission_count;
 } axiam_introspection_result_t;
 
 /** `POST /api/v1/auth/federation/oidc/start` (§12.1) — where to send the user
@@ -857,6 +880,20 @@ axiam_error_kind_t axiam_sso_complete(axiam_client_t *client,
                                       axiam_error_t *err);
 
 /**
+ * axiam_sso_complete() for an application with its own callback page (§12.1 rule 12e, contract
+ * 1.77): `callback_config_id` is the id of the provider whose callback address the browser came
+ * back to (the last path segment), `iss` the `iss` parameter of that return. Both are passed
+ * through unchanged; a NULL one is not sent. The server answers `401` to a return at another
+ * provider's address or from another issuer.
+ */
+axiam_error_kind_t axiam_sso_complete_from_callback(axiam_client_t *client, const char *code,
+                                                    const char *state,
+                                                    const char *callback_config_id,
+                                                    const char *iss,
+                                                    axiam_sso_complete_result_t *out,
+                                                    axiam_error_t *err);
+
+/**
  * `GET /api/v1/auth/federation/providers` (§12.1) — which "Sign in with X"
  * buttons to render for a workspace.
  *
@@ -930,6 +967,15 @@ axiam_error_kind_t axiam_sso_complete_oauth2(axiam_client_t *client,
                                              const char *state,
                                              axiam_sso_complete_result_t *out,
                                              axiam_error_t *err);
+
+/** axiam_sso_complete_oauth2() with the two optional members of
+ * axiam_sso_complete_from_callback(). */
+axiam_error_kind_t axiam_sso_complete_oauth2_from_callback(axiam_client_t *client,
+                                                           const char *code, const char *state,
+                                                           const char *callback_config_id,
+                                                           const char *iss,
+                                                           axiam_sso_complete_result_t *out,
+                                                           axiam_error_t *err);
 
 /**
  * `POST /api/v1/auth/federation/handoff` (§12.1) — redeem a handoff code for a

@@ -25,7 +25,8 @@ axiam_client_config_t *axiam_client_config_new(void);
 /** Free a config. Safe on NULL. */
 void axiam_client_config_free(axiam_client_config_t *cfg);
 
-/** Set the AXIAM server base URL (required), e.g. "https://iam.example.com". */
+/** Set the AXIAM server base URL (required), e.g. "https://iam.example.com". `https` only, with
+ *  no opt-out; `http` is accepted for `localhost`, 127.0.0.0/8 and [::1] (§6, contract 1.77). */
 void axiam_client_config_set_base_url(axiam_client_config_t *cfg, const char *base_url);
 
 /* --- Tenant context (§5): set exactly one of slug / id. --- */
@@ -136,6 +137,10 @@ void axiam_client_config_set_resource_metadata_url(axiam_client_config_t *cfg, c
  * Add a custom CA certificate to the verification chain (§6). PEM only.
  * This NEVER relaxes verification — it augments the trust store for dev/
  * self-signed servers. Returns AXIAM_ERR_NETWORK if the value is not PEM.
+ *
+ * The bundled transport hands it to libcurl as its one CA bundle. A libcurl with a default CA
+ * directory (Debian, Ubuntu) keeps trusting that directory as well; one that has only a
+ * default bundle file trusts the given certificates alone.
  */
 axiam_error_kind_t axiam_client_config_set_custom_ca(axiam_client_config_t *cfg, const char *ca_pem);
 
@@ -203,6 +208,9 @@ void axiam_client_config_set_connect_timeout_ms(axiam_client_config_t *cfg, long
  * Override the HTTP transport (testability). When unset, the libcurl
  * transport is used. The ctx pointer is passed to every invocation and is
  * NOT owned by the config.
+ *
+ * Your function then answers for certificate and host name verification, the TLS 1.3 floor and
+ * the custom CA: the SDK cannot see into it. It is still handed no address §6 refuses.
  */
 void axiam_client_config_set_transport(axiam_client_config_t *cfg,
                                         axiam_transport_fn fn,

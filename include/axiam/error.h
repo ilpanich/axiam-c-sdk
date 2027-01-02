@@ -1,7 +1,8 @@
 /*
  * AXIAM C SDK — Error taxonomy (CONTRACT.md §2).
  *
- * Exactly three error kinds are exposed (plus AXIAM_OK). HTTP/transport
+ * Three error kinds are exposed (plus AXIAM_OK), and one code of its own for the
+ * SecondFactorRequired answer of contract 1.77. HTTP/transport
  * failures are mapped onto these kinds. Error messages NEVER contain raw
  * token material.
  */
@@ -19,7 +20,15 @@ typedef enum axiam_error_kind {
     AXIAM_OK = 0,          /**< Success. */
     AXIAM_ERR_AUTH,        /**< Authentication failure (401, MFA, expired session). */
     AXIAM_ERR_AUTHZ,       /**< Authorization failure (403 / 409). */
-    AXIAM_ERR_NETWORK      /**< Transport-level failure (timeout, TLS, DNS, 4xx-misc, 5xx). */
+    AXIAM_ERR_NETWORK,     /**< Transport-level failure (timeout, TLS, DNS, 4xx-misc, 5xx). */
+    /**
+     * `SecondFactorRequired` (§2, contract 1.77): a `403` `step_up_required` with
+     * `reason_code` `second_factor`. The change of a sign-in factor wants a proof of a factor
+     * the account already has: repeat the call with an axiam_factor_proof_t and the first proof
+     * (password or step-up token). The sign-in is kept. A code of its own, because C has no
+     * sub-type of AXIAM_ERR_AUTHZ.
+     */
+    AXIAM_ERR_SECOND_FACTOR_REQUIRED
 } axiam_error_kind_t;
 
 /**

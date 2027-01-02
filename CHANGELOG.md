@@ -6,6 +6,102 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added: the management surface of contract 1.77
+
+- Re-vendored `CONTRACT.md` (1.77), `openapi.json`, `management-registry.json` and the new
+  `conformance-vectors.json`, and regenerated the §27 layer: 218 operations in 30 namespaces.
+  New: `axiam_audit_verify()` and `axiam_audit_verify_system()`, and the members of §27.19. A
+  `FactorProof`'s `totp_code` and `state_token` are `axiam_sensitive_t`.
+- `key_algorithm` and `validity_days` of `certificates.generate`, `validity_days` of `sign_csr`
+  and `algorithm` of `pgp_keys.generate` are optional on the server; this SDK keeps them plain
+  members and sends what you set, so existing code asks for what it asked for before.
+- **Upgrade note, recompile required:** `axiam_mgmt_create_federation_config_request_t`,
+  `..._update_federation_config_request_t`, `..._federation_config_response_t`,
+  `..._create_o_auth2_client_request_t`, `..._update_o_auth2_client_request_t`,
+  `..._o_auth2_client_response_t`, `..._grant_scope_consent_t`, `..._oidc_authorize_request_t`
+  and `..._oidc_callback_request_t` grew, and the generator places a member by name, not at the
+  end. The SONAME is `libaxiam.so.7`.
+
+### Security
+
+- **Reactor (contract 1.77, TA-42).** A delivery over 1 MiB or nested over 128 levels is refused
+  before it is parsed. The MAC is checked over the received bytes, and the event is decoded once,
+  after it: it must be UTF-8, have no top-level name twice and carry an object `payload`. An
+  event that does not end in `hmac_signature` is `AXIAM_REACTOR_BAD_SIGNATURE`. The handler
+  runs on a thread of its own and is not waited for past `timeout_ms`, so handlers must be safe
+  to run beside one another. New, optional: `axiam_reactor_config_t.warn_fn` (recompile;
+  zero the struct, as before).
+- **`axiam_batch_check()` leaves nothing of the caller's memory in its results (R-28).** An answer
+  that was too short or malformed left the entries it did not fill as they were, and the call
+  could still return `AXIAM_OK`; an application could then read such an entry as allowed. Every
+  entry now starts as refused.
+- **Revocation feed (contract 1.77, TA-43).** The feed is fetched in the background: one fetch
+  at a time, guards no longer wait for a poll (only for the first fetch, at most 5 s), the held
+  set ages out after the document's `ttl`, `ETag` and `Retry-After` are honoured, and repeated
+  failure is reported through the new `AXIAM_TELEMETRY_REVOCATION_FEED` event. A caller-supplied
+  transport is now also called from the SDK's fetch thread.
+- **ES384 (contract 1.77, TA-45).** Access, ID, logout and security event tokens signed with
+  `ES384` under a P-384 key are now accepted, besides `EdDSA`; each algorithm only with its own
+  key type, and unusable JWKS entries are skipped.
+- **Breaking.** **`https` only (contract 1.77, TA-47).** Every HTTP address is `https`, except
+  `http` on `localhost`, `127.0.0.0/8` or `[::1]`, with no opt-out. An address that does not
+  parse or has no host is now refused when the client or SSF receiver is built (`https://`,
+  `https:///path`, a non-numeric port, `ws://localhost`), and a discovery document's cleartext
+  endpoint gets no request. An application with such a value must change it.
+- **Manifest keys per kind (TA-54).** A role and a group (or any two kinds) with the same
+  manifest key no longer resolve to each other: `axiam_mgmt_plan()` refused such a manifest or
+  `axiam_mgmt_apply()` assigned the wrong id.
+- **Breaking.** **Ids are UUIDs (contract 1.77, TA-48).** A management or UMA resource path id
+  that is not the hyphenated `8-4-4-4-12` form is refused before any request. The three text
+  parameters (the consent `client_id`, `method_id`, the export `token`) and the template `kind`
+  are as before.
+- **Batch and name limits (contract 1.77, TA-48).** `axiam_batch_check()` sends more than 100
+  checks as several requests of at most 100, in order, and fails whole when one fails. An
+  `action` or `scope` over 256 bytes of UTF-8 is refused before any request.
+- **Breaking.** **The access guards take UUID resource ids only (contract 1.77, TA-48).**
+  `axiam_require_access*()` answers `AXIAM_GUARD_BAD_REQUEST` for a resource id that is not a
+  UUID, including one that is not UTF-8, and asks the server nothing.
+- **Second factor on factor changes (contract 1.77, TA-48).** A `403` `step_up_required` with
+  `reason_code` `second_factor` is the new error code `AXIAM_ERR_SECOND_FACTOR_REQUIRED`
+  (**Breaking.** it was `AXIAM_ERR_AUTHZ`); the sign-in is kept. `axiam_factor_proof_t`,
+  `axiam_mfa_confirm_with_proofs()`, `axiam_webauthn_register_finish_with_proofs()`,
+  `axiam_users_delete_mfa_method_with_proofs()` and `axiam_users_reset_mfa_with_proofs()` send
+  `factor_proof` and `step_up_token`, and `axiam_webauthn_step_up_start()` starts the proof by
+  passkey or security key.
+- **Introspection bindings (contract 1.77, TA-48, TA-54).** `axiam_introspection_result_t` carries
+  `cnf` and `permissions`, absent told apart from empty; an empty `aud` is kept. A resource server
+  that introspects can now see that a token is sender-constrained.
+- **A configured issuer holds for discovery (contract 1.77, TA-48).** With
+  `axiam_client_config_set_expected_issuer()`, an OIDC or UMA discovery document that names
+  another issuer is refused before any of its endpoints is used.
+- **Tenant and organization ids across threads (TA-44).** On a client configured with slugs, a
+  management call could build its path from the id of a sign-in that another thread's sign-in or
+  logout had just freed. What `axiam_mgmt_resolved_tenant_id()` and `axiam_mgmt_resolved_org_id()`
+  return now stays valid until the client is freed, as `management.h` always said; nothing to
+  change in an application. `axiam_client_refresh_count()` is read under the lock.
+- **A logout ends the session held when it is called (contract 1.77, §9 rule 9; TA-49).** With a
+  refresh of an earlier session still unanswered, `axiam_logout()` waited for it and sent its CSRF
+  token with the newer session's cookies: the server refused the logout and that session went on.
+  Now it neither waits for such a refresh nor uses its answer. The password fallback of
+  `axiam_login_opaque()` keeps its sign-in's place in the order, so a later sign-in that was
+  adopted is no longer replaced by it, and a further request of a sign-in that waits for the
+  transport is not sent after a logout or a later sign-in.
+- **An id of the session goes out only under that session (§27.4 rule 3; TA-49, R-29).** A
+  management call that took its organization or tenant id from the sign-in, and was overtaken by
+  another sign-in before it was sent, named the first session's id under the second one's
+  credentials. It now fails with `AXIAM_ERR_AUTH` and sends nothing, and so does
+  `axiam_opaque_enrollment_for_self()`, whose body names the session's tenant. An id of the scope
+  or the configuration, and a refresh of the same session, are as before.
+- An access check or batch whose body cannot be built whole for lack of memory fails instead of
+  being sent without its scope or subject, `axiam_login_opaque()` and `axiam_opaque_enrollment()`
+  accept a NULL `err` when the server refuses the start, and the transport's copy of the client
+  key is wiped with a call the compiler cannot remove (TA-44).
+- **Own callback pages (contract 1.77, TA-48).** `axiam_sso_complete_from_callback()` and
+  `axiam_sso_complete_oauth2_from_callback()` pass `callback_config_id` and `iss` to the server.
+- `SECURITY.md` states how to report a vulnerability and which releases are supported.
+- CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
+  the compilation database comes from the coverage job and is checked first.
+
 ## [1.9.0] - 2026-12-31
 
 ### Added: the management surface of contract 1.76 (AXIAM 1.9.0)

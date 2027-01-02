@@ -5,15 +5,15 @@
  * only the connection: the half that genuinely needed a vendored dependency was
  * the AMQP client, and the runtime around it needed none.
  *
- * THE ONE THING THIS FILE IS CAREFUL ABOUT. Both canonical forms are built by
- * hand rather than printed from a cJSON object. The signed bytes are the message
- * in its DECLARED FIELD ORDER with `hmac_signature` present and set to **null** —
- * not omitted, unlike §8's own two message types — and a JSON library will order
- * keys its own way and will drop or reorder the null. Every MAC here depends on
- * getting that exactly right, and §22.13's committed vectors are what says it is.
+ * THE ONE THING THIS FILE IS CAREFUL ABOUT. An event's MAC is checked over the
+ * bytes that arrived (§22.2, contract 1.77), with the signature's value replaced
+ * by **null**, and nothing of it is decoded before that check has passed. A
+ * reply is built by hand in its declared field order, because a JSON library
+ * orders keys its own way and drops or reorders the null.
  */
 #include <ctype.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,6 +32,11 @@
 /* ±freshness window, applied in BOTH directions. A future timestamp is not
  * "extra fresh"; it is the shape of a captured message held for later. */
 #define REACTOR_FRESHNESS_SKEW_SECS 300L
+/* §22.3: refused before anything of a delivery is parsed or hashed. */
+#define REACTOR_MAX_BODY_BYTES 1048576u
+#define REACTOR_MAX_DEPTH 128
+/* Handlers that outlived their window and still run. Past this, a delivery gets no handler. */
+#define REACTOR_MAX_ABANDONED 64
 
 /* ------------------------------------------------------------------ */
 /* §22.5 — the registry                                               */
@@ -239,54 +244,71 @@ static int json_int64(const cJSON *message, const char *name, long long *out) {
     return 1;
 }
 
-/**
- * Field order, event (server → reactor): tenant_id, event, correlation_id,
- * payload, timeout_ms, key_version, nonce, issued_at, hmac_signature (null).
- *
- * `payload` is re-emitted through cJSON's compact print. That is safe here and
- * ONLY here: the server's payload map is a BTreeMap, so its keys are already in
- * byte order, and cJSON preserves the order it parsed them in. Everything above
- * this line is hand-ordered because the top-level order is the server's STRUCT
- * DECLARATION order, which no library will reproduce.
- */
-static char *canonical_event(const cJSON *message) {
-    long long timeout_ms = 0, key_version = 0;
-    /* An out-of-range number cannot be the server's: refuse it as malformed rather than sign
-     * over a truncated or undefined value. */
-    if (!json_int64(message, "timeout_ms", &timeout_ms) ||
-        !json_int64(message, "key_version", &key_version)) {
-        return NULL;
+/* 1 when `body` nests at most REACTOR_MAX_DEPTH levels. A loop, not a recursion. */
+static int depth_ok(const char *body, size_t len) {
+    int depth = 0, in_string = 0;
+    for (size_t i = 0; i < len; i++) {
+        char c = body[i];
+        if (in_string) {
+            if (c == '\\') i++;
+            else if (c == '"') in_string = 0;
+        } else if (c == '"') {
+            in_string = 1;
+        } else if (c == '{' || c == '[') {
+            if (++depth > REACTOR_MAX_DEPTH) return 0;
+        } else if (c == '}' || c == ']') {
+            depth--;
+        }
     }
-    /* `timeout_ms` is handed on as a `long`, narrower than long long on ILP32 and LLP64. It is
-     * refused HERE, before the MAC and so before the nonce is claimed, and whether or not the
-     * caller asked for the event: one verdict, no burned nonce. */
-    if (timeout_ms > axiam_reactor_timeout_limit || timeout_ms < -axiam_reactor_timeout_limit)
-        return NULL;
-    const cJSON *payload = cJSON_GetObjectItemCaseSensitive(message, "payload");
-    char *payload_text = cJSON_PrintUnformatted(payload);
-    if (!payload_text) return NULL;
+    return 1;
+}
 
-    sb_t sb = {0};
-    char number[32];
-    sb_puts(&sb, "{\"tenant_id\":");
-    sb_quoted(&sb, cJSON_GetObjectItemCaseSensitive(message, "tenant_id")->valuestring);
-    sb_puts(&sb, ",\"event\":");
-    sb_quoted(&sb, cJSON_GetObjectItemCaseSensitive(message, "event")->valuestring);
-    sb_puts(&sb, ",\"correlation_id\":");
-    sb_quoted(&sb, cJSON_GetObjectItemCaseSensitive(message, "correlation_id")->valuestring);
-    sb_puts(&sb, ",\"payload\":");
-    sb_puts(&sb, payload_text);
-    snprintf(number, sizeof(number), ",\"timeout_ms\":%lld", timeout_ms);
-    sb_puts(&sb, number);
-    snprintf(number, sizeof(number), ",\"key_version\":%lld", key_version);
-    sb_puts(&sb, number);
-    sb_puts(&sb, ",\"nonce\":");
-    sb_quoted(&sb, cJSON_GetObjectItemCaseSensitive(message, "nonce")->valuestring);
-    sb_puts(&sb, ",\"issued_at\":");
-    sb_quoted(&sb, cJSON_GetObjectItemCaseSensitive(message, "issued_at")->valuestring);
-    sb_puts(&sb, ",\"hmac_signature\":null}");
-    free(payload_text);
-    return sb.failed ? NULL : sb.buf;
+#define REACTOR_SIG_MEMBER ",\"hmac_signature\":\""
+#define REACTOR_SIG_HEX 64u
+
+/* §22.2 (contract 1.77): the server writes `hmac_signature` last, so the signed bytes are the
+ * body as received with the quoted value replaced by `null`. Returns 1 when the ending is
+ * that and the MAC of those bytes matches. */
+static int body_signature_ok(const axiam_sensitive_t *key, const char *body, size_t len) {
+    const size_t name = sizeof(REACTOR_SIG_MEMBER) - 1;
+    const size_t tail = name + REACTOR_SIG_HEX + 2; /* ,"hmac_signature":"<hex>"} */
+    if (len < tail) return 0;
+    const char *member = body + len - tail;
+    const char *hex = member + name;
+    if (memcmp(member, REACTOR_SIG_MEMBER, name) != 0 || memcmp(hex + REACTOR_SIG_HEX, "\"}", 2) != 0)
+        return 0;
+    for (size_t i = 0; i < REACTOR_SIG_HEX; i++)
+        if (!((hex[i] >= '0' && hex[i] <= '9') || (hex[i] >= 'a' && hex[i] <= 'f'))) return 0;
+
+    const size_t head = (size_t)(hex - 1 - body); /* up to the value's opening quote */
+    char *signed_bytes = malloc(head + 6);
+    if (!signed_bytes) return 0;
+    memcpy(signed_bytes, body, head);
+    memcpy(signed_bytes + head, "null}", 6);
+    char *expected = hmac_sha256_hex(key, signed_bytes, head + 5);
+    free(signed_bytes);
+    if (!expected) return 0;
+    char presented[REACTOR_SIG_HEX + 1];
+    memcpy(presented, hex, REACTOR_SIG_HEX);
+    presented[REACTOR_SIG_HEX] = '\0';
+    int ok = constant_time_equals(presented, expected);
+    free(expected);
+    return ok;
+}
+
+/* The one decoding: UTF-8, one object with nothing after it, no top-level name twice, and a
+ * `payload` that is an object. NULL otherwise. */
+static cJSON *decode_event(const char *body, size_t len) {
+    if (!axiam_utf8_valid(body, len)) return NULL;
+    const char *end = NULL;
+    cJSON *message = cJSON_ParseWithLengthOpts(body, len + 1, &end, 1);
+    int ok = cJSON_IsObject(message) &&
+             cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(message, "payload"));
+    for (const cJSON *a = ok ? message->child : NULL; a && ok; a = a->next)
+        for (const cJSON *b = a->next; b && ok; b = b->next) ok = strcmp(a->string, b->string) != 0;
+    if (ok) return message;
+    cJSON_Delete(message);
+    return NULL;
 }
 
 /* ------------------------------------------------------------------ */
@@ -559,68 +581,43 @@ axiam_reactor_refusal_t axiam_reactor_verify_event(const axiam_sensitive_t *sign
     if (out) memset(out, 0, sizeof(*out));
     if (!usable_key(signing_key) || !body || !expected_tenant) return AXIAM_REACTOR_MALFORMED;
 
-    cJSON *message = cJSON_Parse(body);
-    if (!message || !cJSON_IsObject(message)) {
-        if (message) cJSON_Delete(message);
-        return AXIAM_REACTOR_MALFORMED;
-    }
+    /* Size, then depth, before anything is parsed or hashed. */
+    size_t len = strnlen(body, REACTOR_MAX_BODY_BYTES + 1u);
+    if (len > REACTOR_MAX_BODY_BYTES || !depth_ok(body, len)) return AXIAM_REACTOR_MALFORMED;
+    /* The MAC, over the received bytes. */
+    if (!body_signature_ok(signing_key, body, len)) return AXIAM_REACTOR_BAD_SIGNATURE;
+    cJSON *message = decode_event(body, len);
+    if (!message) return AXIAM_REACTOR_MALFORMED;
 
     axiam_reactor_refusal_t refusal = AXIAM_REACTOR_MALFORMED;
 
-    /* 1. key_version, before anything else about the body is considered. */
     const cJSON *key_version = cJSON_GetObjectItemCaseSensitive(message, "key_version");
     if (!cJSON_IsNumber(key_version) || key_version->valuedouble < REACTOR_KEY_VERSION) {
         refusal = AXIAM_REACTOR_KEY_VERSION_TOO_OLD;
         goto done;
     }
-
-    /* Every field the canonical form reads has to be there before it reads them;
-     * a body missing one is malformed, not badly signed, and saying "bad
-     * signature" would send an operator looking at the wrong key. */
+    long long timeout64 = 0, version64 = 0;
+    /* `timeout_ms` is handed on as a `long`: refused here, before the nonce is claimed, when it
+     * does not fit one. */
     if (!is_string(message, "tenant_id") || !is_string(message, "event") ||
         !is_string(message, "correlation_id") || !is_string(message, "nonce") ||
-        !is_string(message, "issued_at") ||
-        !cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(message, "timeout_ms")) ||
-        !cJSON_GetObjectItemCaseSensitive(message, "payload")) {
-        refusal = AXIAM_REACTOR_MALFORMED;
+        !is_string(message, "issued_at") || !json_int64(message, "timeout_ms", &timeout64) ||
+        !json_int64(message, "key_version", &version64) ||
+        timeout64 > axiam_reactor_timeout_limit || timeout64 < -axiam_reactor_timeout_limit) {
         goto done;
     }
 
-    /* 2. The MAC, over the body with hmac_signature set to null. */
-    if (!is_string(message, "hmac_signature")) {
-        refusal = AXIAM_REACTOR_BAD_SIGNATURE;
+    const char *tenant = cJSON_GetObjectItemCaseSensitive(message, "tenant_id")->valuestring;
+    if (strcmp(tenant, expected_tenant) != 0) {
+        refusal = AXIAM_REACTOR_TENANT_MISMATCH;
         goto done;
     }
-    {
-        char *canonical = canonical_event(message);
-        if (!canonical) {
-            refusal = AXIAM_REACTOR_MALFORMED;
-            goto done;
-        }
-        char *expected = hmac_sha256_hex(signing_key, canonical, strlen(canonical));
-        free(canonical);
-        if (!expected) {
-            refusal = AXIAM_REACTOR_MALFORMED;
-            goto done;
-        }
-        const char *presented =
-            cJSON_GetObjectItemCaseSensitive(message, "hmac_signature")->valuestring;
-        int ok = constant_time_equals(presented, expected);
-        free(expected);
-        if (!ok) {
-            refusal = AXIAM_REACTOR_BAD_SIGNATURE;
-            goto done;
-        }
-    }
 
-    /* 3. Freshness, in BOTH directions. */
+    /* Freshness, in BOTH directions. */
     {
         long issued_at = parse_rfc3339_utc(
             cJSON_GetObjectItemCaseSensitive(message, "issued_at")->valuestring);
-        if (issued_at < 0) {
-            refusal = AXIAM_REACTOR_MALFORMED;
-            goto done;
-        }
+        if (issued_at < 0) goto done;
         long drift = now - issued_at;
         if (drift > REACTOR_FRESHNESS_SKEW_SECS || drift < -REACTOR_FRESHNESS_SKEW_SECS) {
             refusal = AXIAM_REACTOR_STALE;
@@ -628,7 +625,7 @@ axiam_reactor_refusal_t axiam_reactor_verify_event(const axiam_sensitive_t *sign
         }
     }
 
-    /* 4. The nonce, against the seen-set. */
+    /* The nonce, against the seen-set. */
     {
         const char *nonce = cJSON_GetObjectItemCaseSensitive(message, "nonce")->valuestring;
         if (seen && !nonce_claim(seen, nonce, now)) {
@@ -641,12 +638,6 @@ axiam_reactor_refusal_t axiam_reactor_verify_event(const axiam_sensitive_t *sign
      * cryptography, and spending them on unauthenticated bytes tells an
      * unauthenticated party what this reactor accepts. */
     {
-        const char *tenant =
-            cJSON_GetObjectItemCaseSensitive(message, "tenant_id")->valuestring;
-        if (strcmp(tenant, expected_tenant) != 0) {
-            refusal = AXIAM_REACTOR_TENANT_MISMATCH;
-            goto done;
-        }
         const char *event = cJSON_GetObjectItemCaseSensitive(message, "event")->valuestring;
         if (!spec_for(event)) {
             /* Also how §22.7's exclusion refuses: those operations are in no
@@ -656,10 +647,6 @@ axiam_reactor_refusal_t axiam_reactor_verify_event(const axiam_sensitive_t *sign
         }
 
         if (out) {
-            /* timeout_ms already passed json_int64() and the `long` limit in canonical_event(),
-             * ahead of the MAC and the nonce claim. */
-            long long timeout64 = 0;
-            (void)json_int64(message, "timeout_ms", &timeout64);
             verified_owned_t *owned = calloc(1, sizeof(*owned));
             if (!owned) {
                 refusal = AXIAM_REACTOR_MALFORMED;
@@ -732,6 +719,147 @@ static void real_nonce(void *ctx, char *out, size_t n) {
              b[13], b[14], b[15]);
 }
 
+static void warn(const axiam_reactor_config_t *config, const char *message) {
+    if (config->warn_fn) config->warn_fn(config->warn_ctx, message);
+}
+
+static const char *refusal_warning(axiam_reactor_refusal_t refusal) {
+    switch (refusal) {
+    case AXIAM_REACTOR_KEY_VERSION_TOO_OLD: return "reactor: delivery refused: key version";
+    case AXIAM_REACTOR_BAD_SIGNATURE: return "reactor: delivery refused: signature";
+    case AXIAM_REACTOR_STALE: return "reactor: delivery refused: not fresh";
+    case AXIAM_REACTOR_REPLAY: return "reactor: delivery refused: replayed nonce";
+    case AXIAM_REACTOR_TENANT_MISMATCH: return "reactor: delivery refused: another tenant";
+    case AXIAM_REACTOR_UNKNOWN_EVENT: return "reactor: delivery refused: unknown event";
+    default: return "reactor: delivery refused: malformed";
+    }
+}
+
+/* One handler call and, from its answer, the signed reply. */
+typedef struct job {
+    const axiam_reactor_config_t *config;
+    axiam_reactor_handler_fn handler;
+    void *handler_ctx;
+    axiam_reactor_verified_t verified;
+    char *reply; /* NULL: no reply */
+    int done;    /* under `mtx` */
+    pthread_mutex_t mtx;
+    pthread_cond_t cv;
+    pthread_t thread;
+    struct job *next; /* the abandoned ones */
+} job_t;
+
+static void run_job(job_t *job) {
+    const axiam_reactor_config_t *config = job->config;
+    axiam_reactor_decision_t decision = job->handler(&job->verified.event, job->handler_ctx);
+    if (decision.kind == AXIAM_REACTOR_ABSTAIN) return; /* §22.14 rule 4 */
+
+    long (*clock_fn)(void *) = config->clock_fn ? config->clock_fn : real_clock;
+    void *clock_ctx = config->clock_fn ? config->clock_ctx : NULL;
+    void (*nonce_fn)(void *, char *, size_t) = config->nonce_fn ? config->nonce_fn : real_nonce;
+    void *nonce_ctx = config->nonce_fn ? config->nonce_ctx : NULL;
+    char nonce[64];
+    nonce[0] = '\0';
+    nonce_fn(nonce_ctx, nonce, sizeof(nonce));
+    char issued_at[32];
+    rfc3339_utc(clock_fn(clock_ctx), issued_at, sizeof(issued_at));
+    /* NULL for require_mfa on the wrong event, an empty mutate or no entropy: the runtime's
+     * own error, which gets no reply either (§22.10 rule 2). */
+    job->reply = axiam_reactor_build_reply(config->signing_key, job->verified.event.correlation_id,
+                                           job->verified.event.tenant_id, job->verified.event.event,
+                                           &decision, nonce, issued_at);
+    if (!job->reply) warn(config, "reactor: the handler's answer could not be signed");
+}
+
+static void *job_main(void *arg) {
+    job_t *job = arg;
+    run_job(job);
+    pthread_mutex_lock(&job->mtx);
+    job->done = 1;
+    pthread_cond_signal(&job->cv);
+    pthread_mutex_unlock(&job->mtx);
+    return NULL;
+}
+
+static void job_free(job_t *job) {
+    axiam_reactor_verified_dispose(&job->verified);
+    free(job->reply);
+    pthread_mutex_destroy(&job->mtx);
+    pthread_cond_destroy(&job->cv);
+    free(job);
+}
+
+/* Join the abandoned handlers that have ended (all of them with `all`), discarding their
+ * answers. Returns how many still run. */
+static size_t reap(job_t **list, int all) {
+    size_t running = 0;
+    for (job_t **link = list; *link;) {
+        job_t *job = *link;
+        pthread_mutex_lock(&job->mtx);
+        int done = job->done;
+        pthread_mutex_unlock(&job->mtx);
+        if (!done && !all) {
+            running++;
+            link = &job->next;
+            continue;
+        }
+        pthread_join(job->thread, NULL);
+        *link = job->next;
+        job_free(job);
+    }
+    return running;
+}
+
+/* Wait for the job until `deadline_ms` on the monotonic clock. 1 when it ended in time. */
+static int wait_for_job(job_t *job, double deadline_ms) {
+    pthread_mutex_lock(&job->mtx);
+    while (!job->done) {
+        double left = deadline_ms - axiam_now_ms();
+        if (left <= 0) break;
+        struct timespec dl;
+        clock_gettime(CLOCK_MONOTONIC, &dl);
+        long long ns = dl.tv_nsec + (long long)((left > 1e9 ? 1e9 : left) * 1e6);
+        dl.tv_sec += (time_t)(ns / 1000000000LL);
+        dl.tv_nsec = (long)(ns % 1000000000LL);
+        pthread_cond_timedwait(&job->cv, &job->mtx, &dl);
+    }
+    int done = job->done;
+    pthread_mutex_unlock(&job->mtx);
+    return done;
+}
+
+/* Run the handler under the event's window and publish its answer. Takes `job` over. */
+static void dispatch(job_t *job, const axiam_reactor_transport_t *transport,
+                     const char *reply_to, double received_ms, job_t **abandoned) {
+    const long timeout_ms = job->verified.event.timeout_ms;
+    const double deadline = received_ms + (double)timeout_ms;
+    if (timeout_ms <= 0) {
+        run_job(job);
+    } else {
+        if (reap(abandoned, 0) >= REACTOR_MAX_ABANDONED ||
+            pthread_create(&job->thread, NULL, job_main, job) != 0) {
+            warn(job->config, "reactor: no thread for the handler, no reply");
+            job_free(job);
+            return;
+        }
+        /* §22.10 rules 4 and 6: past the window the runtime stops waiting and the answer is
+         * discarded. The server has already applied its failure_policy. */
+        if (!wait_for_job(job, deadline)) {
+            warn(job->config, "reactor: the handler outlived its window, no reply");
+            job->next = *abandoned;
+            *abandoned = job;
+            return;
+        }
+        pthread_join(job->thread, NULL);
+    }
+    if (job->reply && (timeout_ms <= 0 || axiam_now_ms() <= deadline)) {
+        const char *destination = (reply_to && reply_to[0]) ? reply_to : "axiam.reactor.replies";
+        transport->publish_reply(transport->ctx, destination, job->verified.event.correlation_id,
+                                 job->reply);
+    }
+    job_free(job);
+}
+
 axiam_error_kind_t axiam_reactor_serve(const axiam_reactor_config_t *config,
                                        const axiam_reactor_transport_t *transport,
                                        axiam_reactor_handler_fn handler, void *handler_ctx,
@@ -753,8 +881,6 @@ axiam_error_kind_t axiam_reactor_serve(const axiam_reactor_config_t *config,
 
     long (*clock_fn)(void *) = config->clock_fn ? config->clock_fn : real_clock;
     void *clock_ctx = config->clock_fn ? config->clock_ctx : NULL;
-    void (*nonce_fn)(void *, char *, size_t) = config->nonce_fn ? config->nonce_fn : real_nonce;
-    void *nonce_ctx = config->nonce_fn ? config->nonce_ctx : NULL;
 
     /* ONE seen-set for this call's whole lifetime. A fresh one per delivery
      * defeats replay dedup entirely, which is the failure §22.3 names. */
@@ -763,6 +889,7 @@ axiam_error_kind_t axiam_reactor_serve(const axiam_reactor_config_t *config,
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
         return AXIAM_ERR_NETWORK;
     }
+    job_t *abandoned = NULL;
 
     for (;;) {
         axiam_reactor_delivery_t delivery;
@@ -780,56 +907,32 @@ axiam_error_kind_t axiam_reactor_serve(const axiam_reactor_config_t *config,
             /* §22.10 rule 2: NO REPLY. A body this runtime could not verify is
              * not a body it may answer on the handler's behalf — the
              * registration's failure_policy decides. */
+            warn(config, refusal_warning(refusal));
             axiam_reactor_verified_dispose(&verified);
             continue;
         }
 
-        axiam_reactor_decision_t decision = handler(&verified.event, handler_ctx);
-        if (decision.kind == AXIAM_REACTOR_ABSTAIN) {
-            /* The handler declined to decide (§22.14 rule 4). */
+        job_t *job = calloc(1, sizeof(*job));
+        if (!job) {
+            warn(config, "reactor: out of memory, no reply");
             axiam_reactor_verified_dispose(&verified);
             continue;
         }
-
-        /* §22.10 rule 4: work whose window has closed is abandoned rather than
-         * answered late. The server has already resolved the event by its
-         * failure_policy, and a reply arriving after that is at best ignored. Measured in
-         * milliseconds: the injectable clock reads whole seconds, which would drop a quick reply
-         * when a new second starts and pass a slow one when none does. */
-        if (verified.event.timeout_ms > 0 &&
-            axiam_now_ms() - received_ms > (double)verified.event.timeout_ms) {
-            axiam_reactor_verified_dispose(&verified);
-            continue;
-        }
-
-        char nonce[64];
-        nonce[0] = '\0';
-        nonce_fn(nonce_ctx, nonce, sizeof(nonce));
-        char issued_at[32];
-        rfc3339_utc(clock_fn(clock_ctx), issued_at, sizeof(issued_at));
-
-        char *reply = axiam_reactor_build_reply(config->signing_key,
-                                                verified.event.correlation_id,
-                                                verified.event.tenant_id, verified.event.event,
-                                                &decision, nonce, issued_at);
-        if (!reply) {
-            /* A refusal from the reply builder — require_mfa on the wrong event,
-             * an empty mutate, no entropy for a nonce — is the runtime's own
-             * error, and rule 2 applies to it exactly as to a handler that
-             * failed. */
-            axiam_reactor_verified_dispose(&verified);
-            continue;
-        }
-
-        const char *destination = (delivery.reply_to && delivery.reply_to[0])
-                                      ? delivery.reply_to
-                                      : "axiam.reactor.replies";
-        transport->publish_reply(transport->ctx, destination, verified.event.correlation_id,
-                                 reply);
-        free(reply);
-        axiam_reactor_verified_dispose(&verified);
+        job->config = config;
+        job->handler = handler;
+        job->handler_ctx = handler_ctx;
+        job->verified = verified;
+        pthread_mutex_init(&job->mtx, NULL);
+        pthread_condattr_t attr;
+        pthread_condattr_init(&attr);
+        pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+        pthread_cond_init(&job->cv, &attr);
+        pthread_condattr_destroy(&attr);
+        dispatch(job, transport, delivery.reply_to, received_ms, &abandoned);
     }
 
+    /* §18: drain. An abandoned handler still holds `config` and `handler_ctx`. */
+    reap(&abandoned, 1);
     axiam_reactor_nonce_set_free(seen);
     return AXIAM_OK;
 }

@@ -25,7 +25,7 @@ typedef struct {
     int fd;
     int port;
     char location[128]; /* where a GET is sent; empty: this is the target */
-    int fail;           /* a GET: 1 is dropped unanswered, 2 is never answered */
+    atomic_int fail;    /* a GET: 1 is dropped unanswered, 2 is never answered */
     atomic_int requests;
     pthread_t thread;
 } server_t;

@@ -2,6 +2,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <curl/curl.h>
 #include <strings.h>
 
 #include "internal.h"
@@ -41,57 +44,70 @@ void axiam_secure_zero(void *p, size_t n) {
     while (n--) *v++ = 0;
 }
 
-/* ---- transport-URL scheme guard (§6) ---- */
-
-/* The sole exception to the plaintext ban: a loopback authority, so local
- * development / integration tests against a non-TLS dev server still work.
- * Mirrors the Rust SDK's `is_loopback_host`. */
-static int is_loopback_host(const char *host, size_t len) {
-    static const char *const loopback[] = {"localhost", "127.0.0.1", "::1", "[::1]"};
-    for (size_t i = 0; i < sizeof(loopback) / sizeof(loopback[0]); i++) {
-        if (strlen(loopback[i]) == len && strncasecmp(host, loopback[i], len) == 0)
-            return 1;
+int axiam_utf8_valid(const char *s, size_t len) {
+    const unsigned char *p = (const unsigned char *)s, *end = p + len;
+    while (p < end) {
+        unsigned c = *p++;
+        if (c < 0x80) continue;
+        int more = (c >= 0xC2 && c <= 0xDF) ? 1 : (c >= 0xE0 && c <= 0xEF) ? 2
+                   : (c >= 0xF0 && c <= 0xF4) ? 3 : 0;
+        if (!more || end - p < more) return 0;
+        /* The first continuation byte excludes overlong forms, surrogates and > U+10FFFF. */
+        unsigned lo = c == 0xE0 ? 0xA0 : c == 0xF0 ? 0x90 : 0x80;
+        unsigned hi = c == 0xED ? 0x9F : c == 0xF4 ? 0x8F : 0xBF;
+        if (*p < lo || *p > hi) return 0;
+        for (p++; --more; p++)
+            if ((*p & 0xC0) != 0x80) return 0;
     }
-    return 0;
+    return 1;
 }
 
+/* ---- transport-URL scheme guard (§6) ---- */
+
+/* `localhost`, an IPv4 address in 127.0.0.0/8 or ::1 (§6 rule 1). */
+static int is_loopback_name(const char *host) {
+    if (strcasecmp(host, "localhost") == 0) return 1;
+    struct in_addr v4;
+    if (inet_pton(AF_INET, host, &v4) == 1) return (ntohl(v4.s_addr) >> 24) == 127;
+    size_t n = strlen(host);
+    char inner[64];
+    if (n < 3 || n - 2 >= sizeof inner || host[0] != '[' || host[n - 1] != ']') return 0;
+    memcpy(inner, host + 1, n - 2);
+    inner[n - 2] = '\0';
+    struct in6_addr v6;
+    return inet_pton(AF_INET6, inner, &v6) == 1 && IN6_IS_ADDR_LOOPBACK(&v6);
+}
+
+/* §6 (contract 1.77): `https`, or `http` for a loopback host, with no opt-out. The URL is read
+ * by libcurl's parser, the one the bundled transport uses; what it does not take, or what has
+ * no host, is refused. */
 int axiam_url_is_secure(const char *url) {
-    if (!url) return 0;
-    const char *sep = strstr(url, "://");
-    if (!sep || sep == url) return 0; /* no scheme at all — not a usable base URL */
+    const char *sep = url ? strstr(url, "://") : NULL;
+    /* An empty authority ("https:///base") is no host, whatever a parser makes of it. */
+    if (!sep || sep == url || sep[3] == '\0' || strchr("/?#", sep[3])) return 0;
+    CURLU *u = curl_url();
+    char *scheme = NULL, *host = NULL;
+    int ok = u && curl_url_set(u, CURLUPART_URL, url, 0) == CURLUE_OK &&
+             curl_url_get(u, CURLUPART_SCHEME, &scheme, 0) == CURLUE_OK &&
+             curl_url_get(u, CURLUPART_HOST, &host, 0) == CURLUE_OK && host[0] &&
+             (strcasecmp(scheme, "https") == 0 ||
+              (strcasecmp(scheme, "http") == 0 && is_loopback_name(host)));
+    curl_free(scheme);
+    curl_free(host);
+    curl_url_cleanup(u);
+    return ok;
+}
 
-    size_t scheme_len = (size_t)(sep - url);
-    if (scheme_len == 5 && strncasecmp(url, "https", 5) == 0) return 1;
-
-    /* Non-TLS scheme: tolerated only for a loopback authority. */
-    const char *authority = sep + 3;
-    size_t auth_len = strcspn(authority, "/?#");
-
-    /* Drop any userinfo ("user:pass@host"). The LAST '@' delimits it, so
-     * "http://localhost@evil.example/" resolves to the host `evil.example`
-     * and is correctly refused. */
-    const char *host = authority;
-    size_t host_len = auth_len;
-    for (size_t i = 0; i < auth_len; i++) {
-        if (authority[i] == '@') {
-            host = authority + i + 1;
-            host_len = auth_len - i - 1;
-        }
-    }
-
-    /* Strip the port, keeping a bracketed IPv6 literal intact. */
-    if (host_len > 0 && host[0] == '[') {
-        const char *close = memchr(host, ']', host_len);
-        if (close) host_len = (size_t)(close - host) + 1;
-    } else {
-        const char *colon = memchr(host, ':', host_len);
-        if (colon) host_len = (size_t)(colon - host);
-    }
-    return is_loopback_host(host, host_len);
+int axiam_url_refused(const char *url, axiam_http_response_t *resp) {
+    if (axiam_url_is_secure(url)) return 0;
+    free(resp->transport_msg);
+    resp->transport_msg =
+        axiam_strdup0("the address is not an https URL; no request was sent (CONTRACT.md \xc2\xa7" "6)");
+    return 1;
 }
 
 int axiam_host_is_loopback(const char *host) {
-    return host && is_loopback_host(host, strlen(host));
+    return host && is_loopback_name(host);
 }
 
 int axiam_url_origin(const char *url, axiam_url_origin_t *out) {

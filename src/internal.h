@@ -16,6 +16,7 @@
 #include <stddef.h>
 #include <time.h>
 
+#include "axiam/account.h"
 #include "axiam/axiam.h"
 #include "axiam/oidc.h"
 #include "axiam/opaque.h"
@@ -115,11 +116,19 @@ static inline long long axiam_date_up(double date) {
     return (double)whole < date ? whole + 1 : whole;
 }
 /* §12.4 rule 1a: the algorithms this SDK accepts, fixed at compile time. */
-#define AXIAM_JWT_ALG "EdDSA"
-/* 1 when a JWK is an Ed25519 signature key this SDK may use (§12.4 rule 1c): `kty` OKP, `crv`
- * Ed25519, and `alg` absent or exactly AXIAM_JWT_ALG. A present `alg` that is anything else, ""
- * and null and non-strings included, is never read as unspecified (rule 1c). */
-int axiam_jwk_is_ed25519(const struct cJSON *jwk);
+/* The two JWS algorithms the SDK verifies, and the raw public key of each: Ed25519 (`x`) and
+ * P-384 (`x` || `y`). */
+#define AXIAM_ED25519_KEY_LEN 32
+#define AXIAM_P384_KEY_LEN 96
+#define AXIAM_JWK_MAX_KEY_LEN 96
+/* The key length `alg` needs, or 0 for an algorithm the SDK does not verify. */
+size_t axiam_jws_alg_key_len(const char *alg);
+/* The key of a JWK into `out` and its length, or 0 for a key the SDK does not use (§12.4
+ * rule 1c): another type or curve, an `alg` that does not fit, a bad coordinate. */
+size_t axiam_jwk_public_key(const struct cJSON *jwk, unsigned char out[AXIAM_JWK_MAX_KEY_LEN]);
+/* 1 when `sig` (JWS form) verifies over `input` with that key. */
+int axiam_jws_verify(const unsigned char *pub, size_t pub_len, const char *input, size_t input_len,
+                     const unsigned char *sig, size_t sig_len);
 
 /* ---- §19 telemetry dispatch ---- */
 typedef struct axiam_telemetry {
@@ -310,9 +319,21 @@ void axiam_memo_destroy(axiam_memo_t *m);
 /* ---- Client ---- */
 struct axiam_jwk {
     char *kid;
-    unsigned char x[32]; /* raw Ed25519 public key */
+    unsigned char x[AXIAM_JWK_MAX_KEY_LEN]; /* raw public key, x_len bytes */
     int x_len;
     struct axiam_jwk *next;
+};
+
+/* What a refresh got. */
+typedef struct {
+    int done;
+    long status; /* -1: it was never sent; 0: no HTTP answer */
+    char *csrf;
+} axiam_flight_answer_t;
+
+struct axiam_known_id {
+    struct axiam_known_id *next;
+    char *id;
 };
 
 struct curl_slist;
@@ -354,6 +375,8 @@ axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *meth
 #ifdef AXIAM_TESTING
 /* A suite's place to change the session between the readings a check's memo entry comes from. */
 extern void (*axiam_i_after_memo_key)(void);
+/* As above, after a call resolved an organization or tenant id and before it is sent. */
+extern void (*axiam_i_after_scope_id)(void);
 #endif
 
 struct axiam_client {
@@ -380,7 +403,11 @@ struct axiam_client {
     unsigned long tenant_switches; /* also guarded by state_mtx */
     int signed_out;
     unsigned long refreshed; /* refreshes that succeeded; guarded by state_mtx */
-    unsigned long refresh_epoch; /* of the refresh in flight; guarded by refresh_mtx */
+    /* Of the refresh in flight, both guarded by refresh_mtx: the epoch it was asked in, and the
+     * session (`commits`) it is for. A sign-in moves the first when it starts and the second only
+     * when it is adopted. */
+    unsigned long refresh_epoch;
+    unsigned long refresh_session;
 
     /* CSRF (§3): last captured X-CSRF-Token */
     pthread_mutex_t state_mtx;
@@ -388,9 +415,12 @@ struct axiam_client {
 
     /* Tenant/org UUIDs resolved from the access-token claims at login (D-14),
      * used to build the refresh body when the client was configured with slugs.
-     * Guarded by state_mtx. */
-    char *resolved_tenant_id;
-    char *resolved_org_id;
+     * Guarded by state_mtx. Both point into `known_ids`. */
+    const char *resolved_tenant_id;
+    const char *resolved_org_id;
+    /* Every id a sign-in resolved, once each, kept until the client is freed: callers hold
+     * what axiam_mgmt_resolved_*_id() returned. Guarded by state_mtx. */
+    struct axiam_known_id *known_ids;
 
     /* CONTRACT.md §5.2.2 — the tenant the signed-in principal's record LIVES in, as
      * reported by the login response. Distinct from cfg->tenant_id/tenant_slug, which
@@ -464,10 +494,9 @@ struct axiam_client {
     pthread_cond_t refresh_cond;
     int refresh_in_flight;
     int refresh_waiters; /* callers waiting on the flight; guarded by refresh_mtx */
-    /* What the last refresh got, for a logout that waited on it (§9 rule 9). Guarded by
-     * state_mtx. -1: it was never sent; 0: no HTTP answer. */
-    long flight_status;
-    char *flight_csrf;
+    /* The logout that ended the session of the flight and waits for its answer (§9 rule 9), or
+     * NULL. Guarded by refresh_mtx. */
+    axiam_flight_answer_t *flight_taker;
     axiam_error_kind_t refresh_result;
     unsigned long refresh_count;
 
@@ -523,6 +552,10 @@ struct axiam_client {
      * per token. 0 = no window open. */
     time_t jwks_refetch_cooldown_until;
 
+    /* The clock the `exp`, `nbf` and `iat` of a token are read against: time(NULL), a seam of
+     * the tests apart from `clock_fn`, which schedules. */
+    axiam_clock_fn claim_clock_fn;
+
     /* CONTRACT.md §10.4 (contract 1.44) — the optional session-revocation feed.
      *
      * `revocation_on` is 0 by default, and with it 0 this client behaves
@@ -539,12 +572,15 @@ struct axiam_client {
     int revocation_on;
     char **revocation_entries;
     size_t revocation_count;
-    time_t revocation_last_attempt;
     int revocation_poll_secs;
-    /* A testing seam: when non-NULL, called instead of a real fetch. Private,
-     * because a public hook on a security check is an attractive nuisance. */
-    int (*revocation_fetch_fn)(void *ctx, char **out_body);
-    void *revocation_fetch_ctx;
+    /* Contract 1.77: one fetch at a time, on a thread of its own; times are monotonic ms. */
+    pthread_cond_t revocation_cv;
+    pthread_t revocation_thread;
+    int revocation_joinable, revocation_flight, revocation_attempted, revocation_stopped;
+    int revocation_failures, revocation_reported;
+    double revocation_next_ms, revocation_flight_ms, revocation_good_ms, revocation_ttl_ms;
+    char *revocation_etag;
+    void *revocation_curl; /* the bundled transport's own handle for the feed */
 
     /* §16 retry. The seams are module-private on purpose: §16.1 forbids
      * raising the table, and a public knob for the jitter source or the sleep
@@ -613,6 +649,19 @@ int   axiam_curl_ctx_kex_group(void *ctx, char *buf, size_t buf_len);
  * need. Defined in revocation.c.
  */
 int axiam_revocation_is_revoked(axiam_client_t *c, const char *sid);
+
+/* Wait for a running fetch to end (tests). */
+void axiam_revocation_wait_idle(axiam_client_t *c);
+
+/* No further fetch; wait for the running one and release its handle. Called by close. */
+void axiam_revocation_stop(axiam_client_t *c);
+
+/* One anonymous GET of a public feed over the client's own HTTP stack. With the bundled
+ * transport it uses `*own_curl` (made on first use) so that it holds no request back, under
+ * `timeout_ms`; a caller's transport is called as it is. 0 when a response arrived. */
+int axiam_client_get_feed(axiam_client_t *c, void **own_curl, long timeout_ms, const char *path,
+                          const char *etag, axiam_http_response_t *resp);
+void axiam_curl_ctx_limit_timeout(void *ctx, long timeout_ms);
 
 /** Release the cached set. Called from axiam_client_free(). */
 void axiam_revocation_dispose(axiam_client_t *c);
@@ -833,6 +882,27 @@ void  axiam_secure_zero(void *p, size_t n);
  * against a loopback authority (localhost / 127.0.0.1 / ::1) — the only
  * development exception. 0 for every other (plaintext / scheme-less) URL. */
 int   axiam_url_is_secure(const char *url);
+/* The backstop at the places a request leaves the SDK: 1, with `resp` saying why, for an
+ * address §6 refuses. */
+int   axiam_url_refused(const char *url, axiam_http_response_t *resp);
+/* §2 (contract 1.77): sets `err` and returns 1 for the SecondFactorRequired answer. */
+int axiam_second_factor_required(long status, const char *body, axiam_error_t *err);
+/* §5.2 rule 4: `body` (a JSON object's text, or NULL; consumed and wiped) with the two optional
+ * proofs added. NULL when there is nothing to send, or `*failed` on out of memory. */
+char *axiam_body_with_proofs(char *body, const axiam_sensitive_t *step_up_token,
+                             const axiam_factor_proof_t *factor_proof, int *failed);
+/* The response of an authenticator, checked to be a JSON object; NULL sets `err`. */
+const char *axiam_webauthn_checked_response(const char *response, const char *operation,
+                                            axiam_error_t *err);
+/* §12.3 rule 6 (contract 1.77): where the application configured the expected issuer, a
+ * discovery document that names another is refused before any of its endpoints is used. */
+axiam_error_kind_t axiam_issuer_as_configured(const axiam_client_t *c, const char *issuer,
+                                              axiam_error_t *err);
+/* §11.2 rule 15. */
+#define AXIAM_AUTHZ_BATCH_MAX 100
+#define AXIAM_AUTHZ_NAME_MAX_BYTES 256
+/* 1 when the `len` bytes are well-formed UTF-8 (RFC 3629). */
+int   axiam_utf8_valid(const char *s, size_t len);
 
 /* base64url encode without padding (RFC 4648 §5); malloc'd, or NULL. */
 char *axiam_b64url_encode(const unsigned char *data, size_t len);

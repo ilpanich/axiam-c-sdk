@@ -50,6 +50,8 @@ static axiam_error_kind_t map_status(axiam_http_response_t *resp, const char *co
     axiam_error_kind_t kind = axiam_error_kind_from_http_status(resp->status);
     if (kind == AXIAM_OK) kind = AXIAM_ERR_NETWORK;
     axiam_error_set(err, kind, resp->status, context);
+    if (axiam_second_factor_required(resp->status, resp->body, err))
+        return AXIAM_ERR_SECOND_FACTOR_REQUIRED;
     return kind;
 }
 
@@ -158,8 +160,122 @@ axiam_error_kind_t axiam_mfa_enroll(axiam_client_t *client, axiam_mfa_enrollment
     return kind;
 }
 
+struct axiam_factor_proof {
+    axiam_sensitive_t *json; /* the object, as it goes on the wire */
+};
+
+static axiam_factor_proof_t *proof_from(char *json) {
+    if (!json) return NULL;
+    axiam_factor_proof_t *p = calloc(1, sizeof *p);
+    if (p) p->json = axiam_sensitive_new(json);
+    axiam_secure_zero(json, strlen(json));
+    free(json);
+    if (p && !p->json) {
+        free(p);
+        p = NULL;
+    }
+    return p;
+}
+
+axiam_factor_proof_t *axiam_factor_proof_totp(const axiam_sensitive_t *totp_code) {
+    const char *code = totp_code ? axiam_sensitive_reveal(totp_code) : NULL;
+    if (!code || !code[0]) return NULL;
+    cJSON *o = cJSON_CreateObject();
+    char *json = o && cJSON_AddStringToObject(o, "totp_code", code) ? cJSON_PrintUnformatted(o)
+                                                                    : NULL;
+    cJSON_Delete(o);
+    return proof_from(json);
+}
+
+axiam_factor_proof_t *axiam_factor_proof_webauthn(const axiam_sensitive_t *state_token,
+                                                  const char *response, axiam_error_t *err) {
+    axiam_error_reset(err);
+    const char *state = state_token ? axiam_sensitive_reveal(state_token) : NULL;
+    if (!state || !state[0]) {
+        axiam_error_set(err, AXIAM_ERR_AUTH, 0, "factor_proof: a state_token is required");
+        return NULL;
+    }
+    const char *trimmed = axiam_webauthn_checked_response(response, "factor_proof", err);
+    if (!trimmed) return NULL;
+    cJSON *s = cJSON_CreateString(state);
+    char *quoted = s ? cJSON_PrintUnformatted(s) : NULL;
+    cJSON_Delete(s);
+    char *json = NULL;
+    if (quoted) {
+        size_t n = strlen(quoted) + strlen(trimmed) + 32;
+        json = malloc(n);
+        if (json) snprintf(json, n, "{\"state_token\":%s,\"response\":%s}", quoted, trimmed);
+        axiam_secure_zero(quoted, strlen(quoted));
+        free(quoted);
+    }
+    axiam_factor_proof_t *p = proof_from(json);
+    if (!p) axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
+    return p;
+}
+
+void axiam_factor_proof_free(axiam_factor_proof_t *proof) {
+    if (!proof) return;
+    axiam_sensitive_free(proof->json);
+    free(proof);
+}
+
+char *axiam_body_with_proofs(char *body, const axiam_sensitive_t *step_up_token,
+                             const axiam_factor_proof_t *factor_proof, int *failed) {
+    *failed = 0;
+    if (!step_up_token && !factor_proof) return body;
+    char *token = NULL;
+    if (step_up_token) {
+        cJSON *s = cJSON_CreateString(axiam_sensitive_reveal(step_up_token));
+        token = s ? cJSON_PrintUnformatted(s) : NULL;
+        cJSON_Delete(s);
+    }
+    const char *proof = factor_proof ? axiam_sensitive_reveal(factor_proof->json) : NULL;
+    size_t kept = body ? strlen(body) - 1 : 0; /* without the closing brace */
+    size_t n = kept + (token ? strlen(token) : 0) + (proof ? strlen(proof) : 0) + 64;
+    char *out = (step_up_token && !token) ? NULL : malloc(n);
+    if (out) {
+        int first = kept <= 1;
+        size_t at = 0;
+        if (kept) {
+            memcpy(out, body, kept);
+            at = kept;
+        } else {
+            out[at++] = '{';
+        }
+        if (token) {
+            at += (size_t)snprintf(out + at, n - at, "%s\"step_up_token\":%s",
+                                   first ? "" : ",", token);
+            first = 0;
+        }
+        if (proof)
+            at += (size_t)snprintf(out + at, n - at, "%s\"factor_proof\":%s", first ? "" : ",",
+                                   proof);
+        snprintf(out + at, n - at, "}");
+    } else {
+        *failed = 1;
+    }
+    if (token) {
+        axiam_secure_zero(token, strlen(token));
+        free(token);
+    }
+    if (body) {
+        axiam_secure_zero(body, strlen(body));
+        free(body);
+    }
+    return out;
+}
+
 axiam_error_kind_t axiam_mfa_confirm(axiam_client_t *client, const char *totp_code,
                                      const axiam_sensitive_t *current_password, int *out_enabled, axiam_error_t *err) {
+    return axiam_mfa_confirm_with_proofs(client, totp_code, current_password, NULL, NULL,
+                                         out_enabled, err);
+}
+
+axiam_error_kind_t axiam_mfa_confirm_with_proofs(axiam_client_t *client, const char *totp_code,
+                                                 const axiam_sensitive_t *current_password,
+                                                 const axiam_sensitive_t *step_up_token,
+                                                 const axiam_factor_proof_t *factor_proof,
+                                                 int *out_enabled, axiam_error_t *err) {
     axiam_error_reset(err);
     if (out_enabled) *out_enabled = 0;
     if (!client || !totp_code) {
@@ -179,6 +295,8 @@ axiam_error_kind_t axiam_mfa_confirm(axiam_client_t *client, const char *totp_co
         cJSON_AddStringToObject(root, "current_password", axiam_sensitive_reveal(current_password));
     char *body = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
+    int failed = 0;
+    if (body) body = axiam_body_with_proofs(body, step_up_token, factor_proof, &failed);
     if (!body) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
         return AXIAM_ERR_NETWORK;

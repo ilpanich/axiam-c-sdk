@@ -84,6 +84,13 @@ int axiam_revocation_entry_for(const char *sid, char *out, size_t out_cap) {
     return 0;
 }
 
+/* Contract 1.77: the fetch's own timeout (connect, headers and body), and how long the
+ * guards before the first answer wait for it. */
+#define REVOCATION_FETCH_TIMEOUT_MS 5000L
+/* The set's lifetime when a document does not state a usable `ttl`: one access token. */
+#define REVOCATION_DEFAULT_TTL_SECS 900.0
+#define REVOCATION_REPORT_AFTER 3
+
 int axiam_client_enable_revocation_feed(axiam_client_t *client, int poll_interval_secs) {
     if (!client) return -1;
     if (poll_interval_secs < AXIAM_REVOCATION_MIN_POLL_SECS) {
@@ -154,6 +161,10 @@ static int parse_feed(axiam_client_t *c, const char *body) {
     }
     adopt_entries(c, entries, count);
     entries = NULL;
+    const cJSON *ttl = cJSON_GetObjectItemCaseSensitive(root, "ttl");
+    double secs = cJSON_IsNumber(ttl) && ttl->valuedouble > 0 ? ttl->valuedouble
+                                                             : REVOCATION_DEFAULT_TTL_SECS;
+    c->revocation_ttl_ms = secs * 1000.0;
     ok = 1;
 
 done:
@@ -163,50 +174,155 @@ done:
     return ok;
 }
 
-/*
- * Refetch if the poll interval has elapsed since the last ATTEMPT.
- *
- * Attempt, not success: a feed that is down must not be retried on every
- * request, which would put the request path back on the network — the cost
- * §10.4 exists to avoid.
- */
-static void refresh_if_stale(axiam_client_t *c) {
-    time_t now = time(NULL);
-    pthread_mutex_lock(&c->revocation_mtx);
-    int due = c->revocation_last_attempt == 0 ||
-              (now - c->revocation_last_attempt) >= c->revocation_poll_secs;
-    if (due) c->revocation_last_attempt = now;
-    pthread_mutex_unlock(&c->revocation_mtx);
-    if (!due) return;
+/* Drop a set that outlived its `ttl`, counted from the last good fetch. Caller holds
+ * revocation_mtx. */
+static void age_out(axiam_client_t *c) {
+    if (!c->revocation_good_ms || axiam_now_ms() - c->revocation_good_ms <= c->revocation_ttl_ms)
+        return;
+    adopt_entries(c, NULL, 0);
+    free(c->revocation_etag);
+    c->revocation_etag = NULL;
+    c->revocation_good_ms = 0;
+}
 
-    char *body = NULL;
-    int fetched;
-    if (c->revocation_fetch_fn) {
-        fetched = c->revocation_fetch_fn(c->revocation_fetch_ctx, &body) == 0;
-    } else {
-        /* The error is deliberately discarded: §10.4 rule 3 says every way the
-         * feed can fail behaves as no feed at all, so there is nothing here to
-         * report to a caller who never asked the feed a question. */
-        axiam_error_t err;
-        fetched = axiam_client_raw_get(c, AXIAM_REVOCATION_FEED_PATH, &body, &err) == AXIAM_OK;
-    }
-    if (fetched && body) {
-        pthread_mutex_lock(&c->revocation_mtx);
+/* One fetch, on its own thread: it belongs to the feed, not to the request that found the set
+ * due. */
+static void *fetch_feed(void *arg) {
+    axiam_client_t *c = arg;
+
+    pthread_mutex_lock(&c->revocation_mtx);
+    age_out(c);
+    char *etag = axiam_strdup0(c->revocation_etag);
+    pthread_mutex_unlock(&c->revocation_mtx);
+
+    axiam_http_response_t resp;
+    int rc = axiam_client_get_feed(c, &c->revocation_curl, REVOCATION_FETCH_TIMEOUT_MS,
+                                   AXIAM_REVOCATION_FEED_PATH, etag, &resp);
+    long retry_after = rc == 0 ? axiam_retry_after_ms(axiam_kv_get(resp.headers, "Retry-After")) : -1;
+
+    const char *failure = NULL;
+    pthread_mutex_lock(&c->revocation_mtx);
+    if (rc != 0 || resp.status == 0) {
+        failure = "the revocation feed could not be reached";
+    } else if (resp.status == 304 && etag) {
+        c->revocation_good_ms = axiam_now_ms();
+    } else if (resp.status < 200 || resp.status >= 300) {
+        failure = "the revocation feed answered with an error status";
+    } else if (!resp.body || !parse_feed(c, resp.body)) {
         /* parse_feed leaves the previous set untouched when it returns 0. */
-        (void)parse_feed(c, body);
-        pthread_mutex_unlock(&c->revocation_mtx);
+        failure = "the revocation feed's document is not usable";
+    } else {
+        c->revocation_good_ms = axiam_now_ms();
+        const char *tag = axiam_kv_get(resp.headers, "ETag");
+        free(c->revocation_etag);
+        c->revocation_etag = axiam_strdup0(tag);
     }
-    free(body);
+    if (retry_after > 0) {
+        double next = axiam_now_ms() + (retry_after > 900000 ? 900000 : retry_after);
+        if (next > c->revocation_next_ms) c->revocation_next_ms = next;
+    }
+
+    /* Three failures in a row are reported once, and so is the next success. */
+    int report = 0;
+    if (failure) {
+        if (++c->revocation_failures == REVOCATION_REPORT_AFTER) report = c->revocation_reported = 1;
+    } else {
+        report = c->revocation_reported;
+        c->revocation_reported = 0;
+        c->revocation_failures = 0;
+    }
+    pthread_mutex_unlock(&c->revocation_mtx);
+
+    if (report) {
+        axiam_telemetry_event_t ev = {0};
+        ev.kind = AXIAM_TELEMETRY_REVOCATION_FEED;
+        ev.operation = "revocation.feed";
+        ev.outcome = failure ? AXIAM_TELEMETRY_FAILURE : AXIAM_TELEMETRY_SUCCESS;
+        ev.reason = failure;
+        axiam_telemetry_emit(&c->telemetry, &ev);
+    }
+    axiam_http_response_dispose(&resp);
+    free(etag);
+
+    pthread_mutex_lock(&c->revocation_mtx);
+    c->revocation_flight = 0;
+    c->revocation_attempted = 1;
+    pthread_cond_broadcast(&c->revocation_cv);
+    pthread_mutex_unlock(&c->revocation_mtx);
+    return NULL;
+}
+
+/* Wait on revocation_cv until `deadline_ms` on the monotonic clock. Caller holds
+ * revocation_mtx. */
+static void wait_for_first(axiam_client_t *c, double deadline_ms) {
+    while (!c->revocation_attempted && c->revocation_flight) {
+        double left = deadline_ms - axiam_now_ms();
+        if (left <= 0) return;
+        struct timespec dl;
+        clock_gettime(CLOCK_MONOTONIC, &dl);
+        long long ns = dl.tv_nsec + (long long)(left * 1e6);
+        dl.tv_sec += (time_t)(ns / 1000000000LL);
+        dl.tv_nsec = (long)(ns % 1000000000LL);
+        pthread_cond_timedwait(&c->revocation_cv, &c->revocation_mtx, &dl);
+    }
+}
+
+/*
+ * Start a fetch when the set is due and none is running. The interval is measured from the last
+ * ATTEMPT, so a feed that is down is not retried on every request. Caller holds
+ * revocation_mtx.
+ */
+static void start_if_due(axiam_client_t *c) {
+    double now = axiam_now_ms();
+    if (c->revocation_flight || c->revocation_stopped ||
+        (c->revocation_next_ms && now < c->revocation_next_ms))
+        return;
+    if (c->revocation_joinable) {
+        /* It has ended: `revocation_flight` is the last thing it changed. */
+        pthread_join(c->revocation_thread, NULL);
+        c->revocation_joinable = 0;
+    }
+    c->revocation_next_ms = now + (double)c->revocation_poll_secs * 1000.0;
+    c->revocation_flight = 1;
+    c->revocation_flight_ms = now;
+    if (pthread_create(&c->revocation_thread, NULL, fetch_feed, c) == 0) {
+        c->revocation_joinable = 1;
+    } else {
+        c->revocation_flight = 0;
+    }
+}
+
+void axiam_revocation_wait_idle(axiam_client_t *c) {
+    pthread_mutex_lock(&c->revocation_mtx);
+    while (c->revocation_flight) pthread_cond_wait(&c->revocation_cv, &c->revocation_mtx);
+    pthread_mutex_unlock(&c->revocation_mtx);
+}
+
+void axiam_revocation_stop(axiam_client_t *c) {
+    pthread_mutex_lock(&c->revocation_mtx);
+    c->revocation_stopped = 1;
+    while (c->revocation_flight) pthread_cond_wait(&c->revocation_cv, &c->revocation_mtx);
+    int join = c->revocation_joinable;
+    pthread_t thread = c->revocation_thread;
+    c->revocation_joinable = 0;
+    pthread_mutex_unlock(&c->revocation_mtx);
+    if (join) pthread_join(thread, NULL);
+    if (c->revocation_curl) axiam_curl_ctx_free(c->revocation_curl);
+    c->revocation_curl = NULL;
 }
 
 int axiam_revocation_is_revoked(axiam_client_t *c, const char *sid) {
     if (!c || !sid || !sid[0]) return 0;
     pthread_mutex_lock(&c->revocation_mtx);
     int on = c->revocation_on;
+    if (on) {
+        start_if_due(c);
+        /* Only the first fetch is waited for; later ones leave the held set to answer. */
+        wait_for_first(c, c->revocation_flight_ms + REVOCATION_FETCH_TIMEOUT_MS);
+        age_out(c);
+    }
     pthread_mutex_unlock(&c->revocation_mtx);
     if (!on) return 0;
-
-    refresh_if_stale(c);
 
     char want[AXIAM_REVOCATION_ENTRY_CAP];
     if (axiam_revocation_entry_for(sid, want, sizeof(want)) != 0) return 0;
@@ -229,4 +345,6 @@ void axiam_revocation_dispose(axiam_client_t *c) {
     free(c->revocation_entries);
     c->revocation_entries = NULL;
     c->revocation_count = 0;
+    free(c->revocation_etag);
+    c->revocation_etag = NULL;
 }

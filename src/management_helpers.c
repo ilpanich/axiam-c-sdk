@@ -354,3 +354,63 @@ axiam_mgmt_scim_target_scope_t *axiam_mgmt_scim_target_scope_groups(const char *
     }
     return scope_from(obj, "groups");
 }
+
+/* ---- the own account's second factor (§5.2 rule 4, contract 1.77) ---------------- */
+
+static axiam_error_kind_t send_with_proofs(
+    axiam_client_t *c, const char *operation, const char *method, const char *template_,
+    const char *const *names, const char *const *values, size_t count,
+    const axiam_sensitive_t *current_password, const axiam_sensitive_t *step_up_token,
+    const axiam_factor_proof_t *factor_proof, axiam_error_t *err) {
+    axiam_error_reset(err);
+    if (axiam_mgmt_refuse_segment(operation, names, values, count, err)) return AXIAM_ERR_NETWORK;
+    char *path = axiam_mgmt_path(template_, names, values, count);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body = NULL;
+    int failed = 0;
+    if (current_password) {
+        cJSON *o = cJSON_CreateObject();
+        if (o && cJSON_AddStringToObject(o, "current_password",
+                                         axiam_sensitive_reveal(current_password)))
+            body = cJSON_PrintUnformatted(o);
+        cJSON_Delete(o);
+        failed = body == NULL;
+    }
+    if (!failed) body = axiam_body_with_proofs(body, step_up_token, factor_proof, &failed);
+    axiam_error_kind_t rc = AXIAM_ERR_NETWORK;
+    if (failed) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
+    } else {
+        cJSON *json = NULL;
+        rc = axiam_mgmt_send(c, operation, method, template_, path, body, &json, err);
+        cJSON_Delete(json);
+    }
+    free(path);
+    if (body) axiam_secure_zero(body, strlen(body));
+    free(body);
+    return rc;
+}
+
+axiam_error_kind_t axiam_users_delete_mfa_method_with_proofs(
+    axiam_client_t *c, const char *user_id, const char *method_id,
+    const axiam_sensitive_t *current_password, const axiam_sensitive_t *step_up_token,
+    const axiam_factor_proof_t *factor_proof, axiam_error_t *err) {
+    const char *const names[] = {"user_id", "method_id"};
+    const char *const values[] = {user_id, method_id};
+    return send_with_proofs(c, "users.delete_mfa_method", "DELETE",
+                            "/api/v1/users/{user_id}/mfa-methods/{method_id}", names, values, 2,
+                            current_password, step_up_token, factor_proof, err);
+}
+
+axiam_error_kind_t axiam_users_reset_mfa_with_proofs(
+    axiam_client_t *c, const char *user_id, const axiam_sensitive_t *current_password,
+    const axiam_sensitive_t *step_up_token, const axiam_factor_proof_t *factor_proof,
+    axiam_error_t *err) {
+    const char *const names[] = {"user_id"};
+    const char *const values[] = {user_id};
+    return send_with_proofs(c, "users.reset_mfa", "POST", "/api/v1/users/{user_id}/reset-mfa",
+                            names, values, 1, current_password, step_up_token, factor_proof, err);
+}

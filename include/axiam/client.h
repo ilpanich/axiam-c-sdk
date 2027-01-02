@@ -292,7 +292,8 @@ axiam_error_kind_t axiam_refresh(axiam_client_t *client, axiam_error_t *err);
  * POST /api/v1/auth/logout. The client's credentials and session state are cleared BEFORE the
  * request is sent, whatever the server then answers, and the answer writes nothing back.
  *
- * A refresh already in flight is waited for. With the bundled transport, a session whose
+ * A refresh of this session already in flight is waited for; one that an earlier session sent
+ * is not, and its answer is not used. With the bundled transport, a session whose
  * access cookie has expired (or whose logout is answered 401) is refreshed once, privately, and
  * logged out once. A refresh already in flight that fails, with 401 too, still lets the logout
  * be sent once with the token held. Only a 204 of the logout is AXIAM_OK: a refused refresh of
@@ -382,6 +383,13 @@ axiam_error_kind_t axiam_can(axiam_client_t *client,
  * POST /api/v1/authz/check/batch. Results are written to out_results (caller
  * provides an array of at least n entries) in the SAME order as the input.
  * *out_count is set to the number of results returned.
+ *
+ * The first n entries of out_results are cleared first, so an entry the server did not answer
+ * reads as not allowed. For a list of up to 100 a shorter answer is AXIAM_OK with a smaller
+ * *out_count. A longer list is split into requests of at most 100, sent in order (§11.2 rule 15);
+ * when one of them fails, or is not answered in full, the whole call fails, *out_count is 0 and
+ * no result is left to read. An `action` or `scope` longer than 256 bytes of UTF-8 is refused
+ * before any request, here and in axiam_check_access().
  */
 axiam_error_kind_t axiam_batch_check(axiam_client_t *client,
                                      const axiam_check_input_t *checks,

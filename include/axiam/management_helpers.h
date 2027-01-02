@@ -25,6 +25,7 @@
 
 #include <stddef.h>
 
+#include "axiam/account.h"
 #include "axiam/management_models.h"
 
 #ifdef __cplusplus
@@ -165,6 +166,21 @@ axiam_mgmt_scim_target_scope_t *axiam_mgmt_scim_target_scope_all_users(void);
  *  group. */
 axiam_mgmt_scim_target_scope_t *axiam_mgmt_scim_target_scope_groups(const char *const *group_ids,
                                                                     size_t count);
+
+/**
+ * axiam_users_delete_mfa_method() and axiam_users_reset_mfa() with the optional
+ * `step_up_token` and `factor_proof` of contract 1.77, for the caller's own account; see
+ * axiam_mfa_confirm_with_proofs(). Anything NULL is not sent.
+ */
+axiam_error_kind_t axiam_users_delete_mfa_method_with_proofs(
+    axiam_client_t *c, const char *user_id, const char *method_id,
+    const axiam_sensitive_t *current_password, const axiam_sensitive_t *step_up_token,
+    const axiam_factor_proof_t *factor_proof, axiam_error_t *err);
+
+axiam_error_kind_t axiam_users_reset_mfa_with_proofs(
+    axiam_client_t *c, const char *user_id, const axiam_sensitive_t *current_password,
+    const axiam_sensitive_t *step_up_token, const axiam_factor_proof_t *factor_proof,
+    axiam_error_t *err);
 
 #ifdef __cplusplus
 }

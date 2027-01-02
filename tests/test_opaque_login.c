@@ -420,6 +420,19 @@ static void test_enrolment_reports_a_disabled_tenant_the_same_way(void) {
     TEST_ASSERT_FALSE(fake_opaque_leaked());
 }
 
+/* `err` is optional on every call; its kind is then the return value alone. */
+static void test_a_failed_start_needs_no_error_to_write_to(void) {
+    g_fake.login_start_status = 404;
+    g_fake.register_start_status = 404;
+    axiam_client_t *c = make_client();
+    axiam_opaque_enrollment_t e;
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK,
+                          axiam_login_opaque(c, TEST_USER, g_password, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, axiam_opaque_enrollment(c, g_password, &e, NULL));
+    axiam_client_free(c);
+    TEST_ASSERT_FALSE(fake_opaque_leaked());
+}
+
 static void test_a_401_at_login_start_is_an_auth_error(void) {
     g_fake.login_start_status = 401;
     axiam_client_t *c = make_client();
@@ -755,6 +768,7 @@ int main(void) {
     RUN_TEST(test_a_5xx_at_login_finish_is_a_network_error);
     RUN_TEST(test_an_absent_library_is_reported_before_any_request_is_sent);
     RUN_TEST(test_null_arguments_are_refused_without_a_request);
+    RUN_TEST(test_a_failed_start_needs_no_error_to_write_to);
     RUN_TEST(test_a_closed_client_refuses_both_operations);
     return UNITY_END();
 }

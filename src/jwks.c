@@ -3,7 +3,10 @@
 #include <strings.h>
 #include <time.h>
 
+#include <openssl/bn.h>
+#include <openssl/ecdsa.h>
 #include <openssl/evp.h>
+#include <openssl/x509.h>
 
 #include "cJSON.h"
 #include "internal.h"
@@ -19,13 +22,100 @@ static const char *usable_etag(const char *etag);
 
 #define AXIAM_MAX_NUMERIC_DATE 253402300799.0 /* 9999-12-31T23:59:59Z */
 
-int axiam_jwk_is_ed25519(const cJSON *jwk) {
+size_t axiam_jws_alg_key_len(const char *alg) {
+    if (!alg) return 0;
+    if (strcmp(alg, "EdDSA") == 0) return AXIAM_ED25519_KEY_LEN;
+    return strcmp(alg, "ES384") == 0 ? AXIAM_P384_KEY_LEN : 0;
+}
+
+/* The public key as an EVP_PKEY. For P-384 `pub` is x || y, and OpenSSL refuses a point that
+ * is not on the curve while it decodes the SubjectPublicKeyInfo. */
+static EVP_PKEY *public_key(const unsigned char *pub, size_t pub_len) {
+    if (pub_len == AXIAM_ED25519_KEY_LEN)
+        return EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, NULL, pub, pub_len);
+    static const unsigned char prefix[] = {0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2a, 0x86,
+                                           0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b,
+                                           0x81, 0x04, 0x00, 0x22, 0x03, 0x62, 0x00, 0x04};
+    unsigned char spki[sizeof prefix + AXIAM_P384_KEY_LEN];
+    if (pub_len != AXIAM_P384_KEY_LEN) return NULL;
+    memcpy(spki, prefix, sizeof prefix);
+    memcpy(spki + sizeof prefix, pub, AXIAM_P384_KEY_LEN);
+    const unsigned char *at = spki;
+    return d2i_PUBKEY(NULL, &at, (long)sizeof spki);
+}
+
+static size_t coordinate(const cJSON *jwk, const char *name, unsigned char *out, size_t want) {
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(jwk, name);
+    if (!cJSON_IsString(v)) return 0;
+    size_t len = 0;
+    unsigned char *raw = axiam_jose_b64url_decode(v->valuestring, strlen(v->valuestring), &len);
+    int ok = raw && len == want;
+    if (ok) memcpy(out, raw, want);
+    free(raw);
+    return ok ? want : 0;
+}
+
+size_t axiam_jwk_public_key(const cJSON *jwk, unsigned char out[AXIAM_JWK_MAX_KEY_LEN]) {
     const cJSON *kty = cJSON_GetObjectItemCaseSensitive(jwk, "kty");
     const cJSON *crv = cJSON_GetObjectItemCaseSensitive(jwk, "crv");
     const cJSON *alg = cJSON_GetObjectItemCaseSensitive(jwk, "alg");
-    if (!cJSON_IsString(kty) || strcmp(kty->valuestring, "OKP") != 0) return 0;
-    if (!cJSON_IsString(crv) || strcmp(crv->valuestring, "Ed25519") != 0) return 0;
-    return !alg || (cJSON_IsString(alg) && strcmp(alg->valuestring, AXIAM_JWT_ALG) == 0);
+    if (!cJSON_IsString(kty) || !cJSON_IsString(crv)) return 0;
+    size_t len = 0;
+    if (strcmp(kty->valuestring, "OKP") == 0 && strcmp(crv->valuestring, "Ed25519") == 0)
+        len = AXIAM_ED25519_KEY_LEN;
+    else if (strcmp(kty->valuestring, "EC") == 0 && strcmp(crv->valuestring, "P-384") == 0)
+        len = AXIAM_P384_KEY_LEN;
+    /* Each algorithm only with its own key type; a present `alg` that says otherwise, ""
+     * and null included, makes the key unusable. */
+    if (!len || (alg && (!cJSON_IsString(alg) || axiam_jws_alg_key_len(alg->valuestring) != len)))
+        return 0;
+    if (len == AXIAM_ED25519_KEY_LEN) return coordinate(jwk, "x", out, len);
+    if (!coordinate(jwk, "x", out, len / 2) || !coordinate(jwk, "y", out + len / 2, len / 2))
+        return 0;
+    EVP_PKEY *key = public_key(out, len);
+    EVP_PKEY_free(key);
+    return key ? len : 0;
+}
+
+/* The JWS form of an ES384 signature, r || s, as the DER OpenSSL takes. Any other length, DER
+ * included, is refused. Caller frees with OPENSSL_free(). */
+static int es384_der(const unsigned char *sig, size_t sig_len, unsigned char **der) {
+    if (sig_len != AXIAM_P384_KEY_LEN) return 0;
+    ECDSA_SIG *pair = ECDSA_SIG_new();
+    BIGNUM *r = BN_bin2bn(sig, AXIAM_P384_KEY_LEN / 2, NULL);
+    BIGNUM *s = BN_bin2bn(sig + AXIAM_P384_KEY_LEN / 2, AXIAM_P384_KEY_LEN / 2, NULL);
+    if (!pair || !r || !s || ECDSA_SIG_set0(pair, r, s) != 1) {
+        BN_free(r);
+        BN_free(s);
+        ECDSA_SIG_free(pair);
+        return 0;
+    }
+    int len = i2d_ECDSA_SIG(pair, der);
+    ECDSA_SIG_free(pair);
+    return len > 0 ? len : 0;
+}
+
+int axiam_jws_verify(const unsigned char *pub, size_t pub_len, const char *input, size_t input_len,
+                     const unsigned char *sig, size_t sig_len) {
+    const EVP_MD *md = NULL;
+    unsigned char *der = NULL;
+    if (pub_len == AXIAM_P384_KEY_LEN) {
+        int der_len = es384_der(sig, sig_len, &der);
+        if (!der_len) return 0;
+        md = EVP_sha384();
+        sig = der;
+        sig_len = (size_t)der_len;
+    } else if (sig_len != 64) {
+        return 0;
+    }
+    EVP_PKEY *pkey = public_key(pub, pub_len);
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    int ok = pkey && ctx && EVP_DigestVerifyInit(ctx, NULL, md, NULL, pkey) == 1 &&
+             EVP_DigestVerify(ctx, sig, sig_len, (const unsigned char *)input, input_len) == 1;
+    EVP_MD_CTX_free(ctx);
+    EVP_PKEY_free(pkey);
+    OPENSSL_free(der);
+    return ok;
 }
 
 int axiam_numeric_date(const cJSON *item, double *out) {
@@ -105,7 +195,7 @@ static long parse_max_age(const char *cc) {
     return -1;
 }
 
-/* Parse a JwksDocument into the client's key cache (EdDSA/Ed25519 only). Returns 1 when the
+/* Parse a JwksDocument into the client's key cache (Ed25519 and P-384 keys). Returns 1 when the
  * document holds at least one key (usable or not) and the cache was replaced; 0 -- leaving the
  * held set untouched -- for anything else, the empty set included (§12.4 rule 2: "What counts
  * as a successful fetch"). Caller holds jwks_mtx. */
@@ -116,7 +206,7 @@ static int parse_jwks(axiam_client_t *c, const char *json, time_t now, const cha
     const cJSON *keys = cJSON_GetObjectItemCaseSensitive(root, "keys");
     /* A JWKS document holds at least one JWK: an object with a string `kty` (RFC 7517 §4.1). An
      * empty array, or entries that are not JWK objects, is not a JWKS document -- a failed
-     * refresh. A set of valid JWKs none of which is Ed25519 still counts (§12.4 rule 2). */
+     * refresh. A set of valid JWKs none of which is usable still counts (§12.4 rule 2). */
     int have_jwk = 0;
     if (cJSON_IsArray(keys)) {
         const cJSON *e = NULL;
@@ -129,22 +219,17 @@ static int parse_jwks(axiam_client_t *c, const char *json, time_t now, const cha
     struct axiam_jwk *head = NULL, *tail = NULL;
     const cJSON *k = NULL;
     cJSON_ArrayForEach(k, keys) {
-        const cJSON *x = cJSON_GetObjectItemCaseSensitive(k, "x");
         const cJSON *kid = cJSON_GetObjectItemCaseSensitive(k, "kid");
         /* An entry of another type or algorithm is ignored; the set still loads. */
-        if (!axiam_jwk_is_ed25519(k) || !cJSON_IsString(x)) continue;
-        size_t xlen = 0;
-        unsigned char *xb = axiam_jose_b64url_decode(x->valuestring,
-                                                strlen(x->valuestring), &xlen);
-        if (!xb) continue;
-        if (xlen != 32) { free(xb); continue; }
+        unsigned char pub[AXIAM_JWK_MAX_KEY_LEN];
+        size_t len = axiam_jwk_public_key(k, pub);
+        if (!len) continue;
         struct axiam_jwk *node = calloc(1, sizeof(*node));
-        if (!node) { free(xb); continue; }
-        memcpy(node->x, xb, 32);
-        node->x_len = 32;
+        if (!node) continue;
+        memcpy(node->x, pub, len);
+        node->x_len = (int)len;
         node->kid = (cJSON_IsString(kid) && kid->valuestring)
                         ? axiam_strdup0(kid->valuestring) : NULL;
-        free(xb);
         if (!tail) head = tail = node;
         else { tail->next = node; tail = node; }
     }
@@ -288,10 +373,11 @@ static axiam_error_kind_t ensure_jwks(axiam_client_t *c, axiam_error_t *err) {
  * only key of a one-key JWKS (§12.4 rule 2, §10.1 rule 12, §12.7.3 rule 1 from contract 1.69).
  * A kid-less token is ambiguous as soon as a rotation publishes a second key, and a verifier that
  * guesses the key for it accepts a token no rotation-aware verifier would. */
-static const struct axiam_jwk *find_key(axiam_client_t *c, const char *kid, time_t now) {
+static const struct axiam_jwk *find_key(axiam_client_t *c, const char *kid, size_t len,
+                                        time_t now) {
     if (!kid || !jwks_held_usable(c, now)) return NULL;
     for (const struct axiam_jwk *j = c->jwks; j; j = j->next) {
-        if (j->kid && strcmp(j->kid, kid) == 0) return j;
+        if ((size_t)j->x_len == len && j->kid && strcmp(j->kid, kid) == 0) return j;
     }
     return NULL;
 }
@@ -414,7 +500,7 @@ static axiam_error_kind_t check_claims(axiam_client_t *client, const char *claim
     }
 
     if (flags & AXIAM_JWT_VERIFY_EXPIRY) {
-        double now = (double)time(NULL);
+        double now = (double)client->claim_clock_fn(NULL);
         double exp = 0, nbf = 0, iat = 0;
         /* A missing or unusable expiry is an unbounded token. `nbf` and `iat` are optional,
          * but one that is present must be usable. */
@@ -575,7 +661,7 @@ static void set_reason(char *reason, size_t cap, const char *code) {
  *
  * Returns 1 and fills `pub` when a key was found.
  */
-static int lookup_key(axiam_client_t *c, const char *kid, unsigned char pub[32],
+static int lookup_key(axiam_client_t *c, const char *kid, unsigned char *pub, size_t len,
                       axiam_error_t *err) {
     /* A NULL kid can never match, so it is refused before the cooldown logic: otherwise a stream
      * of kid-less tokens would force a re-fetch and burn the window a genuine rotated-key token
@@ -583,8 +669,8 @@ static int lookup_key(axiam_client_t *c, const char *kid, unsigned char pub[32],
     if (!kid) return 0;
     time_t now = c->clock_fn(c->clock_ctx);
     pthread_mutex_lock(&c->jwks_mtx);
-    const struct axiam_jwk *key = find_key(c, kid, now);
-    if (key) { memcpy(pub, key->x, 32); pthread_mutex_unlock(&c->jwks_mtx); return 1; }
+    const struct axiam_jwk *key = find_key(c, kid, len, now);
+    if (key) { memcpy(pub, key->x, len); pthread_mutex_unlock(&c->jwks_mtx); return 1; }
 
     jwks_normalize_cooldown(c, now);
     int may_refetch = now >= c->jwks_refetch_cooldown_until && !c->jwks_fetch_in_flight;
@@ -607,8 +693,8 @@ static int lookup_key(axiam_client_t *c, const char *kid, unsigned char pub[32],
 
     now = c->clock_fn(c->clock_ctx);
     pthread_mutex_lock(&c->jwks_mtx);
-    key = find_key(c, kid, now);
-    if (key) memcpy(pub, key->x, 32);
+    key = find_key(c, kid, len, now);
+    if (key) memcpy(pub, key->x, len);
     pthread_mutex_unlock(&c->jwks_mtx);
     return key != NULL;
 }
@@ -667,7 +753,7 @@ axiam_error_kind_t axiam_jwt_verify_reasoned(axiam_client_t *client, const char 
                                              axiam_error_t *err) {
     /*
      * §12.4 says to EXTEND this verifier, never fork it — so §12's ID-token path
-     * enters here, at the same key cache, the same EdDSA pin and the same
+     * enters here, at the same key cache, the same algorithm pin and the same
      * unknown-`kid` cooldown the §10 middleware uses, and layers rules 3 to 6 on
      * top. The flags are 0 because §12.4's claim rules are not §10.1's: an ID
      * token's `aud` is the RP's client_id rather than `axiam:user`, and it
@@ -718,7 +804,7 @@ static axiam_error_kind_t verify_core(axiam_client_t *client, const char *token,
     const char *sig_b64 = dot2 + 1;
     size_t slen = strlen(sig_b64);
 
-    /* Decode + inspect header: reject non-EdDSA BEFORE key lookup. §12.4 rule 1
+    /* Decode + inspect header: reject any algorithm but EdDSA and ES384 BEFORE key lookup. §12.4 rule 1
      * is explicit that the `alg` is read from the header and checked first — an
      * SDK must not let the token select its own verification algorithm, and the
      * discovery document's `id_token_signing_alg_values_supported` cannot widen
@@ -753,14 +839,13 @@ static axiam_error_kind_t verify_core(axiam_client_t *client, const char *token,
         if (!(cJSON_IsString(kid) && kid->valuestring && kid->valuestring[0]))
             access_hdr_ok = 0;
     }
-    int alg_ok = cJSON_IsString(alg) && alg->valuestring &&
-                 strcmp(alg->valuestring, AXIAM_JWT_ALG) == 0;
+    size_t key_len = cJSON_IsString(alg) ? axiam_jws_alg_key_len(alg->valuestring) : 0;
     if (cJSON_IsString(kid) && kid->valuestring) kid_copy = axiam_strdup0(kid->valuestring);
     cJSON_Delete(hjson);
-    if (!alg_ok) {
+    if (!key_len) {
         free(kid_copy);
         set_reason(reason, reason_cap, AXIAM_OIDC_REASON_INVALID_ALG);
-        axiam_error_set(err, AXIAM_ERR_AUTH, 0, "unsupported token alg (EdDSA only)");
+        axiam_error_set(err, AXIAM_ERR_AUTH, 0, "unsupported token alg (EdDSA and ES384 only)");
         return AXIAM_ERR_AUTH;
     }
     if (!access_hdr_ok) {
@@ -780,8 +865,8 @@ static axiam_error_kind_t verify_core(axiam_client_t *client, const char *token,
         return kk;
     }
 
-    unsigned char pub[32];
-    int have_key = lookup_key(client, kid_copy, pub, err);
+    unsigned char pub[AXIAM_JWK_MAX_KEY_LEN];
+    int have_key = lookup_key(client, kid_copy, pub, key_len, err);
     free(kid_copy);
     if (!have_key) {
         /* Covers "no kid in the header at all" as well as "no key matches it",
@@ -802,24 +887,7 @@ static axiam_error_kind_t verify_core(axiam_client_t *client, const char *token,
         return AXIAM_ERR_AUTH;
     }
 
-    EVP_PKEY *pkey = EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, NULL, pub, 32);
-    if (!pkey) {
-        free(sig);
-        set_reason(reason, reason_cap, AXIAM_OIDC_REASON_INVALID_SIGNATURE);
-        axiam_error_set(err, AXIAM_ERR_AUTH, 0, "key load failed");
-        return AXIAM_ERR_AUTH;
-    }
-
-    EVP_MD_CTX *mdctx = EVP_MD_CTX_new();
-    int verified = 0;
-    if (mdctx &&
-        EVP_DigestVerifyInit(mdctx, NULL, NULL, NULL, pkey) == 1 &&
-        EVP_DigestVerify(mdctx, sig, sig_len,
-                         (const unsigned char *)token, signing_len) == 1) {
-        verified = 1;
-    }
-    if (mdctx) EVP_MD_CTX_free(mdctx);
-    EVP_PKEY_free(pkey);
+    int verified = axiam_jws_verify(pub, key_len, token, signing_len, sig, sig_len);
     free(sig);
 
     if (!verified) {

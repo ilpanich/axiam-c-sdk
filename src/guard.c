@@ -265,8 +265,9 @@ static axiam_guard_status_t require_access_impl(axiam_client_t *client, const ch
     if (out_reason_code) *out_reason_code = NULL;
     axiam_guard_status_t st = guard_state(client);
     if (st != AXIAM_GUARD_ALLOW) return st;
-    /* §11.2(3): unresolvable/empty resource id is a 400, never a silent allow. */
-    if (!resource_id || resource_id[0] == '\0') return AXIAM_GUARD_BAD_REQUEST;
+    /* §11.2(3) and rule 16: a resource id that is missing or not a UUID is a 400, never a
+     * silent allow and never a request. */
+    if (!oidc_is_uuid(resource_id)) return AXIAM_GUARD_BAD_REQUEST;
 
     char *claims = verify_and_claims(client, method, headers, &st);
     if (!claims) return st; /* 401, 403 (§3a) or 503 */

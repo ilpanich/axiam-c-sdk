@@ -258,17 +258,14 @@ static void test_http_is_accepted_only_against_an_http_loopback_base(void) {
         axiam_client_free(c);
     }
 
-    /* A base URL whose origin cannot be parsed (the constructor only checks the
-     * scheme): nothing can be at its origin, so every URI is refused. */
+    /* A base URL that does not parse never builds a client (§6, contract 1.77). */
     memset(&g, 0, sizeof g);
-    c = make_client_at("https://iam.example.com:notaport/");
-    if (c) {
-        TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, axiam_read_client_registration(
-            c, "https://iam.example.com/oauth2/register/c1", token, &out, &err));
-        TEST_ASSERT_EQUAL_INT(AXIAM_MGMT_ERR_VALIDATION, axiam_mgmt_error_class(&err));
-        TEST_ASSERT_EQUAL_INT(0, g.calls);
-        axiam_client_free(c);
-    }
+    cfg = axiam_client_config_new();
+    axiam_client_config_set_base_url(cfg, "https://iam.example.com:notaport/");
+    axiam_client_config_set_tenant_id(cfg, "11111111-1111-1111-1111-111111111111");
+    axiam_client_config_set_transport(cfg, fake_transport, NULL);
+    TEST_ASSERT_NULL(axiam_client_new(cfg, &err));
+    axiam_client_config_free(cfg);
 
     /* A port spelled out as the scheme default is the same origin. */
     memset(&g, 0, sizeof g);

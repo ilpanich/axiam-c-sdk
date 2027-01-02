@@ -104,6 +104,24 @@ static axiam_reactor_decision_t on_token(const axiam_reactor_event_t *event, voi
     return axiam_reactor_mutate(patch, 1);
 }
 
+/* §22.5 (contract 1.77): a reactor MUST answer deny for a `grantee_kind` it does not know,
+ * or it can approve a change that it did not understand. Use your JSON library; the
+ * substring test stands in for one. */
+static axiam_reactor_decision_t on_grant(const axiam_reactor_event_t *event, void *ctx) {
+    (void)ctx;
+    static const char *const known[] = {
+        "user",          "service_account", "group",           "role",
+        "group_members", "role_scope",      "deny_removal",    "permission_action",
+        "resource_parent", "scope_name",
+    };
+    for (size_t i = 0; i < sizeof known / sizeof known[0]; i++) {
+        char member[64];
+        snprintf(member, sizeof member, "\"grantee_kind\":\"%s\"", known[i]);
+        if (strstr(event->payload_json, member)) return axiam_reactor_allow();
+    }
+    return axiam_reactor_deny("unknown grantee_kind");
+}
+
 int main(void) {
     printf("AXIAM reactor sample — CONTRACT.md §22.\n"
            "The protocol core is the SDK's; the transport below is yours (§22.11).\n\n");
@@ -154,6 +172,8 @@ int main(void) {
     if (axiam_reactor_router_on(router, AXIAM_REACTOR_EVENT_LOGIN_POST_AUTH, on_login, NULL,
                                 &err) != AXIAM_OK ||
         axiam_reactor_router_on(router, AXIAM_REACTOR_EVENT_TOKEN_PRE_ISSUE, on_token, NULL,
+                                &err) != AXIAM_OK ||
+        axiam_reactor_router_on(router, AXIAM_REACTOR_EVENT_GRANT_PRE_ASSIGN, on_grant, NULL,
                                 &err) != AXIAM_OK) {
         fprintf(stderr, "binding failed: %s\n", err.message);
         axiam_reactor_router_free(router);

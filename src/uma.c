@@ -134,6 +134,25 @@ static axiam_error_kind_t map_status_error(const axiam_http_response_t *resp,
  * either a Protection API write or the ticket grant, and the grant must issue
  * exactly one request (§20.2 rule 6).
  */
+/* §6 (contract 1.77): each endpoint of the discovery document is judged by itself, at the
+ * first request to it, and the refusal names the member. */
+static const char *insecure_member(const axiam_uma_config_t *cfg, const char *url) {
+    const struct {
+        const char *endpoint, *member;
+    } all[] = {
+        {cfg->token_endpoint, "the discovery document's token_endpoint is not an https URL"},
+        {cfg->permission_endpoint,
+         "the discovery document's permission_endpoint is not an https URL"},
+        {cfg->resource_registration_endpoint,
+         "the discovery document's resource_registration_endpoint is not an https URL"},
+    };
+    for (size_t i = 0; i < sizeof all / sizeof all[0]; i++)
+        if (all[i].endpoint && strncmp(url, all[i].endpoint, strlen(all[i].endpoint)) == 0 &&
+            !axiam_url_is_secure(all[i].endpoint))
+            return all[i].member;
+    return NULL;
+}
+
 static int uma_transport(axiam_client_t *c, const char *method, const char *url,
                          const char *content_type, const char *bearer,
                          const char *body, axiam_http_response_t *resp) {
@@ -163,7 +182,21 @@ static int uma_transport(axiam_client_t *c, const char *method, const char *url,
     req.body = body;
     req.body_len = body ? strlen(body) : 0;
 
-    int rc = c->transport(c->transport_ctx, &req, resp);
+    int rc = -1;
+    if (!axiam_url_refused(url, resp)) {
+        rc = c->transport(c->transport_ctx, &req, resp);
+    } else {
+        axiam_uma_config_t cfg; /* the cached document: no request */
+        axiam_error_t ignored;
+        if (axiam_uma_discover(c, &cfg, &ignored) == AXIAM_OK) {
+            const char *member = insecure_member(&cfg, url);
+            if (member) {
+                free(resp->transport_msg);
+                resp->transport_msg = axiam_strdup0(member);
+            }
+            axiam_uma_config_dispose(&cfg);
+        }
+    }
     axiam_kv_free(headers);
     return rc;
 }
@@ -269,6 +302,8 @@ axiam_error_kind_t axiam_uma_discover(axiam_client_t *client, axiam_uma_config_t
 
     kind = parse_uma_config(body, out, err);
     free(body);
+    if (kind == AXIAM_OK && (kind = axiam_issuer_as_configured(client, out->issuer, err)) != AXIAM_OK)
+        axiam_uma_config_dispose(out);
     if (kind != AXIAM_OK) return kind;
 
     pthread_mutex_lock(&client->state_mtx);
@@ -503,8 +538,8 @@ axiam_error_kind_t axiam_uma_read_resource(axiam_client_t *client,
         return AXIAM_ERR_NETWORK;
     }
     memset(out, 0, sizeof(*out));
-    if (axiam_bad_segment(id)) {
-        axiam_local_refusal(err, "uma_read_resource", "id", "must not be empty, \".\" or \"..\"");
+    if (id && !oidc_is_uuid(id)) {
+        axiam_local_refusal(err, "uma_read_resource", "id", "must be a UUID (CONTRACT.md \xc2\xa7" "27.4 rule 2)");
         return AXIAM_ERR_NETWORK;
     }
     if (client_unusable(client, err)) return AXIAM_ERR_NETWORK;
@@ -537,8 +572,8 @@ axiam_error_kind_t axiam_uma_update_resource(axiam_client_t *client,
         return AXIAM_ERR_NETWORK;
     }
     memset(out, 0, sizeof(*out));
-    if (axiam_bad_segment(id)) {
-        axiam_local_refusal(err, "uma_update_resource", "id", "must not be empty, \".\" or \"..\"");
+    if (id && !oidc_is_uuid(id)) {
+        axiam_local_refusal(err, "uma_update_resource", "id", "must be a UUID (CONTRACT.md \xc2\xa7" "27.4 rule 2)");
         return AXIAM_ERR_NETWORK;
     }
     if (client_unusable(client, err)) return AXIAM_ERR_NETWORK;
@@ -573,8 +608,8 @@ axiam_error_kind_t axiam_uma_delete_resource(axiam_client_t *client,
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
         return AXIAM_ERR_NETWORK;
     }
-    if (axiam_bad_segment(id)) {
-        axiam_local_refusal(err, "uma_delete_resource", "id", "must not be empty, \".\" or \"..\"");
+    if (id && !oidc_is_uuid(id)) {
+        axiam_local_refusal(err, "uma_delete_resource", "id", "must be a UUID (CONTRACT.md \xc2\xa7" "27.4 rule 2)");
         return AXIAM_ERR_NETWORK;
     }
     if (client_unusable(client, err)) return AXIAM_ERR_NETWORK;

@@ -5,10 +5,10 @@
  * ceremony helper is deliberately absent: a C program has no authenticator, and
  * rule 2 forbids emulating one in software.
  *
- * THE TWO `setup/register/*` OPERATIONS ARE THE ODD ONES OUT (contract 1.45).
- * Every other operation here either needs a session (`register/*`) or needs
- * none because it has no subject yet to attach one to (`authenticate/*`,
- * `discoverable/*`). This pair needs no session for a different reason: it
+ * THE TWO `setup/register/{*}` OPERATIONS ARE THE ODD ONES OUT (contract 1.45).
+ * Every other operation here either needs a session (`register/{*}`) or needs
+ * none because it has no subject yet to attach one to (`authenticate/{*}`,
+ * `discoverable/{*}`). This pair needs no session for a different reason: it
  * HAS a subject — the account named by the setup token — but no session has
  * been issued for it yet, because this IS how that account's first session
  * gets issued. The setup token is that subject's only credential and travels
@@ -146,6 +146,8 @@ static axiam_error_kind_t map_status(axiam_http_response_t *resp, const char *co
     axiam_error_kind_t kind = axiam_error_kind_from_http_status(resp->status);
     if (kind == AXIAM_OK) kind = AXIAM_ERR_NETWORK;
     axiam_error_set(err, kind, resp->status, context);
+    if (axiam_second_factor_required(resp->status, resp->body, err))
+        return AXIAM_ERR_SECOND_FACTOR_REQUIRED;
     return kind;
 }
 
@@ -219,8 +221,8 @@ static int append_raw(char **sb, size_t *len, size_t *cap, const char *text) {
  * text keeps whatever the platform produced from there on -- or NULL after
  * filling `err`.
  */
-static const char *checked_response(const char *response, const char *operation,
-                                    axiam_error_t *err) {
+const char *axiam_webauthn_checked_response(const char *response, const char *operation,
+                                            axiam_error_t *err) {
     if (!response) {
         axiam_error_set(err, AXIAM_ERR_AUTH, 0, "the authenticator response is NULL");
         return NULL;
@@ -267,7 +269,7 @@ static char *build_finish_body(const axiam_sensitive_t *state_token,
                                const axiam_sensitive_t *current_password,
                                const char *operation,
                                axiam_error_t *err) {
-    const char *trimmed = checked_response(response, operation, err);
+    const char *trimmed = axiam_webauthn_checked_response(response, operation, err);
     if (!trimmed) return NULL;
 
     char *sb = NULL;
@@ -309,7 +311,7 @@ static char *build_setup_finish_body(const axiam_sensitive_t *setup_token,
                                      const char *response,
                                      const char *operation,
                                      axiam_error_t *err) {
-    const char *trimmed = checked_response(response, operation, err);
+    const char *trimmed = axiam_webauthn_checked_response(response, operation, err);
     if (!trimmed) return NULL;
 
     char *sb = NULL;
@@ -556,6 +558,20 @@ static char *build_workspace_body(const axiam_client_t *client,
 /* §24.1 — the six wire operations                                    */
 /* ------------------------------------------------------------------ */
 
+axiam_error_kind_t axiam_webauthn_step_up_start(axiam_client_t *client,
+                                                axiam_webauthn_challenge_t *out,
+                                                axiam_error_t *err) {
+    axiam_error_reset(err);
+    if (out) memset(out, 0, sizeof(*out));
+    if (!client) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (axiam_client_is_shut(client)) return axiam_client_shut_error(err);
+    if (!require_session(client, "axiam_webauthn_step_up_start", err)) return AXIAM_ERR_AUTH;
+    return webauthn_start(client, "/api/v1/auth/webauthn/step-up/start", NULL, out, err);
+}
+
 axiam_error_kind_t axiam_webauthn_register_start(axiam_client_t *client,
                                                  axiam_webauthn_challenge_t *out,
                                                  axiam_error_t *err) {
@@ -578,6 +594,16 @@ axiam_error_kind_t axiam_webauthn_register_finish(axiam_client_t *client,
                                                   const axiam_sensitive_t *current_password,
                                                   axiam_webauthn_credential_t *out,
                                                   axiam_error_t *err) {
+    return axiam_webauthn_register_finish_with_proofs(client, state_token, credential_name,
+                                                      response, current_password, NULL, NULL,
+                                                      out, err);
+}
+
+axiam_error_kind_t axiam_webauthn_register_finish_with_proofs(
+    axiam_client_t *client, const axiam_sensitive_t *state_token, const char *credential_name,
+    const char *response, const axiam_sensitive_t *current_password,
+    const axiam_sensitive_t *step_up_token, const axiam_factor_proof_t *factor_proof,
+    axiam_webauthn_credential_t *out, axiam_error_t *err) {
     axiam_error_reset(err);
     if (out) memset(out, 0, sizeof(*out));
     if (!client || !credential_name) {
@@ -590,6 +616,12 @@ axiam_error_kind_t axiam_webauthn_register_finish(axiam_client_t *client,
     char *body = build_finish_body(state_token, credential_name, response, current_password,
                                    "axiam_webauthn_register_finish", err);
     if (!body) return err && err->kind != AXIAM_OK ? err->kind : AXIAM_ERR_AUTH;
+    int failed = 0;
+    body = axiam_body_with_proofs(body, step_up_token, factor_proof, &failed);
+    if (failed) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
+        return AXIAM_ERR_NETWORK;
+    }
 
     axiam_http_response_t resp;
     int rc = 0;

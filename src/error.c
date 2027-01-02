@@ -2,6 +2,8 @@
 #include <string.h>
 
 #include "axiam/error.h"
+#include "cJSON.h"
+#include "internal.h"
 
 axiam_error_kind_t axiam_error_kind_from_http_status(long status) {
     if (status >= 200 && status < 300) return AXIAM_OK;
@@ -13,6 +15,22 @@ axiam_error_kind_t axiam_error_kind_from_http_status(long status) {
          * 5xx and any other unexpected status -- is a transport-level anomaly. */
         default: return AXIAM_ERR_NETWORK;
     }
+}
+
+int axiam_second_factor_required(long status, const char *body, axiam_error_t *err) {
+    if (status != 403 || !body) return 0;
+    cJSON *root = cJSON_Parse(body);
+    const cJSON *error = cJSON_GetObjectItemCaseSensitive(root, "error");
+    const cJSON *reason = cJSON_GetObjectItemCaseSensitive(root, "reason_code");
+    int yes = cJSON_IsString(error) && strcmp(error->valuestring, "step_up_required") == 0 &&
+              cJSON_IsString(reason) && strcmp(reason->valuestring, "second_factor") == 0;
+    cJSON_Delete(root);
+    if (yes && err) {
+        axiam_error_set(err, AXIAM_ERR_SECOND_FACTOR_REQUIRED, status,
+                        "a proof of a second factor is required (factor_proof)");
+        snprintf(err->reason_code, sizeof err->reason_code, "%s", "second_factor");
+    }
+    return yes;
 }
 
 void axiam_error_reset(axiam_error_t *err) {
@@ -62,6 +80,7 @@ const char *axiam_error_kind_str(axiam_error_kind_t kind) {
         case AXIAM_ERR_AUTH: return "auth";
         case AXIAM_ERR_AUTHZ: return "authz";
         case AXIAM_ERR_NETWORK: return "network";
+        case AXIAM_ERR_SECOND_FACTOR_REQUIRED: return "second_factor_required";
         default: return "unknown";
     }
 }

@@ -184,12 +184,12 @@ axiam_error_kind_t axiam_verify_logout_token(axiam_client_t *client, const char 
     long skew = (client->cfg->oidc_clock_skew_s < 0) ? AXIAM_OIDC_MAX_CLOCK_SKEW_S
                                                      : client->cfg->oidc_clock_skew_s;
     double expires = 0;
-    if (!axiam_numeric_date(exp, &expires) || (long long)time(NULL) > (long long)expires + skew) {
+    if (!axiam_numeric_date(exp, &expires) || (long long)client->claim_clock_fn(NULL) > (long long)expires + skew) {
         cJSON_Delete(root);
         return logout_fail(err, "logout token has expired or carries no usable exp");
     }
 
-    if (nbf && (long long)time(NULL) + skew < (long long)axiam_date_up(not_before)) {
+    if (nbf && (long long)client->claim_clock_fn(NULL) + skew < (long long)axiam_date_up(not_before)) {
         cJSON_Delete(root);
         return logout_fail(err, "logout token is not yet valid (nbf)");
     }

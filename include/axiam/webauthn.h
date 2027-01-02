@@ -33,6 +33,7 @@
 
 #include <stddef.h>
 
+#include "axiam/account.h"
 #include "axiam/client.h"
 #include "axiam/error.h"
 #include "axiam/sensitive.h"
@@ -220,6 +221,16 @@ axiam_error_kind_t axiam_webauthn_register_start(axiam_client_t *client,
                                                  axiam_error_t *err);
 
 /**
+ * POST /api/v1/auth/webauthn/step-up/start (§24.1, contract 1.77): a challenge for a passkey or
+ * security key the signed-in account already has. It signs nobody in and there is no finish
+ * call: sign the challenge and give the result, with its `state_token`, to
+ * axiam_factor_proof_webauthn() for the next change.
+ */
+axiam_error_kind_t axiam_webauthn_step_up_start(axiam_client_t *client,
+                                                axiam_webauthn_challenge_t *out,
+                                                axiam_error_t *err);
+
+/**
  * POST /api/v1/auth/webauthn/register/finish (§24.1) — hand the authenticator's
  * answer back and store the credential.
  *
@@ -227,7 +238,8 @@ axiam_error_kind_t axiam_webauthn_register_start(axiam_client_t *client,
  *        It reaches the wire byte for byte, because re-encoding a signed buffer
  *        is three chances to corrupt it in service of nothing. A string that is
  *        not a JSON object is refused client-side, with no wire call.
- * @param current_password the caller's own password (§5.2 rule 4, contract 1.74),
+ * @param current_password the caller's own password (§5.2 rule 4, contract 1.74; for an account
+ *        held in a directory, its directory password),
  *        or NULL. The server REQUIRES it (`400 validation_error`) when the account
  *        already has a confirmed factor and answers a wrong one `401`, which counts
  *        toward lockout. Sent as `current_password` only when given, and never
@@ -240,6 +252,14 @@ axiam_error_kind_t axiam_webauthn_register_finish(axiam_client_t *client,
                                                   const axiam_sensitive_t *current_password,
                                                   axiam_webauthn_credential_t *out,
                                                   axiam_error_t *err);
+
+/** axiam_webauthn_register_finish() with the optional `step_up_token` and `factor_proof` of
+ * contract 1.77; see axiam_mfa_confirm_with_proofs(). */
+axiam_error_kind_t axiam_webauthn_register_finish_with_proofs(
+    axiam_client_t *client, const axiam_sensitive_t *state_token, const char *credential_name,
+    const char *response, const axiam_sensitive_t *current_password,
+    const axiam_sensitive_t *step_up_token, const axiam_factor_proof_t *factor_proof,
+    axiam_webauthn_credential_t *out, axiam_error_t *err);
 
 /**
  * POST /api/v1/auth/webauthn/authenticate/start (§24.1) — begin the

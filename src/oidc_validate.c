@@ -116,6 +116,18 @@ void axiam_introspection_result_dispose(axiam_introspection_result_t *r) {
     free(r->audience);
     free(r->issuer);
     free(r->jwt_id);
+    if (r->cnf) {
+        free(r->cnf->x5t_s256);
+        free(r->cnf->jkt);
+        free(r->cnf);
+    }
+    for (size_t i = 0; i < r->permission_count; i++) {
+        axiam_token_permission_t *p = &r->permissions[i];
+        free(p->resource_id);
+        for (size_t s = 0; s < p->resource_scope_count; s++) free(p->resource_scopes[s]);
+        free(p->resource_scopes);
+    }
+    free(r->permissions);
     memset(r, 0, sizeof(*r));
 }
 
@@ -301,7 +313,7 @@ static axiam_error_kind_t check_id_claims(axiam_client_t *c, cJSON *root,
      * absent exp, absent or future iat, future nbf — reports the single code
      * `token_expired`. The vocabulary is closed at seven; there is no
      * `missing_exp` and no `token_not_yet_valid` to reach for. */
-    long long now = (long long)time(NULL);
+    long long now = (long long)c->claim_clock_fn(NULL);
     long skew = oidc_clock_skew(c);
     long long exp = json_int(root, "exp", -1);
     long long iat = json_date_up(root, "iat", -1);

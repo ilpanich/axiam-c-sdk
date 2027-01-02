@@ -178,6 +178,45 @@ int axiam_mgmt_attribute_source_from_wire(const char *value, axiam_mgmt_attribut
 const char *axiam_mgmt_attribute_source_to_wire(axiam_mgmt_attribute_source_t value);
 
 /**
+ * What is wrong with the signed evidence over the audit log (TA-25).
+ */
+typedef enum axiam_mgmt_audit_finding_kind {
+    AXIAM_MGMT_AUDIT_FINDING_KIND_ROW_CHANGED = 0, /**< Wire value `row_changed`. */
+    AXIAM_MGMT_AUDIT_FINDING_KIND_ROW_DELETED, /**< Wire value `row_deleted`. */
+    AXIAM_MGMT_AUDIT_FINDING_KIND_ROW_INSERTED, /**< Wire value `row_inserted`. */
+    AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_INVALID, /**< Wire value `batch_invalid`. */
+    AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_UNKNOWN_KEY, /**< Wire value `batch_unknown_key`. */
+    AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_MISSING, /**< Wire value `batch_missing`. */
+    AXIAM_MGMT_AUDIT_FINDING_KIND_BATCH_CHAIN_BROKEN, /**< Wire value `batch_chain_broken`. */
+    AXIAM_MGMT_AUDIT_FINDING_KIND_UNKNOWN, /**< A value this SDK's copy of the spec does not list. */
+} axiam_mgmt_audit_finding_kind_t;
+
+/**
+ * Parse a wire value into an AuditFindingKind.
+ *
+ * Returns 0 and yields `AXIAM_MGMT_AUDIT_FINDING_KIND_UNKNOWN` for a value this SDK's copy
+ * of the spec does not list, rather than reporting a failure the caller would have to fail
+ * the whole record over (CONTRACT.md §27.11 rule 1). Returns -1 only for a NULL argument.
+ *
+ * It is never mapped to one of the KNOWN constants, which is the trap this used to avoid by
+ * failing: reading a new state as whichever constant happens to be first turns a new server
+ * state into a wrong one, and on this surface these values gate access. The unknown
+ * constant is appended LAST, so it is never the zero value a calloc'd struct starts at
+ * either.
+ */
+int axiam_mgmt_audit_finding_kind_from_wire(const char *value, axiam_mgmt_audit_finding_kind_t *out);
+
+/**
+ * The wire spelling of an AuditFindingKind. Never NULL.
+ *
+ * `AXIAM_MGMT_AUDIT_FINDING_KIND_UNKNOWN` spells as the empty string, which no server value
+ * is. It is never SENT: an operation whose body carries it -- a read-modify-write of a
+ * record holding a value this SDK does not know -- refuses it locally, before any request,
+ * with the validation error naming the member (CONTRACT.md §34.2 P12.2, contract 1.60).
+ */
+const char *axiam_mgmt_audit_finding_kind_to_wire(axiam_mgmt_audit_finding_kind_t value);
+
+/**
  * The `AuditOutcome` enumeration from the server's OpenAPI document.
  */
 typedef enum axiam_mgmt_audit_outcome {
@@ -417,15 +456,16 @@ const char *axiam_mgmt_ciba_delivery_mode_to_wire(axiam_mgmt_ciba_delivery_mode_
  * The JWS algorithm a CIBA client signs its authentication requests with (CIBA Core §4
  * `backchannel_authentication_request_signing_alg`, §7.1.1).
  *
- * Exactly the three algorithms AXIAM verifies on any client-signed JWT
- * (`axiam_oauth2::jose::PERMITTED_ALGORITHMS`): FAPI 2.0 §5.3.1.1's list. A registration
- * naming anything else — `RS256`, `HS256`, `none` — is refused rather than stored, so no
- * row can hold an algorithm the verifier would not honour (D-61).
+ * Exactly the algorithms AXIAM verifies on any client-signed JWT
+ * (`axiam_oauth2::jose::PERMITTED_ALGORITHMS`): FAPI 2.0 §5.3.1.1's list and ES384. A
+ * registration naming anything else — `RS256`, `HS256`, `none` — is refused rather than
+ * stored, so no row can hold an algorithm the verifier would not honour (D-61).
  */
 typedef enum axiam_mgmt_ciba_request_signing_alg {
     AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_PS256 = 0, /**< Wire value `PS256`. */
     AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_ES256, /**< Wire value `ES256`. */
     AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_ED_DSA, /**< Wire value `EdDSA`. */
+    AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_ES384, /**< Wire value `ES384`. */
     AXIAM_MGMT_CIBA_REQUEST_SIGNING_ALG_UNKNOWN, /**< A value this SDK's copy of the spec does not list. */
 } axiam_mgmt_ciba_request_signing_alg_t;
 
@@ -887,6 +927,7 @@ typedef enum axiam_mgmt_notification_event_type {
     AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_SERVICE_ACCOUNT_CREATED, /**< Wire value `service_account_created`. */
     AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_SERVICE_ACCOUNT_DELETED, /**< Wire value `service_account_deleted`. */
     AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_SCIM_DELIVERY_FAILED, /**< Wire value `scim_delivery_failed`. */
+    AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_AUDIT_SIGNING_FAILED, /**< Wire value `audit_signing_failed`. */
     AXIAM_MGMT_NOTIFICATION_EVENT_TYPE_UNKNOWN, /**< A value this SDK's copy of the spec does not list. */
 } axiam_mgmt_notification_event_type_t;
 
@@ -1606,6 +1647,7 @@ typedef enum axiam_mgmt_template_kind {
     AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_LINK_INVITATION, /**< Wire value `federation_link_invitation`. */
     AXIAM_MGMT_TEMPLATE_KIND_FEDERATION_UNLINKED, /**< Wire value `federation_unlinked`. */
     AXIAM_MGMT_TEMPLATE_KIND_PASSWORD_CHANGED, /**< Wire value `password_changed`. */
+    AXIAM_MGMT_TEMPLATE_KIND_SIGN_IN_FACTOR_CHANGED, /**< Wire value `sign_in_factor_changed`. */
     AXIAM_MGMT_TEMPLATE_KIND_UNKNOWN, /**< A value this SDK's copy of the spec does not list. */
 } axiam_mgmt_template_kind_t;
 
@@ -1745,6 +1787,44 @@ int axiam_mgmt_tenant_status_from_wire(const char *value, axiam_mgmt_tenant_stat
  * the validation error naming the member (CONTRACT.md §34.2 P12.2, contract 1.60).
  */
 const char *axiam_mgmt_tenant_status_to_wire(axiam_mgmt_tenant_status_t value);
+
+/**
+ * A JWS algorithm AXIAM can sign its own tokens with (#1109).
+ *
+ * What a client may register as `id_token_signed_response_alg`, and what a key of the
+ * deployment signs: Ed25519 keys sign [`Self::EdDsa`], P-384 keys [`Self::Es384`], and
+ * neither the other.
+ */
+typedef enum axiam_mgmt_token_signing_alg {
+    AXIAM_MGMT_TOKEN_SIGNING_ALG_ED_DSA = 0, /**< Wire value `EdDSA`. */
+    AXIAM_MGMT_TOKEN_SIGNING_ALG_ES384, /**< Wire value `ES384`. */
+    AXIAM_MGMT_TOKEN_SIGNING_ALG_UNKNOWN, /**< A value this SDK's copy of the spec does not list. */
+} axiam_mgmt_token_signing_alg_t;
+
+/**
+ * Parse a wire value into an TokenSigningAlg.
+ *
+ * Returns 0 and yields `AXIAM_MGMT_TOKEN_SIGNING_ALG_UNKNOWN` for a value this SDK's copy
+ * of the spec does not list, rather than reporting a failure the caller would have to fail
+ * the whole record over (CONTRACT.md §27.11 rule 1). Returns -1 only for a NULL argument.
+ *
+ * It is never mapped to one of the KNOWN constants, which is the trap this used to avoid by
+ * failing: reading a new state as whichever constant happens to be first turns a new server
+ * state into a wrong one, and on this surface these values gate access. The unknown
+ * constant is appended LAST, so it is never the zero value a calloc'd struct starts at
+ * either.
+ */
+int axiam_mgmt_token_signing_alg_from_wire(const char *value, axiam_mgmt_token_signing_alg_t *out);
+
+/**
+ * The wire spelling of an TokenSigningAlg. Never NULL.
+ *
+ * `AXIAM_MGMT_TOKEN_SIGNING_ALG_UNKNOWN` spells as the empty string, which no server value
+ * is. It is never SENT: an operation whose body carries it -- a read-modify-write of a
+ * record holding a value this SDK does not know -- refuses it locally, before any request,
+ * with the validation error naming the member (CONTRACT.md §34.2 P12.2, contract 1.60).
+ */
+const char *axiam_mgmt_token_signing_alg_to_wire(axiam_mgmt_token_signing_alg_t value);
 
 /**
  * What to do with an AAGUID that has no MDS entry (i.e. FIDO Alliance has no metadata for
@@ -1940,7 +2020,10 @@ typedef struct axiam_mgmt_assign_role_to_group_request axiam_mgmt_assign_role_to
 typedef struct axiam_mgmt_assign_role_to_service_account_request axiam_mgmt_assign_role_to_service_account_request_t;
 typedef struct axiam_mgmt_assign_role_to_user_request axiam_mgmt_assign_role_to_user_request_t;
 typedef struct axiam_mgmt_attribute_mapping axiam_mgmt_attribute_mapping_t;
+typedef struct axiam_mgmt_audit_chain_head axiam_mgmt_audit_chain_head_t;
+typedef struct axiam_mgmt_audit_finding axiam_mgmt_audit_finding_t;
 typedef struct axiam_mgmt_audit_log_entry axiam_mgmt_audit_log_entry_t;
+typedef struct axiam_mgmt_audit_verification axiam_mgmt_audit_verification_t;
 typedef struct axiam_mgmt_bind_certificate axiam_mgmt_bind_certificate_t;
 typedef struct axiam_mgmt_ca_certificate axiam_mgmt_ca_certificate_t;
 typedef struct axiam_mgmt_certificate axiam_mgmt_certificate_t;
@@ -1983,6 +2066,7 @@ typedef struct axiam_mgmt_email_test_result axiam_mgmt_email_test_result_t;
 typedef struct axiam_mgmt_email_verification_policy axiam_mgmt_email_verification_policy_t;
 typedef struct axiam_mgmt_encrypt_request axiam_mgmt_encrypt_request_t;
 typedef struct axiam_mgmt_encrypted_export axiam_mgmt_encrypted_export_t;
+typedef struct axiam_mgmt_factor_proof axiam_mgmt_factor_proof_t;
 typedef struct axiam_mgmt_federation_config_response axiam_mgmt_federation_config_response_t;
 typedef struct axiam_mgmt_federation_link_invitation_response axiam_mgmt_federation_link_invitation_response_t;
 typedef struct axiam_mgmt_federation_link_response axiam_mgmt_federation_link_response_t;
@@ -2491,6 +2575,65 @@ struct axiam_mgmt_attribute_mapping {
 void axiam_mgmt_attribute_mapping_free(axiam_mgmt_attribute_mapping_t *value);
 
 /**
+ * The newest signed batch. To notice that the newest batches were removed, compare it with
+ * an earlier answer or with the server's log.
+ */
+struct axiam_mgmt_audit_chain_head {
+    /**
+     * Its SHA-256 digest, in hexadecimal.
+     */
+    char *digest;
+    /**
+     * Its number, counted from 0.
+     */
+    long sequence;
+    /**
+     * When it was signed.
+     */
+    char *signed_at;
+};
+
+/**
+ * Free a AuditChainHead and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_audit_chain_head_free(axiam_mgmt_audit_chain_head_t *value);
+
+/**
+ * One discrepancy. It names rows and batches by id and number only.
+ */
+struct axiam_mgmt_audit_finding {
+    /**
+     * What is wrong.
+     */
+    axiam_mgmt_audit_finding_kind_t kind;
+    /**
+     * The audit row, for a finding about a row. Optional.
+     */
+    char *row_id;
+    /**
+     * The number of the batch in its chain: the one that signed the row, or the one the
+     * finding is about. Optional.
+     */
+    long sequence;
+    int has_sequence; /**< 1 when `sequence` is set. */
+    /**
+     * The time of the row, or of the batch. Optional.
+     */
+    char *timestamp;
+};
+
+/**
+ * Free a AuditFinding and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_audit_finding_free(axiam_mgmt_audit_finding_t *value);
+
+/**
  * The `AuditLogEntry` schema from the server's OpenAPI document.
  */
 struct axiam_mgmt_audit_log_entry {
@@ -2555,6 +2698,59 @@ struct axiam_mgmt_audit_log_entry {
  * and there is never a question of which half you own.
  */
 void axiam_mgmt_audit_log_entry_free(axiam_mgmt_audit_log_entry_t *value);
+
+/**
+ * The result of comparing a part of the audit log with its signatures (TA-25).
+ * `axiam_core::audit_evidence` says what it proves and what not.
+ */
+struct axiam_mgmt_audit_verification {
+    /**
+     * Batches whose signature was checked and fits.
+     */
+    long batches_verified;
+    /**
+     * What is wrong. Empty: nothing, in the part that was looked at.
+     */
+    axiam_mgmt_audit_finding_t **findings;
+    size_t findings_count; /**< Entries in `findings`. */
+    /**
+     * The server's `head` field. Optional.
+     */
+    axiam_mgmt_audit_chain_head_t *head;
+    /**
+     * Where to go on: pass it as `cursor`, with the same range. Absent when the range is
+     * done. Optional.
+     */
+    char *next_cursor;
+    /**
+     * The time of the oldest of them. Optional.
+     */
+    char *oldest_pending_at;
+    /**
+     * Signed rows that retention deleted.
+     */
+    long rows_aged_out;
+    /**
+     * Rows not signed yet.
+     */
+    long rows_pending;
+    /**
+     * Rows that are what was signed.
+     */
+    long rows_verified;
+    /**
+     * Whether this server has a key and signs new rows.
+     */
+    int signing_enabled;
+};
+
+/**
+ * Free a AuditVerification and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_audit_verification_free(axiam_mgmt_audit_verification_t *value);
 
 /**
  * Request to bind a certificate to a service account.
@@ -2785,11 +2981,12 @@ void axiam_mgmt_certificate_free(axiam_mgmt_certificate_t *value);
  */
 struct axiam_mgmt_certificate_policy {
     /**
-     * The server's `default_cert_validity_days` field.
+     * Validity of a certificate whose request names none, held to the cap.
      */
     long default_cert_validity_days;
     /**
-     * The server's `max_cert_validity_days` field.
+     * The longest validity an issued certificate may have; it only lowers the deployment's
+     * ceiling.
      */
     long max_cert_validity_days;
     /**
@@ -3116,7 +3313,10 @@ struct axiam_mgmt_create_certificate_request {
      */
     char *issuer_ca_id;
     /**
-     * The server's `key_algorithm` field.
+     * `EcdsaP384` when omitted. `Ed25519` can still be chosen, but NIST disallows it for
+     * new signatures after 2027-12-31.
+     *
+     * This SDK always sends the value set here.
      */
     axiam_mgmt_key_algorithm_t key_algorithm;
     /**
@@ -3150,7 +3350,10 @@ struct axiam_mgmt_create_certificate_request {
      */
     char *user_id;
     /**
-     * Validity duration in days.
+     * Validity duration in days, at most the tenant's cap. Without it the tenant's
+     * `default_cert_validity_days` applies, held to that cap.
+     *
+     * This SDK always sends the value set here.
      */
     long validity_days;
 };
@@ -3227,6 +3430,18 @@ struct axiam_mgmt_create_federation_config_request {
      * OAuth2 client secret registered with the external IdP.
      */
     axiam_sensitive_t *client_secret;
+    /**
+     * SAML only: Assertion Consumer Service URLs outside AXIAM that the signed-in link
+     * (`/api/v1/federation/saml/authn-request`) may use, compared exactly. The server's own
+     * ACS URL needs no entry. Optional.
+     */
+    char **extra_acs_urls;
+    size_t extra_acs_urls_count; /**< Entries in `extra_acs_urls`. */
+    /**
+     * SAML only: the IdP's entity ID, which the `Issuer` of its responses has to equal.
+     * Omitted, it is taken from the metadata at the first sign-in. Optional.
+     */
+    char *idp_entity_id;
     /**
      * SAML only: the PEM certificate the IdP signs its metadata document with (#530). When
      * set, the metadata must carry one SHA-2 signature on its `EntityDescriptor` root that
@@ -3528,7 +3743,7 @@ struct axiam_mgmt_create_o_auth2_client_request {
     axiam_mgmt_authn_request_params_mode_t authn_request_params;
     int has_authn_request_params; /**< 1 when `authn_request_params` is set. */
     /**
-     * G-7 — CIBA Core §4: `PS256`, `ES256` or `EdDSA`. When set, every backchannel
+     * G-7 — CIBA Core §4: `PS256`, `ES256`, `EdDSA` or `ES384`. When set, every backchannel
      * authentication request must be a signed `request` JWT under this algorithm, verified
      * against `jwks` or `jwks_uri` (exactly one is required; an inline `jwks` must hold a
      * key of the algorithm). Required for a `fapi2` client holding the CIBA grant.
@@ -3606,6 +3821,14 @@ struct axiam_mgmt_create_o_auth2_client_request {
      */
     char **grant_types;
     size_t grant_types_count; /**< Entries in `grant_types`. */
+    /**
+     * #1109 — OIDC Dynamic Client Registration §2: the algorithm of this client's ID and
+     * logout tokens, `EdDSA` or `ES384`. `400` unless a key of this deployment signs it
+     * (`id_token_signing_alg_values_supported`). Omit for the deployment's own choice. When
+     * the deployment later stops signing it, the client's grants are refused with
+     * `unauthorized_client`. Optional.
+     */
+    char *id_token_signed_response_alg;
     /**
      * RFC 7591 §2 — the client's public key set, inline, for `private_key_jwt`. Exactly one
      * of `jwks` and `jwks_uri` may be set. Optional.
@@ -3709,7 +3932,7 @@ void axiam_mgmt_create_o_auth2_client_request_free(axiam_mgmt_create_o_auth2_cli
  */
 struct axiam_mgmt_create_permission_request {
     /**
-     * The server's `action` field.
+     * At most 256 bytes of UTF-8.
      */
     char *action;
     /**
@@ -3731,7 +3954,10 @@ void axiam_mgmt_create_permission_request_free(axiam_mgmt_create_permission_requ
  */
 struct axiam_mgmt_create_pgp_key_request {
     /**
-     * The server's `algorithm` field.
+     * `Rsa4096` when omitted. `Ed25519` can still be chosen, but NIST disallows it for new
+     * signatures after 2027-12-31.
+     *
+     * This SDK always sends the value set here.
      */
     axiam_mgmt_pgp_key_algorithm_t algorithm;
     /**
@@ -3894,7 +4120,9 @@ struct axiam_mgmt_create_role_request {
      */
     char *description;
     /**
-     * The server's `is_global` field.
+     * A global role applies to every resource, whatever resource its assignment names: in
+     * the tenant it is assigned in and, assigned in the organization scope, in every tenant
+     * of the organization that the assignment's `tenant_scope` admits.
      */
     int is_global;
     /**
@@ -4008,7 +4236,7 @@ struct axiam_mgmt_create_scope_request {
      */
     char *description;
     /**
-     * The server's `name` field.
+     * At most 256 bytes of UTF-8.
      */
     char *name;
 };
@@ -4491,14 +4719,13 @@ void axiam_mgmt_email_test_result_free(axiam_mgmt_email_test_result_t *value);
  */
 struct axiam_mgmt_email_verification_policy {
     /**
-     * Stored and returned by the settings API, but not read by the server: the deployment's
-     * `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS` applies.
+     * Hours an unverified account may still sign in with a password, never above the
+     * deployment's `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS`.
      */
     long email_verification_grace_period_hours;
     /**
-     * Stored and returned by the settings API, but not read by the server: password sign-in
-     * refuses an unverified account after the deployment's
-     * `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS`, whatever this says.
+     * Whether password sign-in refuses an unverified account once the grace period has
+     * passed.
      */
     int email_verification_required;
 };
@@ -4550,6 +4777,39 @@ struct axiam_mgmt_encrypted_export {
  * and there is never a question of which half you own.
  */
 void axiam_mgmt_encrypted_export_free(axiam_mgmt_encrypted_export_t *value);
+
+/**
+ * Proof of a second factor the account already has: either `totp_code`, or `state_token`
+ * and `response`.
+ *
+ * Every member is optional, so this is a SPARSE body (27.4 rule 5): a NULL pointer -- or a
+ * `has_` flag left 0 -- means the field is OMITTED from the request entirely, not sent as
+ * null. On a sparse update those say opposite things, and only omission means "leave it
+ * alone".
+ */
+struct axiam_mgmt_factor_proof {
+    /**
+     * The authenticator's answer to that challenge. Optional.
+     */
+    char *response;
+    /**
+     * The `state_token` of `POST /api/v1/auth/webauthn/step-up/start`. Optional.
+     */
+    axiam_sensitive_t *state_token;
+    /**
+     * A code of the account's authenticator app. Each works once, so the one used to sign
+     * in does not. Optional.
+     */
+    axiam_sensitive_t *totp_code;
+};
+
+/**
+ * Free a FactorProof and everything it owns. Safe to pass NULL.
+ *
+ * Frees the struct itself as well as its members, so it pairs with whatever allocated it
+ * and there is never a question of which half you own.
+ */
+void axiam_mgmt_factor_proof_free(axiam_mgmt_factor_proof_t *value);
 
 /**
  * Federation config response -- omits client_secret.
@@ -4614,6 +4874,16 @@ struct axiam_mgmt_federation_config_response {
      */
     int enabled;
     /**
+     * SAML only: whether a response with another issuer is refused. `false` for a provider
+     * from before 1.10.0 until it is turned on.
+     */
+    int enforce_idp_issuer;
+    /**
+     * SAML only: the ACS URLs outside AXIAM the signed-in link may use.
+     */
+    char **extra_acs_urls;
+    size_t extra_acs_urls_count; /**< Entries in `extra_acs_urls`. */
+    /**
      * Whether AXIAM ships this provider's own mark. When true the button uses it and
      * `button_icon` is refused; when false the button reads "Sign in with <provider>" and
      * may carry a custom icon.
@@ -4623,6 +4893,10 @@ struct axiam_mgmt_federation_config_response {
      * The server's `id` field.
      */
     char *id;
+    /**
+     * SAML only: the IdP's entity ID; `null` until the metadata was fetched. Optional.
+     */
+    char *idp_entity_id;
     /**
      * SAML only: the certificate the IdP's metadata must be signed with (#530); `null` when
      * the metadata is not signature-checked. Optional.
@@ -4673,6 +4947,15 @@ struct axiam_mgmt_federation_config_response {
      */
     char **scopes;
     size_t scopes_count; /**< Entries in `scopes`. */
+    /**
+     * Whether the provider returns the browser to the callback URL that providers from
+     * before 1.10.0 share, instead of to its own.
+     */
+    int shared_callback_url;
+    /**
+     * Whether `shared_callback_url` may be turned on.
+     */
+    int shared_callback_url_available;
     /**
      * The server's `tenant_id` field.
      */
@@ -5103,6 +5386,11 @@ struct axiam_mgmt_grant_scope_consent {
      */
     char *client_id;
     /**
+     * The RFC 8707 `resource` of the authorization request, if it names one. Recorded for a
+     * self-registered client only, whose consent covers that target and no other. Optional.
+     */
+    char *resource;
+    /**
      * The sensitive scopes being consented to. Order does not matter; the record is written
      * in the canonical order so that the same consent has one name.
      */
@@ -5292,7 +5580,8 @@ struct axiam_mgmt_issue_saml_idp_credential {
      */
     axiam_mgmt_saml_idp_slot_t slot;
     /**
-     * 1 to 730, default 365; never beyond the CA's own expiry. Optional.
+     * 1 to 730, default 365, both lowered by the tenant's certificate settings; never
+     * beyond the CA's own expiry. Optional.
      */
     long validity_days;
     int has_validity_days; /**< 1 when `validity_days` is set. */
@@ -5462,8 +5751,8 @@ void axiam_mgmt_mfa_method_response_free(axiam_mgmt_mfa_method_response_t *value
  */
 struct axiam_mgmt_mfa_policy {
     /**
-     * Stored and returned by the settings API, but not read by the server: the deployment's
-     * `AXIAM__AUTH__MFA_CHALLENGE_LIFETIME_SECS` applies.
+     * Lifetime of MFA and WebAuthn challenges, at least 60 seconds and never above the
+     * deployment's `AXIAM__AUTH__MFA_CHALLENGE_LIFETIME_SECS`.
      */
     long mfa_challenge_lifetime_secs;
     /**
@@ -5866,8 +6155,7 @@ void axiam_mgmt_network_segment_response_free(axiam_mgmt_network_segment_respons
  */
 struct axiam_mgmt_notification_policy {
     /**
-     * Stored and returned by the settings API, but not read by the server: the tenant's
-     * notification rules decide what is mailed.
+     * Whether the tenant's notification rules send mail.
      */
     int admin_notifications_enabled;
 };
@@ -6064,6 +6352,11 @@ struct axiam_mgmt_o_auth2_client_response {
      */
     char *id;
     /**
+     * The server's `id_token_signed_response_alg` field. Optional.
+     */
+    axiam_mgmt_token_signing_alg_t id_token_signed_response_alg;
+    int has_id_token_signed_response_alg; /**< 1 when `id_token_signed_response_alg` is set. */
+    /**
      * X5.1 — echoed so an operator can confirm which key source is registered. The document
      * itself is public key material, so returning it leaks nothing; a `jwks_uri` is
      * likewise public by construction. Optional.
@@ -6203,6 +6496,10 @@ struct axiam_mgmt_oidc_authorize_request {
      */
     axiam_sensitive_t *current_password;
     /**
+     * The server's `factor_proof` field. Optional.
+     */
+    axiam_mgmt_factor_proof_t *factor_proof;
+    /**
      * Nonce for replay protection (generated by the caller). Ignored: the server generates
      * and keeps its own.
      */
@@ -6258,6 +6555,11 @@ void axiam_mgmt_oidc_authorize_response_free(axiam_mgmt_oidc_authorize_response_
  */
 struct axiam_mgmt_oidc_callback_request {
     /**
+     * The provider id at the end of the callback path the browser came back to (T-65).
+     * Required when the provider has a callback URL of its own. Optional.
+     */
+    char *callback_config_id;
+    /**
      * Authorization code returned by the external IdP.
      */
     char *code;
@@ -6265,6 +6567,11 @@ struct axiam_mgmt_oidc_callback_request {
      * ID of the federation config used in the authorization request.
      */
     char *config_id;
+    /**
+     * The `iss` parameter of the provider's answer (RFC 9207), as received. Required when
+     * the provider announces that it sends it. Optional.
+     */
+    char *iss;
     /**
      * Client-supplied nonce (SECHRD-07/D-04: retained for backward compatibility with older
      * callers, but IGNORED for verification — `expected_nonce` always comes from the
@@ -7296,7 +7603,9 @@ struct axiam_mgmt_role {
      */
     char *id;
     /**
-     * Global roles grant permissions across all resources.
+     * A global role applies to every resource, whatever resource its assignment names: in
+     * the tenant it is assigned in and, assigned in the organization scope, in every tenant
+     * of the organization that the assignment's `tenant_scope` admits.
      */
     int is_global;
     /**
@@ -8666,13 +8975,12 @@ void axiam_mgmt_set_org_email_config_free(axiam_mgmt_set_org_email_config_t *val
  */
 struct axiam_mgmt_set_org_settings {
     /**
-     * Stored and returned by the settings API, but not read by the server: the deployment's
-     * `AXIAM__AUTH__ACCESS_TOKEN_LIFETIME_SECS` applies.
+     * Lifetime of new access tokens, at least 60 seconds and never above the deployment's
+     * `AXIAM__AUTH__ACCESS_TOKEN_LIFETIME_SECS`.
      */
     long access_token_lifetime_secs;
     /**
-     * Stored and returned by the settings API, but not read by the server: the tenant's
-     * notification rules decide what is mailed.
+     * Whether the tenant's notification rules send mail.
      */
     int admin_notifications_enabled;
     /**
@@ -8719,14 +9027,13 @@ struct axiam_mgmt_set_org_settings {
      */
     char *dynamic_registration;
     /**
-     * Stored and returned by the settings API, but not read by the server: the deployment's
-     * `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS` applies.
+     * Hours an unverified account may still sign in with a password, never above the
+     * deployment's `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS`.
      */
     long email_verification_grace_period_hours;
     /**
-     * Stored and returned by the settings API, but not read by the server: password sign-in
-     * refuses an unverified account after the deployment's
-     * `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS`, whatever this says.
+     * Whether password sign-in refuses an unverified account once the grace period has
+     * passed.
      */
     int email_verification_required;
     /**
@@ -8759,8 +9066,8 @@ struct axiam_mgmt_set_org_settings {
      */
     long max_lockout_duration_secs;
     /**
-     * Stored and returned by the settings API, but not read by the server: the deployment's
-     * `AXIAM__AUTH__MFA_CHALLENGE_LIFETIME_SECS` applies.
+     * Lifetime of MFA and WebAuthn challenges, at least 60 seconds and never above the
+     * deployment's `AXIAM__AUTH__MFA_CHALLENGE_LIFETIME_SECS`.
      */
     long mfa_challenge_lifetime_secs;
     /**
@@ -8797,8 +9104,8 @@ struct axiam_mgmt_set_org_settings {
     axiam_mgmt_refresh_reuse_response_t refresh_reuse_response;
     int has_refresh_reuse_response; /**< 1 when `refresh_reuse_response` is set. */
     /**
-     * Stored and returned by the settings API, but not read by the server: the deployment's
-     * `AXIAM__AUTH__REFRESH_TOKEN_LIFETIME_SECS` applies.
+     * Lifetime of new refresh tokens and sessions, at least 60 seconds and never above the
+     * deployment's `AXIAM__AUTH__REFRESH_TOKEN_LIFETIME_SECS`.
      */
     long refresh_token_lifetime_secs;
     /**
@@ -8913,7 +9220,9 @@ struct axiam_mgmt_sign_certificate_csr_request {
      */
     char *user_id;
     /**
-     * Validity duration in days.
+     * See [`CreateCertificateRequest::validity_days`].
+     *
+     * This SDK always sends the value set here.
      */
     long validity_days;
 };
@@ -9303,14 +9612,13 @@ void axiam_mgmt_tenant_free(axiam_mgmt_tenant_t *value);
  */
 struct axiam_mgmt_tenant_settings_override {
     /**
-     * Stored and returned by the settings API, but not read by the server: the deployment's
-     * `AXIAM__AUTH__ACCESS_TOKEN_LIFETIME_SECS` applies. Optional.
+     * Lifetime of new access tokens, at least 60 seconds and never above the deployment's
+     * `AXIAM__AUTH__ACCESS_TOKEN_LIFETIME_SECS`. Optional.
      */
     long access_token_lifetime_secs;
     int has_access_token_lifetime_secs; /**< 1 when `access_token_lifetime_secs` is set. */
     /**
-     * Stored and returned by the settings API, but not read by the server: the tenant's
-     * notification rules decide what is mailed. Optional.
+     * Whether the tenant's notification rules send mail. Optional.
      */
     int admin_notifications_enabled;
     int has_admin_notifications_enabled; /**< 1 when `admin_notifications_enabled` is set. */
@@ -9358,15 +9666,14 @@ struct axiam_mgmt_tenant_settings_override {
      */
     char *dynamic_registration;
     /**
-     * Stored and returned by the settings API, but not read by the server: the deployment's
-     * `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS` applies. Optional.
+     * Hours an unverified account may still sign in with a password, never above the
+     * deployment's `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS`. Optional.
      */
     long email_verification_grace_period_hours;
     int has_email_verification_grace_period_hours; /**< 1 when `email_verification_grace_period_hours` is set. */
     /**
-     * Stored and returned by the settings API, but not read by the server: password sign-in
-     * refuses an unverified account after the deployment's
-     * `AXIAM__AUTH__EMAIL_VERIFICATION_GRACE_PERIOD_HOURS`, whatever this says. Optional.
+     * Whether password sign-in refuses an unverified account once the grace period has
+     * passed. Optional.
      */
     int email_verification_required;
     int has_email_verification_required; /**< 1 when `email_verification_required` is set. */
@@ -9406,8 +9713,8 @@ struct axiam_mgmt_tenant_settings_override {
     long max_lockout_duration_secs;
     int has_max_lockout_duration_secs; /**< 1 when `max_lockout_duration_secs` is set. */
     /**
-     * Stored and returned by the settings API, but not read by the server: the deployment's
-     * `AXIAM__AUTH__MFA_CHALLENGE_LIFETIME_SECS` applies. Optional.
+     * Lifetime of MFA and WebAuthn challenges, at least 60 seconds and never above the
+     * deployment's `AXIAM__AUTH__MFA_CHALLENGE_LIFETIME_SECS`. Optional.
      */
     long mfa_challenge_lifetime_secs;
     int has_mfa_challenge_lifetime_secs; /**< 1 when `mfa_challenge_lifetime_secs` is set. */
@@ -9444,8 +9751,8 @@ struct axiam_mgmt_tenant_settings_override {
     axiam_mgmt_refresh_reuse_response_t refresh_reuse_response;
     int has_refresh_reuse_response; /**< 1 when `refresh_reuse_response` is set. */
     /**
-     * Stored and returned by the settings API, but not read by the server: the deployment's
-     * `AXIAM__AUTH__REFRESH_TOKEN_LIFETIME_SECS` applies. Optional.
+     * Lifetime of new refresh tokens and sessions, at least 60 seconds and never above the
+     * deployment's `AXIAM__AUTH__REFRESH_TOKEN_LIFETIME_SECS`. Optional.
      */
     long refresh_token_lifetime_secs;
     int has_refresh_token_lifetime_secs; /**< 1 when `refresh_token_lifetime_secs` is set. */
@@ -9630,13 +9937,13 @@ void axiam_mgmt_token_exchange_trust_response_free(axiam_mgmt_token_exchange_tru
  */
 struct axiam_mgmt_token_policy {
     /**
-     * Stored and returned by the settings API, but not read by the server: the deployment's
-     * `AXIAM__AUTH__ACCESS_TOKEN_LIFETIME_SECS` applies.
+     * Lifetime of new access tokens, at least 60 seconds and never above the deployment's
+     * `AXIAM__AUTH__ACCESS_TOKEN_LIFETIME_SECS`.
      */
     long access_token_lifetime_secs;
     /**
-     * Stored and returned by the settings API, but not read by the server: the deployment's
-     * `AXIAM__AUTH__REFRESH_TOKEN_LIFETIME_SECS` applies.
+     * Lifetime of new refresh tokens and sessions, at least 60 seconds and never above the
+     * deployment's `AXIAM__AUTH__REFRESH_TOKEN_LIFETIME_SECS`.
      */
     long refresh_token_lifetime_secs;
 };
@@ -9910,6 +10217,23 @@ struct axiam_mgmt_update_federation_config_request {
     int enabled;
     int has_enabled; /**< 1 when `enabled` is set. */
     /**
+     * SAML only: `true` refuses responses with another issuer than `idp_entity_id`, for a
+     * provider from before 1.10.0. It cannot be turned off again. Optional.
+     */
+    int enforce_idp_issuer;
+    int has_enforce_idp_issuer; /**< 1 when `enforce_idp_issuer` is set. */
+    /**
+     * SAML only: replaces the extra ACS URLs; see the create request. Optional.
+     */
+    char **extra_acs_urls;
+    size_t extra_acs_urls_count; /**< Entries in `extra_acs_urls`. */
+    /**
+     * SAML only: the IdP's entity ID. Explicit `null` clears it, and the next fetch of the
+     * metadata fills it again; omitted leaves it. A change is audited
+     * (`federation.identity_source_changed`). Optional.
+     */
+    char *idp_entity_id;
+    /**
      * SAML only: the IdP metadata signing certificate (#530). Explicit `null` clears it;
      * omitted leaves it. Clearing it is audited
      * (`federation.metadata_signing_cert_cleared`), and so is replacing it with a different
@@ -9981,6 +10305,14 @@ struct axiam_mgmt_update_federation_config_request {
      */
     char **scopes;
     size_t scopes_count; /**< Entries in `scopes`. */
+    /**
+     * Migration flag for a provider from before 1.10.0: `true` keeps the callback URL such
+     * providers share, `false` moves this one to its own, which has to be registered at the
+     * provider first. `true` is refused for a provider created since. A change is audited
+     * (`federation.shared_callback_url_changed`). Optional.
+     */
+    int shared_callback_url;
+    int has_shared_callback_url; /**< 1 when `shared_callback_url` is set. */
     /**
      * OAuth2-variant token endpoint. Explicit `null` clears it. Optional.
      */
@@ -10162,6 +10494,10 @@ struct axiam_mgmt_update_o_auth2_client_request {
     char **grant_types;
     size_t grant_types_count; /**< Entries in `grant_types`. */
     /**
+     * #1109 — see the create DTO. `""` clears. Optional.
+     */
+    char *id_token_signed_response_alg;
+    /**
      * X5.1 — see the create DTO. `Some("")` clears, so a client can be migrated from an
      * inline key set to a published one. Optional.
      */
@@ -10279,7 +10615,7 @@ void axiam_mgmt_update_organization_request_free(axiam_mgmt_update_organization_
  */
 struct axiam_mgmt_update_permission_request {
     /**
-     * The server's `action` field. Optional.
+     * At most 256 bytes of UTF-8. Optional.
      */
     char *action;
     /**
@@ -10402,7 +10738,8 @@ struct axiam_mgmt_update_role {
      */
     char *description;
     /**
-     * The server's `is_global` field. Optional.
+     * Whether the role is global: see [`Role::is_global`]. It reaches every tenant of the
+     * organization when assigned in the organization scope. Optional.
      */
     int is_global;
     int has_is_global; /**< 1 when `is_global` is set. */
@@ -10434,7 +10771,7 @@ struct axiam_mgmt_update_scope_request {
      */
     char *description;
     /**
-     * The server's `name` field. Optional.
+     * At most 256 bytes of UTF-8. Optional.
      */
     char *name;
 };

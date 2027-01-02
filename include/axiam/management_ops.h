@@ -4118,6 +4118,36 @@ axiam_error_kind_t axiam_audit_list_system(axiam_client_t *c, const char *actor_
  */
 axiam_error_kind_t axiam_audit_list_system_all(axiam_client_t *c, const char *actor_id, const char *action, const char *outcome, const char *resource_id, const char *from, const char *to, const axiam_mgmt_page_req_t *page, axiam_mgmt_audit_log_entry_page_t **out, axiam_error_t *err);
 
+/**
+ * `GET /api/v1/audit-logs/verify`
+ *
+ * `GET /api/v1/audit-logs/verify`.
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param from The `from` query parameter, or NULL to omit it.
+ * @param to The `to` query parameter, or NULL to omit it.
+ * @param cursor The `cursor` query parameter, or NULL to omit it.
+ * @param out Receives the object on success; free with axiam_mgmt_audit_verification_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_audit_verify(axiam_client_t *c, const char *from, const char *to, const char *cursor, axiam_mgmt_audit_verification_t **out, axiam_error_t *err);
+
+/**
+ * `GET /api/v1/audit-logs/system/verify`
+ *
+ * `GET /api/v1/audit-logs/system/verify`.
+ *
+ * @param c The client. Must have an active session (27.4 rule 1).
+ * @param from The `from` query parameter, or NULL to omit it.
+ * @param to The `to` query parameter, or NULL to omit it.
+ * @param cursor The `cursor` query parameter, or NULL to omit it.
+ * @param out Receives the object on success; free with axiam_mgmt_audit_verification_free(). Set to NULL on failure.
+ * @param err Filled on failure; may be NULL.
+ * @return AXIAM_OK on success, or the failing kind.
+ */
+axiam_error_kind_t axiam_audit_verify_system(axiam_client_t *c, const char *from, const char *to, const char *cursor, axiam_mgmt_audit_verification_t **out, axiam_error_t *err);
+
 /* ============================================================================ */
 /*
  * privacy -- GDPR self-service: the authenticated account's own export and erasure. Scoped

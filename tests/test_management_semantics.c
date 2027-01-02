@@ -1,7 +1,7 @@
 /*
  * The CONTRACT.md §27.9 required-test list, hand-written.
  *
- * The generated suite next door asserts that all 216 operations reach the right route.
+ * The generated suite next door asserts that all 218 operations reach the right route.
  * These assert the RULES -- the behaviours §27.4 specifies that hold across the whole
  * surface and that no per-operation test would catch.
  */
@@ -993,19 +993,19 @@ static void test_a_non_json_body_is_a_network_error(void) {
     axiam_client_free(c);
 }
 
-/* A path parameter is URL-encoded: an identifier is caller-supplied, and a raw '/' in
- * one would silently retarget the request at a different route. */
-static void test_a_path_parameter_is_url_encoded(void) {
+/* §27.4 rule 2 (contract 1.77): an id that is not a UUID gets no request at all, so a raw '/'
+ * cannot retarget one. */
+static void test_a_path_parameter_that_is_not_a_uuid_is_refused(void) {
     mgmt_mount(200, ROLE_JSON);
     axiam_client_t *c = mgmt_signed_in_client();
     axiam_error_t err;
     axiam_mgmt_role_t *out = NULL;
+    int before = mgmt_request_count();
 
-    axiam_roles_get(c, "a/b", &out, &err);
+    TEST_ASSERT_EQUAL_INT(AXIAM_ERR_NETWORK, axiam_roles_get(c, "a/b", &out, &err));
 
-    TEST_ASSERT_NULL(strstr(mgmt_last_path(), "roles/a/b"));
-    TEST_ASSERT_NOT_NULL(strstr(mgmt_last_path(), "a%2Fb"));
-    axiam_mgmt_role_free(out);
+    TEST_ASSERT_EQUAL_INT(before, mgmt_request_count());
+    TEST_ASSERT_NULL(out);
     axiam_client_free(c);
 }
 
@@ -1200,7 +1200,7 @@ int main(void) {
     RUN_TEST(test_a_secret_reaches_the_wire_unredacted);
     RUN_TEST(test_the_same_secret_is_redacted_in_an_ordinary_rendering);
     RUN_TEST(test_a_non_json_body_is_a_network_error);
-    RUN_TEST(test_a_path_parameter_is_url_encoded);
+    RUN_TEST(test_a_path_parameter_that_is_not_a_uuid_is_refused);
     RUN_TEST(test_an_unknown_enum_value_decodes_without_becoming_a_known_one);
     RUN_TEST(test_export_operations_ask_for_the_export_size_bound);
     RUN_TEST(test_a_capped_download_export_is_sent_once_and_reported_as_the_size_cap);

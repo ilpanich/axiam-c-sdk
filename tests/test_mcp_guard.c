@@ -38,7 +38,7 @@
     "Bearer error=\"insufficient_scope\", scope=\"mcp:tools\", resource_metadata=\"" \
     METADATA_URL "\""
 #define ACTION "mcp:invoke"
-#define RESOURCE_ID "tool-1"
+#define RESOURCE_ID "7d9f3c2b-0d4e-4f5a-8b6c-7d8e9f0a1b2c"
 
 typedef struct {
     const char *jwks_body;

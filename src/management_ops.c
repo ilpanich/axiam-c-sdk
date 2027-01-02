@@ -39,8 +39,14 @@ cJSON *axiam_mgmt_assign_role_to_user_request_build(const axiam_mgmt_assign_role
 axiam_mgmt_attribute_mapping_t *axiam_mgmt_attribute_mapping_parse(const cJSON *src);
 cJSON *axiam_mgmt_attribute_mapping_build(const axiam_mgmt_attribute_mapping_t *value);
 const char *axiam_mgmt_attribute_mapping_unsendable(const axiam_mgmt_attribute_mapping_t *value);
+axiam_mgmt_audit_chain_head_t *axiam_mgmt_audit_chain_head_parse(const cJSON *src);
+cJSON *axiam_mgmt_audit_chain_head_build(const axiam_mgmt_audit_chain_head_t *value);
+axiam_mgmt_audit_finding_t *axiam_mgmt_audit_finding_parse(const cJSON *src);
+cJSON *axiam_mgmt_audit_finding_build(const axiam_mgmt_audit_finding_t *value);
 axiam_mgmt_audit_log_entry_t *axiam_mgmt_audit_log_entry_parse(const cJSON *src);
 cJSON *axiam_mgmt_audit_log_entry_build(const axiam_mgmt_audit_log_entry_t *value);
+axiam_mgmt_audit_verification_t *axiam_mgmt_audit_verification_parse(const cJSON *src);
+cJSON *axiam_mgmt_audit_verification_build(const axiam_mgmt_audit_verification_t *value);
 axiam_mgmt_bind_certificate_t *axiam_mgmt_bind_certificate_parse(const cJSON *src);
 cJSON *axiam_mgmt_bind_certificate_build(const axiam_mgmt_bind_certificate_t *value);
 axiam_mgmt_ca_certificate_t *axiam_mgmt_ca_certificate_parse(const cJSON *src);
@@ -133,6 +139,8 @@ axiam_mgmt_encrypt_request_t *axiam_mgmt_encrypt_request_parse(const cJSON *src)
 cJSON *axiam_mgmt_encrypt_request_build(const axiam_mgmt_encrypt_request_t *value);
 axiam_mgmt_encrypted_export_t *axiam_mgmt_encrypted_export_parse(const cJSON *src);
 cJSON *axiam_mgmt_encrypted_export_build(const axiam_mgmt_encrypted_export_t *value);
+axiam_mgmt_factor_proof_t *axiam_mgmt_factor_proof_parse(const cJSON *src);
+cJSON *axiam_mgmt_factor_proof_build(const axiam_mgmt_factor_proof_t *value);
 axiam_mgmt_federation_config_response_t *axiam_mgmt_federation_config_response_parse(const cJSON *src);
 cJSON *axiam_mgmt_federation_config_response_build(const axiam_mgmt_federation_config_response_t *value);
 axiam_mgmt_federation_link_invitation_response_t *axiam_mgmt_federation_link_invitation_response_parse(const cJSON *src);
@@ -503,8 +511,9 @@ axiam_error_kind_t axiam_organizations_get(axiam_client_t *c, const axiam_mgmt_c
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("organizations.get", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}", path_names, path_values, 1);
@@ -519,8 +528,8 @@ axiam_error_kind_t axiam_organizations_get(axiam_client_t *c, const axiam_mgmt_c
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "organizations.get", "GET", "/api/v1/organizations/{org_id}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "organizations.get", "GET", "/api/v1/organizations/{org_id}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -540,8 +549,9 @@ axiam_error_kind_t axiam_organizations_update(axiam_client_t *c, const axiam_mgm
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("organizations.update", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}", path_names, path_values, 1);
@@ -556,8 +566,8 @@ axiam_error_kind_t axiam_organizations_update(axiam_client_t *c, const axiam_mgm
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_update_organization_request_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "organizations.update", "PUT", "/api/v1/organizations/{org_id}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "organizations.update", "PUT", "/api/v1/organizations/{org_id}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -577,8 +587,9 @@ axiam_error_kind_t axiam_tenants_list(axiam_client_t *c, const axiam_mgmt_call_s
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("tenants.list", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/tenants", path_names, path_values, 1);
@@ -606,8 +617,8 @@ axiam_error_kind_t axiam_tenants_list(axiam_client_t *c, const axiam_mgmt_call_s
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "tenants.list", "GET", "/api/v1/organizations/{org_id}/tenants", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "tenants.list", "GET", "/api/v1/organizations/{org_id}/tenants", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -687,8 +698,9 @@ axiam_error_kind_t axiam_tenants_create(axiam_client_t *c, const axiam_mgmt_call
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("tenants.create", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/tenants", path_names, path_values, 1);
@@ -703,8 +715,8 @@ axiam_error_kind_t axiam_tenants_create(axiam_client_t *c, const axiam_mgmt_call
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_create_tenant_request_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "tenants.create", "POST", "/api/v1/organizations/{org_id}/tenants", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "tenants.create", "POST", "/api/v1/organizations/{org_id}/tenants", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -724,8 +736,9 @@ axiam_error_kind_t axiam_tenants_get(axiam_client_t *c, const axiam_mgmt_call_sc
     if (out) *out = NULL;
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
     if (axiam_mgmt_refuse_segment("tenants.get", path_names, path_values, 2, err))
@@ -742,8 +755,8 @@ axiam_error_kind_t axiam_tenants_get(axiam_client_t *c, const axiam_mgmt_call_sc
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "tenants.get", "GET", "/api/v1/organizations/{org_id}/tenants/{tenant_id}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "tenants.get", "GET", "/api/v1/organizations/{org_id}/tenants/{tenant_id}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -769,8 +782,9 @@ axiam_error_kind_t axiam_tenants_update(axiam_client_t *c, const axiam_mgmt_call
     }
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
     if (axiam_mgmt_refuse_segment("tenants.update", path_names, path_values, 2, err))
@@ -787,8 +801,8 @@ axiam_error_kind_t axiam_tenants_update(axiam_client_t *c, const axiam_mgmt_call
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_update_tenant_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "tenants.update", "PUT", "/api/v1/organizations/{org_id}/tenants/{tenant_id}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "tenants.update", "PUT", "/api/v1/organizations/{org_id}/tenants/{tenant_id}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -807,8 +821,9 @@ axiam_error_kind_t axiam_tenants_update(axiam_client_t *c, const axiam_mgmt_call
 axiam_error_kind_t axiam_tenants_delete(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *tenant_id, axiam_error_t *err) {
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
     if (axiam_mgmt_refuse_segment("tenants.delete", path_names, path_values, 2, err))
@@ -825,8 +840,8 @@ axiam_error_kind_t axiam_tenants_delete(axiam_client_t *c, const axiam_mgmt_call
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "tenants.delete", "DELETE", "/api/v1/organizations/{org_id}/tenants/{tenant_id}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "tenants.delete", "DELETE", "/api/v1/organizations/{org_id}/tenants/{tenant_id}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -843,8 +858,9 @@ axiam_error_kind_t axiam_tenants_export_audit(axiam_client_t *c, const axiam_mgm
     }
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
     if (axiam_mgmt_refuse_segment("tenants.export_audit", path_names, path_values, 2, err))
@@ -860,7 +876,7 @@ axiam_error_kind_t axiam_tenants_export_audit(axiam_client_t *c, const axiam_mgm
         return AXIAM_ERR_NETWORK;
     }
     axiam_error_kind_t rc = axiam_mgmt_send_bytes(
-        c, "tenants.export_audit", "POST", "/api/v1/organizations/{org_id}/tenants/{tenant_id}/audit-export", path, out, err);
+        c, &ids, "tenants.export_audit", "POST", "/api/v1/organizations/{org_id}/tenants/{tenant_id}/audit-export", path, out, err);
     free(path);
     return rc;
 }
@@ -3925,8 +3941,9 @@ axiam_error_kind_t axiam_ca_certificates_list(axiam_client_t *c, const axiam_mgm
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("ca_certificates.list", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/ca-certificates", path_names, path_values, 1);
@@ -3954,8 +3971,8 @@ axiam_error_kind_t axiam_ca_certificates_list(axiam_client_t *c, const axiam_mgm
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ca_certificates.list", "GET", "/api/v1/organizations/{org_id}/ca-certificates", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ca_certificates.list", "GET", "/api/v1/organizations/{org_id}/ca-certificates", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -4041,8 +4058,9 @@ axiam_error_kind_t axiam_ca_certificates_generate(axiam_client_t *c, const axiam
     }
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("ca_certificates.generate", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/ca-certificates", path_names, path_values, 1);
@@ -4057,8 +4075,8 @@ axiam_error_kind_t axiam_ca_certificates_generate(axiam_client_t *c, const axiam
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_create_ca_certificate_request_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ca_certificates.generate", "POST", "/api/v1/organizations/{org_id}/ca-certificates", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ca_certificates.generate", "POST", "/api/v1/organizations/{org_id}/ca-certificates", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -4078,8 +4096,9 @@ axiam_error_kind_t axiam_ca_certificates_import_ca(axiam_client_t *c, const axia
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("ca_certificates.import_ca", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/ca-certificates/import", path_names, path_values, 1);
@@ -4094,8 +4113,8 @@ axiam_error_kind_t axiam_ca_certificates_import_ca(axiam_client_t *c, const axia
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_import_ca_certificate_request_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ca_certificates.import_ca", "POST", "/api/v1/organizations/{org_id}/ca-certificates/import", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ca_certificates.import_ca", "POST", "/api/v1/organizations/{org_id}/ca-certificates/import", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -4115,8 +4134,9 @@ axiam_error_kind_t axiam_ca_certificates_get(axiam_client_t *c, const axiam_mgmt
     if (out) *out = NULL;
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "id";
     path_values[1] = id;
     if (axiam_mgmt_refuse_segment("ca_certificates.get", path_names, path_values, 2, err))
@@ -4133,8 +4153,8 @@ axiam_error_kind_t axiam_ca_certificates_get(axiam_client_t *c, const axiam_mgmt
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ca_certificates.get", "GET", "/api/v1/organizations/{org_id}/ca-certificates/{id}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ca_certificates.get", "GET", "/api/v1/organizations/{org_id}/ca-certificates/{id}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -4153,8 +4173,9 @@ axiam_error_kind_t axiam_ca_certificates_get(axiam_client_t *c, const axiam_mgmt
 axiam_error_kind_t axiam_ca_certificates_revoke(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *id, axiam_error_t *err) {
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "id";
     path_values[1] = id;
     if (axiam_mgmt_refuse_segment("ca_certificates.revoke", path_names, path_values, 2, err))
@@ -4171,8 +4192,8 @@ axiam_error_kind_t axiam_ca_certificates_revoke(axiam_client_t *c, const axiam_m
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ca_certificates.revoke", "POST", "/api/v1/organizations/{org_id}/ca-certificates/{id}/revoke", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ca_certificates.revoke", "POST", "/api/v1/organizations/{org_id}/ca-certificates/{id}/revoke", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -4185,8 +4206,9 @@ axiam_error_kind_t axiam_ca_certificates_migrate_custody(axiam_client_t *c, cons
     if (out) *out = NULL;
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "id";
     path_values[1] = id;
     if (axiam_mgmt_refuse_segment("ca_certificates.migrate_custody", path_names, path_values, 2, err))
@@ -4203,8 +4225,8 @@ axiam_error_kind_t axiam_ca_certificates_migrate_custody(axiam_client_t *c, cons
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ca_certificates.migrate_custody", "POST", "/api/v1/organizations/{org_id}/ca-certificates/{id}/migrate-custody", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ca_certificates.migrate_custody", "POST", "/api/v1/organizations/{org_id}/ca-certificates/{id}/migrate-custody", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -4224,8 +4246,9 @@ axiam_error_kind_t axiam_ca_certificates_set_mtls_trust_anchor(axiam_client_t *c
     if (out) *out = NULL;
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "id";
     path_values[1] = id;
     if (axiam_mgmt_refuse_segment("ca_certificates.set_mtls_trust_anchor", path_names, path_values, 2, err))
@@ -4242,8 +4265,8 @@ axiam_error_kind_t axiam_ca_certificates_set_mtls_trust_anchor(axiam_client_t *c
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_set_mtls_trust_anchor_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ca_certificates.set_mtls_trust_anchor", "PUT", "/api/v1/organizations/{org_id}/ca-certificates/{id}/mtls-trust-anchor", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ca_certificates.set_mtls_trust_anchor", "PUT", "/api/v1/organizations/{org_id}/ca-certificates/{id}/mtls-trust-anchor", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -4263,8 +4286,9 @@ axiam_error_kind_t axiam_ca_certificates_list_signing_cas(axiam_client_t *c, con
     if (out) *out = NULL;
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
     if (axiam_mgmt_refuse_segment("ca_certificates.list_signing_cas", path_names, path_values, 2, err))
@@ -4294,8 +4318,8 @@ axiam_error_kind_t axiam_ca_certificates_list_signing_cas(axiam_client_t *c, con
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ca_certificates.list_signing_cas", "GET", "/api/v1/organizations/{org_id}/tenants/{tenant_id}/signing-cas", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ca_certificates.list_signing_cas", "GET", "/api/v1/organizations/{org_id}/tenants/{tenant_id}/signing-cas", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -4381,8 +4405,9 @@ axiam_error_kind_t axiam_ca_certificates_generate_signing_ca(axiam_client_t *c, 
     }
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
     if (axiam_mgmt_refuse_segment("ca_certificates.generate_signing_ca", path_names, path_values, 2, err))
@@ -4399,8 +4424,8 @@ axiam_error_kind_t axiam_ca_certificates_generate_signing_ca(axiam_client_t *c, 
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_create_intermediate_ca_request_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ca_certificates.generate_signing_ca", "POST", "/api/v1/organizations/{org_id}/tenants/{tenant_id}/signing-cas", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ca_certificates.generate_signing_ca", "POST", "/api/v1/organizations/{org_id}/tenants/{tenant_id}/signing-cas", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -4420,8 +4445,9 @@ axiam_error_kind_t axiam_ca_certificates_sign_signing_ca_csr(axiam_client_t *c, 
     if (out) *out = NULL;
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "tenant_id";
     path_values[1] = tenant_id;
     if (axiam_mgmt_refuse_segment("ca_certificates.sign_signing_ca_csr", path_names, path_values, 2, err))
@@ -4438,8 +4464,8 @@ axiam_error_kind_t axiam_ca_certificates_sign_signing_ca_csr(axiam_client_t *c, 
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_sign_intermediate_csr_request_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ca_certificates.sign_signing_ca_csr", "POST", "/api/v1/organizations/{org_id}/tenants/{tenant_id}/signing-cas/sign-csr", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ca_certificates.sign_signing_ca_csr", "POST", "/api/v1/organizations/{org_id}/tenants/{tenant_id}/signing-cas/sign-csr", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -5762,8 +5788,9 @@ axiam_error_kind_t axiam_email_config_get_org(axiam_client_t *c, const axiam_mgm
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("email_config.get_org", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-config", path_names, path_values, 1);
@@ -5778,8 +5805,8 @@ axiam_error_kind_t axiam_email_config_get_org(axiam_client_t *c, const axiam_mgm
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "email_config.get_org", "GET", "/api/v1/organizations/{org_id}/email-config", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "email_config.get_org", "GET", "/api/v1/organizations/{org_id}/email-config", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -5799,8 +5826,9 @@ axiam_error_kind_t axiam_email_config_set_org(axiam_client_t *c, const axiam_mgm
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("email_config.set_org", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-config", path_names, path_values, 1);
@@ -5815,8 +5843,8 @@ axiam_error_kind_t axiam_email_config_set_org(axiam_client_t *c, const axiam_mgm
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_set_org_email_config_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "email_config.set_org", "PUT", "/api/v1/organizations/{org_id}/email-config", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "email_config.set_org", "PUT", "/api/v1/organizations/{org_id}/email-config", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -5835,8 +5863,9 @@ axiam_error_kind_t axiam_email_config_set_org(axiam_client_t *c, const axiam_mgm
 axiam_error_kind_t axiam_email_config_delete_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, axiam_error_t *err) {
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("email_config.delete_org", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-config", path_names, path_values, 1);
@@ -5851,8 +5880,8 @@ axiam_error_kind_t axiam_email_config_delete_org(axiam_client_t *c, const axiam_
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "email_config.delete_org", "DELETE", "/api/v1/organizations/{org_id}/email-config", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "email_config.delete_org", "DELETE", "/api/v1/organizations/{org_id}/email-config", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -5865,8 +5894,9 @@ axiam_error_kind_t axiam_email_config_test_org(axiam_client_t *c, const axiam_mg
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("email_config.test_org", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-config/test", path_names, path_values, 1);
@@ -5881,8 +5911,8 @@ axiam_error_kind_t axiam_email_config_test_org(axiam_client_t *c, const axiam_mg
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "email_config.test_org", "POST", "/api/v1/organizations/{org_id}/email-config/test", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "email_config.test_org", "POST", "/api/v1/organizations/{org_id}/email-config/test", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -5902,8 +5932,9 @@ axiam_error_kind_t axiam_email_config_get_tenant(axiam_client_t *c, const axiam_
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("email_config.get_tenant", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-config", path_names, path_values, 1);
@@ -5918,8 +5949,8 @@ axiam_error_kind_t axiam_email_config_get_tenant(axiam_client_t *c, const axiam_
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "email_config.get_tenant", "GET", "/api/v1/tenants/{tenant_id}/email-config", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "email_config.get_tenant", "GET", "/api/v1/tenants/{tenant_id}/email-config", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -5939,8 +5970,9 @@ axiam_error_kind_t axiam_email_config_set_tenant(axiam_client_t *c, const axiam_
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("email_config.set_tenant", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-config", path_names, path_values, 1);
@@ -5955,8 +5987,8 @@ axiam_error_kind_t axiam_email_config_set_tenant(axiam_client_t *c, const axiam_
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_email_config_override_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "email_config.set_tenant", "PUT", "/api/v1/tenants/{tenant_id}/email-config", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "email_config.set_tenant", "PUT", "/api/v1/tenants/{tenant_id}/email-config", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -5975,8 +6007,9 @@ axiam_error_kind_t axiam_email_config_set_tenant(axiam_client_t *c, const axiam_
 axiam_error_kind_t axiam_email_config_delete_tenant(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, axiam_error_t *err) {
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("email_config.delete_tenant", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-config", path_names, path_values, 1);
@@ -5991,8 +6024,8 @@ axiam_error_kind_t axiam_email_config_delete_tenant(axiam_client_t *c, const axi
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "email_config.delete_tenant", "DELETE", "/api/v1/tenants/{tenant_id}/email-config", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "email_config.delete_tenant", "DELETE", "/api/v1/tenants/{tenant_id}/email-config", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6005,8 +6038,9 @@ axiam_error_kind_t axiam_email_config_test_tenant(axiam_client_t *c, const axiam
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("email_config.test_tenant", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/email-config/test", path_names, path_values, 1);
@@ -6021,8 +6055,8 @@ axiam_error_kind_t axiam_email_config_test_tenant(axiam_client_t *c, const axiam
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "email_config.test_tenant", "POST", "/api/v1/tenants/{tenant_id}/email-config/test", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "email_config.test_tenant", "POST", "/api/v1/tenants/{tenant_id}/email-config/test", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6042,8 +6076,9 @@ axiam_error_kind_t axiam_email_templates_list_org(axiam_client_t *c, const axiam
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("email_templates.list_org", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/email-templates", path_names, path_values, 1);
@@ -6058,8 +6093,8 @@ axiam_error_kind_t axiam_email_templates_list_org(axiam_client_t *c, const axiam
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "email_templates.list_org", "GET", "/api/v1/organizations/{org_id}/email-templates", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "email_templates.list_org", "GET", "/api/v1/organizations/{org_id}/email-templates", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6084,8 +6119,9 @@ axiam_error_kind_t axiam_email_templates_get_org(axiam_client_t *c, const axiam_
     if (out) *out = NULL;
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "kind";
     path_values[1] = kind;
     if (axiam_mgmt_refuse_segment("email_templates.get_org", path_names, path_values, 2, err))
@@ -6102,8 +6138,8 @@ axiam_error_kind_t axiam_email_templates_get_org(axiam_client_t *c, const axiam_
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "email_templates.get_org", "GET", "/api/v1/organizations/{org_id}/email-templates/{kind}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "email_templates.get_org", "GET", "/api/v1/organizations/{org_id}/email-templates/{kind}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6142,8 +6178,9 @@ axiam_error_kind_t axiam_email_templates_set_org(axiam_client_t *c, const axiam_
     }
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "kind";
     path_values[1] = kind;
     if (axiam_mgmt_refuse_segment("email_templates.set_org", path_names, path_values, 2, err))
@@ -6160,8 +6197,8 @@ axiam_error_kind_t axiam_email_templates_set_org(axiam_client_t *c, const axiam_
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_set_email_template_request_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "email_templates.set_org", "PUT", "/api/v1/organizations/{org_id}/email-templates/{kind}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "email_templates.set_org", "PUT", "/api/v1/organizations/{org_id}/email-templates/{kind}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6180,8 +6217,9 @@ axiam_error_kind_t axiam_email_templates_set_org(axiam_client_t *c, const axiam_
 axiam_error_kind_t axiam_email_templates_delete_org(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *kind, axiam_error_t *err) {
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     path_names[1] = "kind";
     path_values[1] = kind;
     if (axiam_mgmt_refuse_segment("email_templates.delete_org", path_names, path_values, 2, err))
@@ -6198,8 +6236,8 @@ axiam_error_kind_t axiam_email_templates_delete_org(axiam_client_t *c, const axi
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "email_templates.delete_org", "DELETE", "/api/v1/organizations/{org_id}/email-templates/{kind}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "email_templates.delete_org", "DELETE", "/api/v1/organizations/{org_id}/email-templates/{kind}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6362,8 +6400,9 @@ axiam_error_kind_t axiam_directory_get(axiam_client_t *c, const axiam_mgmt_call_
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("directory.get", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/directory", path_names, path_values, 1);
@@ -6378,8 +6417,8 @@ axiam_error_kind_t axiam_directory_get(axiam_client_t *c, const axiam_mgmt_call_
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "directory.get", "GET", "/api/v1/tenants/{tenant_id}/directory", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "directory.get", "GET", "/api/v1/tenants/{tenant_id}/directory", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6429,8 +6468,9 @@ axiam_error_kind_t axiam_directory_set(axiam_client_t *c, const axiam_mgmt_call_
     }
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("directory.set", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/directory", path_names, path_values, 1);
@@ -6445,8 +6485,8 @@ axiam_error_kind_t axiam_directory_set(axiam_client_t *c, const axiam_mgmt_call_
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_set_directory_config_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "directory.set", "PUT", "/api/v1/tenants/{tenant_id}/directory", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "directory.set", "PUT", "/api/v1/tenants/{tenant_id}/directory", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6472,8 +6512,9 @@ axiam_error_kind_t axiam_directory_update(axiam_client_t *c, const axiam_mgmt_ca
     }
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("directory.update", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/directory", path_names, path_values, 1);
@@ -6488,8 +6529,8 @@ axiam_error_kind_t axiam_directory_update(axiam_client_t *c, const axiam_mgmt_ca
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_update_directory_config_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "directory.update", "PATCH", "/api/v1/tenants/{tenant_id}/directory", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "directory.update", "PATCH", "/api/v1/tenants/{tenant_id}/directory", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6508,8 +6549,9 @@ axiam_error_kind_t axiam_directory_update(axiam_client_t *c, const axiam_mgmt_ca
 axiam_error_kind_t axiam_directory_delete(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, axiam_error_t *err) {
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("directory.delete", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/directory", path_names, path_values, 1);
@@ -6524,8 +6566,8 @@ axiam_error_kind_t axiam_directory_delete(axiam_client_t *c, const axiam_mgmt_ca
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "directory.delete", "DELETE", "/api/v1/tenants/{tenant_id}/directory", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "directory.delete", "DELETE", "/api/v1/tenants/{tenant_id}/directory", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6538,8 +6580,9 @@ axiam_error_kind_t axiam_directory_link_account(axiam_client_t *c, const axiam_m
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("directory.link_account", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/directory/links", path_names, path_values, 1);
@@ -6554,8 +6597,8 @@ axiam_error_kind_t axiam_directory_link_account(axiam_client_t *c, const axiam_m
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_link_directory_account_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "directory.link_account", "POST", "/api/v1/tenants/{tenant_id}/directory/links", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "directory.link_account", "POST", "/api/v1/tenants/{tenant_id}/directory/links", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6575,8 +6618,9 @@ axiam_error_kind_t axiam_directory_get_sync_status(axiam_client_t *c, const axia
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("directory.get_sync_status", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/directory/sync-status", path_names, path_values, 1);
@@ -6591,8 +6635,8 @@ axiam_error_kind_t axiam_directory_get_sync_status(axiam_client_t *c, const axia
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "directory.get_sync_status", "GET", "/api/v1/tenants/{tenant_id}/directory/sync-status", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "directory.get_sync_status", "GET", "/api/v1/tenants/{tenant_id}/directory/sync-status", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6612,8 +6656,9 @@ axiam_error_kind_t axiam_saml_get_idp(axiam_client_t *c, const axiam_mgmt_call_s
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("saml.get_idp", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/idp", path_names, path_values, 1);
@@ -6628,8 +6673,8 @@ axiam_error_kind_t axiam_saml_get_idp(axiam_client_t *c, const axiam_mgmt_call_s
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "saml.get_idp", "GET", "/api/v1/tenants/{tenant_id}/saml/idp", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "saml.get_idp", "GET", "/api/v1/tenants/{tenant_id}/saml/idp", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6649,8 +6694,9 @@ axiam_error_kind_t axiam_saml_list_service_providers(axiam_client_t *c, const ax
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("saml.list_service_providers", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/service-providers", path_names, path_values, 1);
@@ -6678,8 +6724,8 @@ axiam_error_kind_t axiam_saml_list_service_providers(axiam_client_t *c, const ax
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "saml.list_service_providers", "GET", "/api/v1/tenants/{tenant_id}/saml/service-providers", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "saml.list_service_providers", "GET", "/api/v1/tenants/{tenant_id}/saml/service-providers", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6784,8 +6830,9 @@ axiam_error_kind_t axiam_saml_create_service_provider(axiam_client_t *c, const a
     }
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("saml.create_service_provider", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/service-providers", path_names, path_values, 1);
@@ -6800,8 +6847,8 @@ axiam_error_kind_t axiam_saml_create_service_provider(axiam_client_t *c, const a
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_saml_service_provider_input_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "saml.create_service_provider", "POST", "/api/v1/tenants/{tenant_id}/saml/service-providers", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "saml.create_service_provider", "POST", "/api/v1/tenants/{tenant_id}/saml/service-providers", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6821,8 +6868,9 @@ axiam_error_kind_t axiam_saml_get_service_provider(axiam_client_t *c, const axia
     if (out) *out = NULL;
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     path_names[1] = "sp_id";
     path_values[1] = sp_id;
     if (axiam_mgmt_refuse_segment("saml.get_service_provider", path_names, path_values, 2, err))
@@ -6839,8 +6887,8 @@ axiam_error_kind_t axiam_saml_get_service_provider(axiam_client_t *c, const axia
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "saml.get_service_provider", "GET", "/api/v1/tenants/{tenant_id}/saml/service-providers/{sp_id}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "saml.get_service_provider", "GET", "/api/v1/tenants/{tenant_id}/saml/service-providers/{sp_id}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6885,8 +6933,9 @@ axiam_error_kind_t axiam_saml_update_service_provider(axiam_client_t *c, const a
     }
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     path_names[1] = "sp_id";
     path_values[1] = sp_id;
     if (axiam_mgmt_refuse_segment("saml.update_service_provider", path_names, path_values, 2, err))
@@ -6903,8 +6952,8 @@ axiam_error_kind_t axiam_saml_update_service_provider(axiam_client_t *c, const a
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_saml_service_provider_input_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "saml.update_service_provider", "PUT", "/api/v1/tenants/{tenant_id}/saml/service-providers/{sp_id}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "saml.update_service_provider", "PUT", "/api/v1/tenants/{tenant_id}/saml/service-providers/{sp_id}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6923,8 +6972,9 @@ axiam_error_kind_t axiam_saml_update_service_provider(axiam_client_t *c, const a
 axiam_error_kind_t axiam_saml_delete_service_provider(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *sp_id, axiam_error_t *err) {
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     path_names[1] = "sp_id";
     path_values[1] = sp_id;
     if (axiam_mgmt_refuse_segment("saml.delete_service_provider", path_names, path_values, 2, err))
@@ -6941,8 +6991,8 @@ axiam_error_kind_t axiam_saml_delete_service_provider(axiam_client_t *c, const a
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "saml.delete_service_provider", "DELETE", "/api/v1/tenants/{tenant_id}/saml/service-providers/{sp_id}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "saml.delete_service_provider", "DELETE", "/api/v1/tenants/{tenant_id}/saml/service-providers/{sp_id}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6960,8 +7010,9 @@ axiam_error_kind_t axiam_saml_parse_sp_metadata(axiam_client_t *c, const axiam_m
     if (axiam_mgmt_check_parse_sp_metadata(body, err) != AXIAM_OK) return AXIAM_ERR_NETWORK;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("saml.parse_sp_metadata", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/parse-sp-metadata", path_names, path_values, 1);
@@ -6976,8 +7027,8 @@ axiam_error_kind_t axiam_saml_parse_sp_metadata(axiam_client_t *c, const axiam_m
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_parse_saml_sp_metadata_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "saml.parse_sp_metadata", "POST", "/api/v1/tenants/{tenant_id}/saml/parse-sp-metadata", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "saml.parse_sp_metadata", "POST", "/api/v1/tenants/{tenant_id}/saml/parse-sp-metadata", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -6997,8 +7048,9 @@ axiam_error_kind_t axiam_saml_list_idp_credentials(axiam_client_t *c, const axia
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("saml.list_idp_credentials", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/idp-credentials", path_names, path_values, 1);
@@ -7013,8 +7065,8 @@ axiam_error_kind_t axiam_saml_list_idp_credentials(axiam_client_t *c, const axia
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "saml.list_idp_credentials", "GET", "/api/v1/tenants/{tenant_id}/saml/idp-credentials", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "saml.list_idp_credentials", "GET", "/api/v1/tenants/{tenant_id}/saml/idp-credentials", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -7045,8 +7097,9 @@ axiam_error_kind_t axiam_saml_issue_idp_credential(axiam_client_t *c, const axia
     }
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("saml.issue_idp_credential", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/saml/idp-credentials", path_names, path_values, 1);
@@ -7061,8 +7114,8 @@ axiam_error_kind_t axiam_saml_issue_idp_credential(axiam_client_t *c, const axia
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_issue_saml_idp_credential_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "saml.issue_idp_credential", "POST", "/api/v1/tenants/{tenant_id}/saml/idp-credentials", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "saml.issue_idp_credential", "POST", "/api/v1/tenants/{tenant_id}/saml/idp-credentials", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -7082,8 +7135,9 @@ axiam_error_kind_t axiam_saml_promote_idp_credential(axiam_client_t *c, const ax
     if (out) *out = NULL;
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     path_names[1] = "credential_id";
     path_values[1] = credential_id;
     if (axiam_mgmt_refuse_segment("saml.promote_idp_credential", path_names, path_values, 2, err))
@@ -7100,8 +7154,8 @@ axiam_error_kind_t axiam_saml_promote_idp_credential(axiam_client_t *c, const ax
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "saml.promote_idp_credential", "POST", "/api/v1/tenants/{tenant_id}/saml/idp-credentials/{credential_id}/promote", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "saml.promote_idp_credential", "POST", "/api/v1/tenants/{tenant_id}/saml/idp-credentials/{credential_id}/promote", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -7121,8 +7175,9 @@ axiam_error_kind_t axiam_saml_retire_idp_credential(axiam_client_t *c, const axi
     if (out) *out = NULL;
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     path_names[1] = "credential_id";
     path_values[1] = credential_id;
     if (axiam_mgmt_refuse_segment("saml.retire_idp_credential", path_names, path_values, 2, err))
@@ -7139,8 +7194,8 @@ axiam_error_kind_t axiam_saml_retire_idp_credential(axiam_client_t *c, const axi
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "saml.retire_idp_credential", "POST", "/api/v1/tenants/{tenant_id}/saml/idp-credentials/{credential_id}/retire", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "saml.retire_idp_credential", "POST", "/api/v1/tenants/{tenant_id}/saml/idp-credentials/{credential_id}/retire", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -7160,8 +7215,9 @@ axiam_error_kind_t axiam_ssf_list_streams(axiam_client_t *c, const axiam_mgmt_ca
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("ssf.list_streams", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/ssf/streams", path_names, path_values, 1);
@@ -7189,8 +7245,8 @@ axiam_error_kind_t axiam_ssf_list_streams(axiam_client_t *c, const axiam_mgmt_ca
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ssf.list_streams", "GET", "/api/v1/tenants/{tenant_id}/ssf/streams", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ssf.list_streams", "GET", "/api/v1/tenants/{tenant_id}/ssf/streams", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -7295,8 +7351,9 @@ axiam_error_kind_t axiam_ssf_create_stream(axiam_client_t *c, const axiam_mgmt_c
     }
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("ssf.create_stream", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/ssf/streams", path_names, path_values, 1);
@@ -7311,8 +7368,8 @@ axiam_error_kind_t axiam_ssf_create_stream(axiam_client_t *c, const axiam_mgmt_c
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_ssf_stream_input_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ssf.create_stream", "POST", "/api/v1/tenants/{tenant_id}/ssf/streams", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ssf.create_stream", "POST", "/api/v1/tenants/{tenant_id}/ssf/streams", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -7332,8 +7389,9 @@ axiam_error_kind_t axiam_ssf_get_stream(axiam_client_t *c, const axiam_mgmt_call
     if (out) *out = NULL;
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     path_names[1] = "stream_id";
     path_values[1] = stream_id;
     if (axiam_mgmt_refuse_segment("ssf.get_stream", path_names, path_values, 2, err))
@@ -7350,8 +7408,8 @@ axiam_error_kind_t axiam_ssf_get_stream(axiam_client_t *c, const axiam_mgmt_call
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ssf.get_stream", "GET", "/api/v1/tenants/{tenant_id}/ssf/streams/{stream_id}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ssf.get_stream", "GET", "/api/v1/tenants/{tenant_id}/ssf/streams/{stream_id}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -7396,8 +7454,9 @@ axiam_error_kind_t axiam_ssf_update_stream(axiam_client_t *c, const axiam_mgmt_c
     }
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     path_names[1] = "stream_id";
     path_values[1] = stream_id;
     if (axiam_mgmt_refuse_segment("ssf.update_stream", path_names, path_values, 2, err))
@@ -7414,8 +7473,8 @@ axiam_error_kind_t axiam_ssf_update_stream(axiam_client_t *c, const axiam_mgmt_c
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_ssf_stream_input_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ssf.update_stream", "PUT", "/api/v1/tenants/{tenant_id}/ssf/streams/{stream_id}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ssf.update_stream", "PUT", "/api/v1/tenants/{tenant_id}/ssf/streams/{stream_id}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -7434,8 +7493,9 @@ axiam_error_kind_t axiam_ssf_update_stream(axiam_client_t *c, const axiam_mgmt_c
 axiam_error_kind_t axiam_ssf_delete_stream(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, const char *stream_id, axiam_error_t *err) {
     const char *path_names[2];
     const char *path_values[2];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     path_names[1] = "stream_id";
     path_values[1] = stream_id;
     if (axiam_mgmt_refuse_segment("ssf.delete_stream", path_names, path_values, 2, err))
@@ -7452,8 +7512,8 @@ axiam_error_kind_t axiam_ssf_delete_stream(axiam_client_t *c, const axiam_mgmt_c
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "ssf.delete_stream", "DELETE", "/api/v1/tenants/{tenant_id}/ssf/streams/{stream_id}", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "ssf.delete_stream", "DELETE", "/api/v1/tenants/{tenant_id}/ssf/streams/{stream_id}", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -8326,8 +8386,9 @@ axiam_error_kind_t axiam_settings_get_org(axiam_client_t *c, const axiam_mgmt_ca
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("settings.get_org", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/settings", path_names, path_values, 1);
@@ -8342,8 +8403,8 @@ axiam_error_kind_t axiam_settings_get_org(axiam_client_t *c, const axiam_mgmt_ca
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "settings.get_org", "GET", "/api/v1/organizations/{org_id}/settings", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "settings.get_org", "GET", "/api/v1/organizations/{org_id}/settings", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -8369,8 +8430,9 @@ axiam_error_kind_t axiam_settings_set_org(axiam_client_t *c, const axiam_mgmt_ca
     }
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "org_id";
-    path_values[0] = axiam_mgmt_resolved_org_id(c, scope);
+    path_values[0] = axiam_mgmt_org_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("settings.set_org", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/organizations/{org_id}/settings", path_names, path_values, 1);
@@ -8385,8 +8447,8 @@ axiam_error_kind_t axiam_settings_set_org(axiam_client_t *c, const axiam_mgmt_ca
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_set_org_settings_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "settings.set_org", "PUT", "/api/v1/organizations/{org_id}/settings", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "settings.set_org", "PUT", "/api/v1/organizations/{org_id}/settings", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -8464,8 +8526,9 @@ axiam_error_kind_t axiam_settings_get_tenant_override(axiam_client_t *c, const a
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("settings.get_tenant_override", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/settings", path_names, path_values, 1);
@@ -8480,8 +8543,8 @@ axiam_error_kind_t axiam_settings_get_tenant_override(axiam_client_t *c, const a
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "settings.get_tenant_override", "GET", "/api/v1/tenants/{tenant_id}/settings", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "settings.get_tenant_override", "GET", "/api/v1/tenants/{tenant_id}/settings", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -8507,8 +8570,9 @@ axiam_error_kind_t axiam_settings_set_tenant_override(axiam_client_t *c, const a
     }
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("settings.set_tenant_override", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/settings", path_names, path_values, 1);
@@ -8523,8 +8587,8 @@ axiam_error_kind_t axiam_settings_set_tenant_override(axiam_client_t *c, const a
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_tenant_settings_override_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "settings.set_tenant_override", "PUT", "/api/v1/tenants/{tenant_id}/settings", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "settings.set_tenant_override", "PUT", "/api/v1/tenants/{tenant_id}/settings", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -8543,8 +8607,9 @@ axiam_error_kind_t axiam_settings_set_tenant_override(axiam_client_t *c, const a
 axiam_error_kind_t axiam_settings_delete_tenant_override(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope, axiam_error_t *err) {
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("settings.delete_tenant_override", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/settings", path_names, path_values, 1);
@@ -8559,8 +8624,8 @@ axiam_error_kind_t axiam_settings_delete_tenant_override(axiam_client_t *c, cons
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "settings.delete_tenant_override", "DELETE", "/api/v1/tenants/{tenant_id}/settings", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "settings.delete_tenant_override", "DELETE", "/api/v1/tenants/{tenant_id}/settings", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -8910,8 +8975,9 @@ axiam_error_kind_t axiam_webauthn_policy_get(axiam_client_t *c, const axiam_mgmt
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("webauthn_policy.get", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/webauthn/attestation-policy", path_names, path_values, 1);
@@ -8926,8 +8992,8 @@ axiam_error_kind_t axiam_webauthn_policy_get(axiam_client_t *c, const axiam_mgmt
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "webauthn_policy.get", "GET", "/api/v1/tenants/{tenant_id}/webauthn/attestation-policy", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "webauthn_policy.get", "GET", "/api/v1/tenants/{tenant_id}/webauthn/attestation-policy", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -8953,8 +9019,9 @@ axiam_error_kind_t axiam_webauthn_policy_set(axiam_client_t *c, const axiam_mgmt
     }
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("webauthn_policy.set", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/webauthn/attestation-policy", path_names, path_values, 1);
@@ -8969,8 +9036,8 @@ axiam_error_kind_t axiam_webauthn_policy_set(axiam_client_t *c, const axiam_mgmt
     }
     char *body_json = axiam_mgmt_render(axiam_mgmt_webauthn_attestation_policy_build(body));
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "webauthn_policy.set", "PUT", "/api/v1/tenants/{tenant_id}/webauthn/attestation-policy", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "webauthn_policy.set", "PUT", "/api/v1/tenants/{tenant_id}/webauthn/attestation-policy", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -8990,8 +9057,9 @@ axiam_error_kind_t axiam_webauthn_policy_compliance_report(axiam_client_t *c, co
     if (out) *out = NULL;
     const char *path_names[1];
     const char *path_values[1];
+    axiam_mgmt_id_source_t ids = {0};
     path_names[0] = "tenant_id";
-    path_values[0] = axiam_mgmt_resolved_tenant_id(c, scope);
+    path_values[0] = axiam_mgmt_tenant_id(c, scope, &ids);
     if (axiam_mgmt_refuse_segment("webauthn_policy.compliance_report", path_names, path_values, 1, err))
         return AXIAM_ERR_NETWORK;
     char *path = axiam_mgmt_path("/api/v1/tenants/{tenant_id}/webauthn/compliance-report", path_names, path_values, 1);
@@ -9006,8 +9074,8 @@ axiam_error_kind_t axiam_webauthn_policy_compliance_report(axiam_client_t *c, co
     }
     char *body_json = NULL;
     cJSON *json = NULL;
-    axiam_error_kind_t rc = axiam_mgmt_send(
-        c, "webauthn_policy.compliance_report", "GET", "/api/v1/tenants/{tenant_id}/webauthn/compliance-report", path, body_json,
+    axiam_error_kind_t rc = axiam_mgmt_send_scoped(
+        c, &ids, "webauthn_policy.compliance_report", "GET", "/api/v1/tenants/{tenant_id}/webauthn/compliance-report", path, body_json,
         &json, err);
     free(path);
     axiam_mgmt_body_free(body_json);
@@ -9238,6 +9306,78 @@ axiam_error_kind_t axiam_audit_list_system_all(axiam_client_t *c, const char *ac
     return AXIAM_OK;
 }
 
+axiam_error_kind_t axiam_audit_verify(axiam_client_t *c, const char *from, const char *to, const char *cursor, axiam_mgmt_audit_verification_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    char *path = axiam_mgmt_path("/api/v1/audit-logs/verify", NULL, NULL, 0);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.verify: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    const char *q_names[3];
+    const char *q_values[3];
+    q_names[0] = "from"; q_values[0] = from;
+    q_names[1] = "to"; q_values[1] = to;
+    q_names[2] = "cursor"; q_values[2] = cursor;
+    path = axiam_mgmt_query(path, q_names, q_values, 3);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.verify: out of memory");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "audit.verify", "GET", "/api/v1/audit-logs/verify", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_audit_verification_t *result = axiam_mgmt_audit_verification_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.verify: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_audit_verification_free(result);
+    return AXIAM_OK;
+}
+
+axiam_error_kind_t axiam_audit_verify_system(axiam_client_t *c, const char *from, const char *to, const char *cursor, axiam_mgmt_audit_verification_t **out, axiam_error_t *err) {
+    if (out) *out = NULL;
+    char *path = axiam_mgmt_path("/api/v1/audit-logs/system/verify", NULL, NULL, 0);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.verify_system: could not build the request path");
+        return AXIAM_ERR_NETWORK;
+    }
+    const char *q_names[3];
+    const char *q_values[3];
+    q_names[0] = "from"; q_values[0] = from;
+    q_names[1] = "to"; q_values[1] = to;
+    q_names[2] = "cursor"; q_values[2] = cursor;
+    path = axiam_mgmt_query(path, q_names, q_values, 3);
+    if (!path) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.verify_system: out of memory");
+        return AXIAM_ERR_NETWORK;
+    }
+    char *body_json = NULL;
+    cJSON *json = NULL;
+    axiam_error_kind_t rc = axiam_mgmt_send(
+        c, "audit.verify_system", "GET", "/api/v1/audit-logs/system/verify", path, body_json,
+        &json, err);
+    free(path);
+    axiam_mgmt_body_free(body_json);
+    if (rc != AXIAM_OK) return rc;
+    axiam_mgmt_audit_verification_t *result = axiam_mgmt_audit_verification_parse(json);
+    cJSON_Delete(json);
+    if (!result) {
+        axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "audit.verify_system: the response body was not the expected object");
+        return AXIAM_ERR_NETWORK;
+    }
+    if (out) *out = result;
+    else axiam_mgmt_audit_verification_free(result);
+    return AXIAM_OK;
+}
+
 axiam_error_kind_t axiam_privacy_request_export(axiam_client_t *c, axiam_error_t *err) {
     char *path = axiam_mgmt_path("/api/v1/account/export", NULL, NULL, 0);
     if (!path) {
@@ -9274,7 +9414,7 @@ axiam_error_kind_t axiam_privacy_download_export(axiam_client_t *c, const char *
         return AXIAM_ERR_NETWORK;
     }
     axiam_error_kind_t rc = axiam_mgmt_send_bytes(
-        c, "privacy.download_export", "GET", "/api/v1/account/export/{token}", path, out, err);
+        c, NULL, "privacy.download_export", "GET", "/api/v1/account/export/{token}", path, out, err);
     free(path);
     return rc;
 }

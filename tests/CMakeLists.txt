@@ -53,6 +53,9 @@ axiam_add_test(test_singleflight test_singleflight.c)
 axiam_add_test(test_session_change test_session_change.c)
 # The session matrix: one row each, order forced by semaphores and seams.
 axiam_add_test(test_session_matrix test_session_matrix.c)
+# Management calls beside sign-in and sign-out on a client configured with slugs.
+axiam_add_test(test_scope_id_threads test_scope_id_threads.c)
+axiam_add_test(test_scope_id_session test_scope_id_session.c)
 axiam_add_test(test_refresh_org test_refresh_org.c)
 # CONTRACT.md §5.2 rule 1 (contract 1.51): the acting-tenant helper.
 axiam_add_test(test_acting_tenant test_acting_tenant.c)
@@ -610,12 +613,13 @@ axiam_add_test(test_manifest_network test_manifest_network.c management_test_uti
 # the SONAME is libaxiam.so.2 from 1.1.0 (the loader refuses a binary built against 1.0.x) and
 # libaxiam.so.3 from contract 1.65 (C165-02: members inserted inside nine structs), and
 # libaxiam.so.4 from contract 1.71 (§34.15: AXIAM_MGMT_KEY_ALGORITHM_UNKNOWN renumbered),
-# libaxiam.so.5 from contract 1.75 and libaxiam.so.6 for the apply report's restore_error.
+# libaxiam.so.5 from contract 1.75,
+# libaxiam.so.6 for the apply report's restore_error and libaxiam.so.7 for the models of 1.77.
 # Reads the dynamic section of the built library; ELF only.
 if(AXIAM_BUILD_SHARED AND UNIX AND NOT APPLE)
     add_test(NAME abi_soname
         COMMAND ${CMAKE_COMMAND}
-            -DLIB=$<TARGET_FILE:axiam> -DEXPECTED=libaxiam.so.6
+            -DLIB=$<TARGET_FILE:axiam> -DEXPECTED=libaxiam.so.7
             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_soname.cmake)
 endif()
 
@@ -627,3 +631,18 @@ if(AXIAM_ENABLE_COVERAGE)
     target_link_options(test_guard_csrf PRIVATE --coverage)
 endif()
 add_test(NAME test_guard_csrf COMMAND test_guard_csrf)
+
+# CONTRACT §34.21: the shared conformance vectors.
+function(axiam_add_conformance_test name)
+    axiam_add_test(${name} ${name}.c ${ARGN})
+    target_compile_definitions(${name} PRIVATE AXIAM_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+endfunction()
+axiam_add_conformance_test(test_conformance_groups $<TARGET_OBJECTS:axiam_cjson>)
+axiam_add_conformance_test(test_conformance_reactor)
+
+axiam_add_conformance_test(test_conformance_guard)
+target_link_libraries(test_conformance_guard PRIVATE axiam_jwtfix)
+axiam_add_conformance_test(test_conformance_jws)
+target_link_libraries(test_conformance_jws PRIVATE axiam_jwtfix)
+axiam_add_conformance_test(test_conformance_url)
+axiam_add_conformance_test(test_conformance_client)

@@ -10,12 +10,26 @@
 #include "axiam/management_ops.h"
 #include "cJSON.h"
 
+/** Whether an id of a request was taken from the session (not from the scope or the
+ *  configuration), and from which one. Start it at zero. */
+typedef struct {
+    int session;
+    unsigned long epoch;
+} axiam_mgmt_id_source_t;
+
+/** axiam_mgmt_resolved_org_id() / axiam_mgmt_resolved_tenant_id() that note the session of an id
+ *  taken from it. The send refuses the request once that session changed (§27.4 rule 3). */
+const char *axiam_mgmt_org_id(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope,
+                              axiam_mgmt_id_source_t *from);
+const char *axiam_mgmt_tenant_id(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope,
+                                 axiam_mgmt_id_source_t *from);
+
 /** axiam_mgmt_send() for an operation whose answer is data for the caller, not a model: the
  *  body is handed back as received. `out` is required. */
-axiam_error_kind_t axiam_mgmt_send_bytes(axiam_client_t *c, const char *operation,
-                                         const char *method, const char *path_template,
-                                         const char *path, axiam_mgmt_bytes_t **out,
-                                         axiam_error_t *err);
+axiam_error_kind_t axiam_mgmt_send_bytes(axiam_client_t *c, const axiam_mgmt_id_source_t *ids,
+                                         const char *operation, const char *method,
+                                         const char *path_template, const char *path,
+                                         axiam_mgmt_bytes_t **out, axiam_error_t *err);
 
 /*
  * One management request, through the same transport every other REST call uses
@@ -49,6 +63,13 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c,
                                    const char *body_json,
                                    cJSON **out_json,
                                    axiam_error_t *err);
+
+/** axiam_mgmt_send() for a path whose organization or tenant id can come from the session. */
+axiam_error_kind_t axiam_mgmt_send_scoped(axiam_client_t *c, const axiam_mgmt_id_source_t *ids,
+                                          const char *operation, const char *method,
+                                          const char *path_template, const char *path,
+                                          const char *body_json, cJSON **out_json,
+                                          axiam_error_t *err);
 
 /** axiam_mgmt_send() for an operation the registry marks `authenticated: false`: with no
  *  session it is sent without a credential instead of being refused (§27.4 rule 1). */

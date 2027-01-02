@@ -268,16 +268,35 @@ typedef struct axiam_reactor_config {
     /** Writes a NUL-terminated nonce into `out` (at least 64 bytes). */
     void (*nonce_fn)(void *ctx, char *out, size_t n);
     void *nonce_ctx;
+
+    /**
+     * Called once for every delivery the runtime gives no reply to for a reason of its own,
+     * with a fixed text that holds no value of the body; NULL for none. May be called from a
+     * handler thread.
+     */
+    void (*warn_fn)(void *ctx, const char *message);
+    void *warn_ctx;
 } axiam_reactor_config_t;
 
 /**
  * Consume, verify, dispatch, sign, publish — until the transport is done.
  *
- * For each delivery, in this order (§22.3): refuse `key_version` below 2; verify
- * the MAC; check freshness in BOTH directions; check the nonce against a seen-set
- * held for this call's whole lifetime. Only then is the handler invoked.
+ * For each delivery, in this order (§22.3): refuse a body over 1 MiB or nested over 128
+ * levels; verify the MAC over the received bytes; decode once; check `key_version`, the
+ * tenant, freshness in BOTH directions and the nonce against a seen-set held for this call's
+ * whole lifetime. Only then is the handler invoked.
  *
- * Four rules from §22.10, all of them observable:
+ * **Settle every delivery without requeue.** This seam has no acknowledgement: the transport
+ * settles what it hands out (auto-ack, or ack or reject with `requeue=false` on the next
+ * call), whatever the runtime did with it.
+ *
+ * **The handler runs on a thread of its own** for every event with a positive `timeout_ms`.
+ * The runtime stops waiting when the window has passed, sends no reply and serves the next
+ * delivery, while the late handler goes on until it returns. So a handler MUST be safe to run
+ * beside another one. Before this function returns it waits for those still running; at most
+ * 64 may be late at once, and further events get no reply until one ends.
+ *
+ * Rules from §22.10, all of them observable:
  *
  *  1. It declares no topology (§22.1). The transport is not even given the
  *     vocabulary to.
@@ -288,7 +307,7 @@ typedef struct axiam_reactor_config {
  *     setting from inside the library.
  *  3. It does not filter a patch (§22.4 rule 1).
  *  4. It honours `timeout_ms` by abandoning work whose window has closed rather
- *     than replying late.
+ *     than replying late, and does not wait longer than that for a handler.
  *
  * @return AXIAM_OK when the transport ran dry, or an error for a configuration
  *         problem raised before the first delivery.
