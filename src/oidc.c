@@ -464,7 +464,7 @@ static int oidc_transport_jar(axiam_client_t *c, const char *method, const char 
      * Cookie entry withholds the jar -- a cookie login's session cookies never ride an
      * /oauth2/ ... request (§6.1 rule 11; axiam_curl_transport() reads the entry as a signal).
      * §12.1 rule 12b (contract 1.66) is the exception: a federated start and its completion are
-     * /api/v1/auth/federation/* requests that MUST go through the jar, which carries the
+     * /api/v1/auth/federation/{*} requests that MUST go through the jar, which carries the
      * `axiam_fed_bind` browser-binding cookie from the one to the other. */
     if (!present_jar) headers = axiam_kv_append(headers, "Cookie", "");
 
@@ -1466,7 +1466,7 @@ static axiam_error_kind_t oidc_json_post_ex(axiam_client_t *c, const char *path,
     strcpy(url + blen, path);
 
     /* §12.1 rule 12b (contract 1.66): every caller of this helper is a POST
-     * /api/v1/auth/federation/* start or completion, sent once (never retried) and
+     * /api/v1/auth/federation/{*} start or completion, sent once (never retried) and
      * THROUGH the §4 jar, so the completion presents the start's `axiam_fed_bind`. */
     axiam_http_response_t resp;
     int rc = oidc_transport_jar(c, "POST", url, "application/json", json, 0, 1, &resp);

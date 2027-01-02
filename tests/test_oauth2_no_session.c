@@ -3,7 +3,7 @@
 #endif
 /*
  * CONTRACT.md §6.1 rule 11 and §12.1 rule 3 (contract 1.63), §14.6 "no session cookie and no CSRF
- * header on /oauth2/*": against the REAL libcurl cookie engine (a fake transport has no jar to
+ * header on /oauth2/{*}": against the REAL libcurl cookie engine (a fake transport has no jar to
  * leak from), a client whose jar holds the session cookies from a cookie sign-in runs
  * device_authorize, device_poll and a token request; none of the three carries a `Cookie` or an
  * `X-CSRF-Token` header. The control: the same client's next state-changing /api/v1 request (the

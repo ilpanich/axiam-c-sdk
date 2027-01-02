@@ -5,10 +5,10 @@
  * ceremony helper is deliberately absent: a C program has no authenticator, and
  * rule 2 forbids emulating one in software.
  *
- * THE TWO `setup/register/*` OPERATIONS ARE THE ODD ONES OUT (contract 1.45).
- * Every other operation here either needs a session (`register/*`) or needs
- * none because it has no subject yet to attach one to (`authenticate/*`,
- * `discoverable/*`). This pair needs no session for a different reason: it
+ * THE TWO `setup/register/{*}` OPERATIONS ARE THE ODD ONES OUT (contract 1.45).
+ * Every other operation here either needs a session (`register/{*}`) or needs
+ * none because it has no subject yet to attach one to (`authenticate/{*}`,
+ * `discoverable/{*}`). This pair needs no session for a different reason: it
  * HAS a subject — the account named by the setup token — but no session has
  * been issued for it yet, because this IS how that account's first session
  * gets issued. The setup token is that subject's only credential and travels

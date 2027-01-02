@@ -202,6 +202,31 @@ static double fake_jitter(void *ctx) {
     return 0.0;
 }
 
+/* A failed assertion leaves the test with a long jump, past its frees: tearDown() frees what
+ * is still held. The two free functions are redirected below, so that it is freed once. */
+static axiam_client_t *g_clients[8];
+static axiam_ssf_receiver_t *g_receivers[8];
+
+static void hold(void **slots, void *p) {
+    for (int i = 0; i < 8; i++)
+        if (!slots[i]) {
+            slots[i] = p;
+            return;
+        }
+}
+
+static void release_client(axiam_client_t *c) {
+    for (int i = 0; i < 8; i++)
+        if (g_clients[i] == c) g_clients[i] = NULL;
+    axiam_client_free(c);
+}
+
+static void release_receiver(axiam_ssf_receiver_t *r) {
+    for (int i = 0; i < 8; i++)
+        if (g_receivers[i] == r) g_receivers[i] = NULL;
+    axiam_ssf_receiver_free(r);
+}
+
 static axiam_client_t *make_client(void) {
     axiam_client_config_t *cfg = axiam_client_config_new();
     axiam_client_config_set_base_url(cfg, BASE);
@@ -214,6 +239,7 @@ static axiam_client_t *make_client(void) {
     c->clock_fn = fake_clock;
     c->sleep_fn = fake_sleep; /* retry stays ENABLED; only the wait is faked */
     c->jitter_fn = fake_jitter;
+    hold((void **) g_clients, c);
     return c;
 }
 
@@ -236,6 +262,7 @@ static axiam_ssf_receiver_t *make_receiver(axiam_client_t *c, int with_provider)
     axiam_error_t err;
     axiam_ssf_receiver_t *r = axiam_ssf_receiver_new(c, &cfg, &err);
     TEST_ASSERT_NOT_NULL(r);
+    hold((void **) g_receivers, r);
     return r;
 }
 
@@ -253,6 +280,10 @@ void setUp(void) {
 }
 
 void tearDown(void) {
+    for (int i = 0; i < 8; i++)
+        if (g_receivers[i]) release_receiver(g_receivers[i]);
+    for (int i = 0; i < 8; i++)
+        if (g_clients[i]) release_client(g_clients[i]);
     free(g.jwks);
     EVP_PKEY_free(g_key);
 }
@@ -274,6 +305,9 @@ static void expect_refused(axiam_ssf_receiver_t *r, const char *header, const ch
     TEST_ASSERT_EQUAL_STRING(axiam_ssf_reason_code(expected), axiam_ssf_reason_code(reason));
     free(set);
 }
+
+#define axiam_client_free(c) release_client(c)
+#define axiam_ssf_receiver_free(r) release_receiver(r)
 
 /* ---- 1. A valid SET verifies, and every field is the claim's ---------------------- */
 

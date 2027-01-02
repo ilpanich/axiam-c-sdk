@@ -531,7 +531,7 @@ void test_rate_limit_with_retry_after_mapped(void) {
     axiam_client_free(c);
 }
 
-/* C165-25 / §12.1 rule 3: a 3xx answer to a POST to /oauth2/* is NetworkError even when its body
+/* C165-25 / §12.1 rule 3: a 3xx answer to a POST to /oauth2/{*} is NetworkError even when its body
  * carries an OAuth `error`. No redirect is followed (one request, nothing sent anywhere else), and
  * no secret reaches the error. */
 void test_a_3xx_with_an_error_body_is_network_error(void) {

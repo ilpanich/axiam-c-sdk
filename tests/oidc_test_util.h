@@ -140,7 +140,7 @@ static void oidc_record(const axiam_http_request_t *req) {
     const char *auth = axiam_kv_get(req->headers, "Authorization");
     snprintf(g_oidc.authorizations[i], sizeof(g_oidc.authorizations[i]), "%s", auth ? auth : "");
     /* An EMPTY Cookie header is the SDK's "withhold the jar" signal to the transport (it is
-     * what keeps a session cookie off /oauth2/*); only a non-empty one would reach the wire. */
+     * what keeps a session cookie off /oauth2/{*}); only a non-empty one would reach the wire. */
     const char *cookie = axiam_kv_get(req->headers, "Cookie");
     g_oidc.cookie_headers[i] = cookie && cookie[0];
     g_oidc.csrf_headers[i] = axiam_kv_get(req->headers, "X-CSRF-Token") != NULL;

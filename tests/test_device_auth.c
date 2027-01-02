@@ -277,7 +277,7 @@ static void test_adopted_token_rides_as_bearer_on_check_access(void) {
     axiam_client_free(c);
 }
 
-/* Contract 1.63 / C163-20, §6.1 rule 11: no /oauth2/* request carries an adopted credential.
+/* Contract 1.63 / C163-20, §6.1 rule 11: no /oauth2/{*} request carries an adopted credential.
  * GET /oauth2/jwks and /oauth2/revocations go through the client's own header builder (the
  * token, device and PAR endpoints do not). The control: the next /api/v1 request still carries
  * the bearer, so the absence cannot be for want of an adopted credential. */

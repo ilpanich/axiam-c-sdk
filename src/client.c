@@ -334,7 +334,7 @@ static axiam_kv_t *build_headers(axiam_client_t *c, int state_changing, int has_
      * entry with no ill effect: this header exists to name the intent
      * (§6.1 rule 6), not to demand a literal wire byte. */
     char *bearer = NULL;
-    /* §6.1 rule 11: no /oauth2/* request carries an adopted credential (GET /oauth2/jwks and
+    /* §6.1 rule 11: no /oauth2/{*} request carries an adopted credential (GET /oauth2/jwks and
      * /oauth2/revocations go through here; the token, device and PAR endpoints do not). */
     if (!oauth2) {
         pthread_mutex_lock(&c->state_mtx);
