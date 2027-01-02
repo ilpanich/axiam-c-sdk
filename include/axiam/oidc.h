@@ -880,6 +880,20 @@ axiam_error_kind_t axiam_sso_complete(axiam_client_t *client,
                                       axiam_error_t *err);
 
 /**
+ * axiam_sso_complete() for an application with its own callback page (§12.1 rule 12e, contract
+ * 1.77): `callback_config_id` is the id of the provider whose callback address the browser came
+ * back to (the last path segment), `iss` the `iss` parameter of that return. Both are passed
+ * through unchanged; a NULL one is not sent. The server answers `401` to a return at another
+ * provider's address or from another issuer.
+ */
+axiam_error_kind_t axiam_sso_complete_from_callback(axiam_client_t *client, const char *code,
+                                                    const char *state,
+                                                    const char *callback_config_id,
+                                                    const char *iss,
+                                                    axiam_sso_complete_result_t *out,
+                                                    axiam_error_t *err);
+
+/**
  * `GET /api/v1/auth/federation/providers` (§12.1) — which "Sign in with X"
  * buttons to render for a workspace.
  *
@@ -953,6 +967,15 @@ axiam_error_kind_t axiam_sso_complete_oauth2(axiam_client_t *client,
                                              const char *state,
                                              axiam_sso_complete_result_t *out,
                                              axiam_error_t *err);
+
+/** axiam_sso_complete_oauth2() with the two optional members of
+ * axiam_sso_complete_from_callback(). */
+axiam_error_kind_t axiam_sso_complete_oauth2_from_callback(axiam_client_t *client,
+                                                           const char *code, const char *state,
+                                                           const char *callback_config_id,
+                                                           const char *iss,
+                                                           axiam_sso_complete_result_t *out,
+                                                           axiam_error_t *err);
 
 /**
  * `POST /api/v1/auth/federation/handoff` (§12.1) — redeem a handoff code for a

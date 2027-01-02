@@ -1684,9 +1684,26 @@ axiam_error_kind_t axiam_sso_start(axiam_client_t *client, const char *federatio
                             out, err);
 }
 
+/* §12.1 rule 12e: both go as they came, and only when given. */
+static void add_callback(cJSON *root, const char *callback_config_id, const char *iss) {
+    if (!root) return;
+    if (callback_config_id)
+        cJSON_AddStringToObject(root, "callback_config_id", callback_config_id);
+    if (iss) cJSON_AddStringToObject(root, "iss", iss);
+}
+
 axiam_error_kind_t axiam_sso_complete(axiam_client_t *client, const char *code,
                                       const char *state, axiam_sso_complete_result_t *out,
                                       axiam_error_t *err) {
+    return axiam_sso_complete_from_callback(client, code, state, NULL, NULL, out, err);
+}
+
+axiam_error_kind_t axiam_sso_complete_from_callback(axiam_client_t *client, const char *code,
+                                                    const char *state,
+                                                    const char *callback_config_id,
+                                                    const char *iss,
+                                                    axiam_sso_complete_result_t *out,
+                                                    axiam_error_t *err) {
     static const federation_msgs_t msgs = {
         "sso complete failed",
         "sso complete: malformed response body",
@@ -1705,6 +1722,7 @@ axiam_error_kind_t axiam_sso_complete(axiam_client_t *client, const char *code,
         cJSON_AddStringToObject(root, "code", code);
         cJSON_AddStringToObject(root, "state", state);
     }
+    add_callback(root, callback_config_id, iss);
     return federation_complete(client, PATH_SSO_COMPLETE, root, &msgs, out, err);
 }
 
@@ -1882,6 +1900,15 @@ axiam_error_kind_t axiam_sso_complete_oauth2(axiam_client_t *client, const char 
                                              const char *state,
                                              axiam_sso_complete_result_t *out,
                                              axiam_error_t *err) {
+    return axiam_sso_complete_oauth2_from_callback(client, code, state, NULL, NULL, out, err);
+}
+
+axiam_error_kind_t axiam_sso_complete_oauth2_from_callback(axiam_client_t *client,
+                                                           const char *code, const char *state,
+                                                           const char *callback_config_id,
+                                                           const char *iss,
+                                                           axiam_sso_complete_result_t *out,
+                                                           axiam_error_t *err) {
     axiam_error_reset(err);
     if (!out || !code || !state) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "invalid arguments");
@@ -1895,6 +1922,7 @@ axiam_error_kind_t axiam_sso_complete_oauth2(axiam_client_t *client, const char 
         cJSON_AddStringToObject(root, "state", state);
         cJSON_AddStringToObject(root, "code", code);
     }
+    add_callback(root, callback_config_id, iss);
     static const federation_msgs_t msgs = {
         "sso complete oauth2 failed",
         "malformed response body",

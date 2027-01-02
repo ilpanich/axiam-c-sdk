@@ -404,10 +404,34 @@ static void test_a_protection_call_of_a_signed_in_client_carries_the_pat_only(vo
     axiam_client_free(c);
 }
 
+/* ---- §12.1 rule 12e ---- */
+
+static void test_the_callback_members_go_as_given_or_not_at_all(void) {
+    axiam_client_t *c = signed_in();
+    free(g_body);
+    g_body = strdup("{}");
+    g_status = 401;
+    axiam_sso_complete_result_t out;
+    axiam_error_t err;
+    for (int oauth2 = 0; oauth2 < 2; oauth2++) {
+        axiam_error_kind_t (*call)(axiam_client_t *, const char *, const char *, const char *,
+                                   const char *, axiam_sso_complete_result_t *, axiam_error_t *) =
+            oauth2 ? axiam_sso_complete_oauth2_from_callback : axiam_sso_complete_from_callback;
+        (void)call(c, "the-code", "the-state", RES, "https://idp.example.test", &out, &err);
+        TEST_ASSERT_NOT_NULL(strstr(g_sent, "\"callback_config_id\":\"" RES "\""));
+        TEST_ASSERT_NOT_NULL(strstr(g_sent, "\"iss\":\"https:"));
+        (void)call(c, "the-code", "the-state", NULL, NULL, &out, &err);
+        TEST_ASSERT_NULL(strstr(g_sent, "callback_config_id"));
+        TEST_ASSERT_NULL(strstr(g_sent, "\"iss\""));
+    }
+    axiam_client_free(c);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_every_management_id);
     RUN_TEST(test_every_authz_limit);
+    RUN_TEST(test_the_callback_members_go_as_given_or_not_at_all);
     RUN_TEST(test_a_discovery_document_of_another_issuer_is_refused);
     RUN_TEST(test_a_protection_call_of_a_signed_in_client_carries_the_pat_only);
     RUN_TEST(test_every_introspection_case);

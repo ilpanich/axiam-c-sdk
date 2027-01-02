@@ -70,6 +70,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A configured issuer holds for discovery (contract 1.77, TA-48).** With
   `axiam_client_config_set_expected_issuer()`, an OIDC or UMA discovery document that names
   another issuer is refused before any of its endpoints is used.
+- **Own callback pages (contract 1.77, TA-48).** `axiam_sso_complete_from_callback()` and
+  `axiam_sso_complete_oauth2_from_callback()` pass `callback_config_id` and `iss` to the server.
 - `SECURITY.md` states how to report a vulnerability and which releases are supported.
 - CI: the SonarQube job, which holds an OIDC token, no longer runs `cmake` on the checkout;
   the compilation database comes from the coverage job and is checked first.
