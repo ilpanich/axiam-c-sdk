@@ -375,6 +375,8 @@ axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *meth
 #ifdef AXIAM_TESTING
 /* A suite's place to change the session between the readings a check's memo entry comes from. */
 extern void (*axiam_i_after_memo_key)(void);
+/* As above, after a call resolved an organization or tenant id and before it is sent. */
+extern void (*axiam_i_after_scope_id)(void);
 #endif
 
 struct axiam_client {

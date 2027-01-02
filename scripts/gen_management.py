@@ -2323,12 +2323,14 @@ def emit_op_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
     if names:
         out.append(f"    const char *path_names[{len(names)}];")
         out.append(f"    const char *path_values[{len(names)}];")
+        if implicit:
+            out.append("    axiam_mgmt_id_source_t ids = {0};")
         for i, name in enumerate(names):
             out.append(f'    path_names[{i}] = "{name}";')
             if name == "org_id" and name in implicit:
-                out.append(f"    path_values[{i}] = axiam_mgmt_resolved_org_id(c, scope);")
+                out.append(f"    path_values[{i}] = axiam_mgmt_org_id(c, scope, &ids);")
             elif name == "tenant_id" and name in implicit:
-                out.append(f"    path_values[{i}] = axiam_mgmt_resolved_tenant_id(c, scope);")
+                out.append(f"    path_values[{i}] = axiam_mgmt_tenant_id(c, scope, &ids);")
             else:
                 out.append(f"    path_values[{i}] = {cname(name)};")
         out.append(f'    if (axiam_mgmt_refuse_segment("{canonical}", path_names, path_values, '
@@ -2414,15 +2416,19 @@ def emit_op_body(namespace: str, opname: str, op: dict[str, Any]) -> list[str]:
         if body_param or op["method"] not in ("GET", "POST"):
             raise SystemExit(f"{canonical}: a raw answer to a request body is not supported")
         out.append("    axiam_error_kind_t rc = axiam_mgmt_send_bytes(")
-        out.append(f'        c, "{canonical}", "{op["method"]}", "{op["path"]}", path, out, err);')
+        out.append(f'        c, {"&ids" if implicit else "NULL"}, "{canonical}", "{op["method"]}", "{op["path"]}", path, out, err);')
         out.append("    free(path);")
         out.append("    return rc;")
         out.append("}")
         return out
     out.append("    cJSON *json = NULL;")
     send = "axiam_mgmt_send" if op.get("authenticated", True) else "axiam_mgmt_send_public"
+    if implicit:
+        if send != "axiam_mgmt_send":
+            raise SystemExit(f"{canonical}: an id of the session in an anonymous call is not supported")
+        send = "axiam_mgmt_send_scoped"
     out.append(f"    axiam_error_kind_t rc = {send}(")
-    out.append(f'        c, "{canonical}", "{op["method"]}", "{op["path"]}", path, body_json,')
+    out.append(f'        c, {"&ids, " if implicit else ""}"{canonical}", "{op["method"]}", "{op["path"]}", path, body_json,')
     out.append("        &json, err);")
     out.append("    free(path);")
     # A body may carry a write-only secret (§27.5, §30.5, §31.5, §32.5): scrubbed before

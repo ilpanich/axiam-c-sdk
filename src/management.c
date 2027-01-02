@@ -180,34 +180,59 @@ const cJSON *axiam_mgmt_page_items(const cJSON *envelope) {
 /* Scope resolution (rule 3)                                        */
 /* ---------------------------------------------------------------- */
 
-static const char *first_nonempty(const char *a, const char *b, const char *c) {
+static const char *first_nonempty(const char *a, const char *b) {
     if (a && *a) return a;
     if (b && *b) return b;
-    if (c && *c) return c;
     return NULL;
 }
 
+#ifdef AXIAM_TESTING
+void (*axiam_i_after_scope_id)(void);
+#endif
+
 /* The id of the session held now: another thread can be replacing it. What it points to stays
- * until the client is freed. */
-static const char *signed_in_id(axiam_client_t *c, const char *const *id) {
+ * until the client is freed. `from`, when given, learns which session it was, under one lock. */
+static const char *signed_in_id(axiam_client_t *c, const char *const *id,
+                                axiam_mgmt_id_source_t *from) {
     pthread_mutex_lock(&c->state_mtx);
     const char *out = *id;
+    /* A second id keeps the first one's session: if it changed between, neither is sent. */
+    if (from && !from->session) {
+        from->session = 1;
+        from->epoch = c->cred_epoch;
+    }
     pthread_mutex_unlock(&c->state_mtx);
     return out;
 }
 
-const char *axiam_mgmt_resolved_org_id(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope) {
+const char *axiam_mgmt_org_id(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope,
+                              axiam_mgmt_id_source_t *from) {
     const axiam_client_config_t *cfg = axiam_client_config_of(c);
-    return first_nonempty(scope ? scope->org_id : NULL,
-                          cfg ? cfg->org_id : NULL,
-                          c ? signed_in_id(c, &c->resolved_org_id) : NULL);
+    const char *id = first_nonempty(scope ? scope->org_id : NULL, cfg ? cfg->org_id : NULL);
+    if (!id && c) id = signed_in_id(c, &c->resolved_org_id, from);
+#ifdef AXIAM_TESTING
+    if (axiam_i_after_scope_id) axiam_i_after_scope_id();
+#endif
+    return id && *id ? id : NULL;
+}
+
+const char *axiam_mgmt_tenant_id(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope,
+                                 axiam_mgmt_id_source_t *from) {
+    const axiam_client_config_t *cfg = axiam_client_config_of(c);
+    const char *id = first_nonempty(scope ? scope->tenant_id : NULL, cfg ? cfg->tenant_id : NULL);
+    if (!id && c) id = signed_in_id(c, &c->resolved_tenant_id, from);
+#ifdef AXIAM_TESTING
+    if (axiam_i_after_scope_id) axiam_i_after_scope_id();
+#endif
+    return id && *id ? id : NULL;
+}
+
+const char *axiam_mgmt_resolved_org_id(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope) {
+    return axiam_mgmt_org_id(c, scope, NULL);
 }
 
 const char *axiam_mgmt_resolved_tenant_id(axiam_client_t *c, const axiam_mgmt_call_scope_t *scope) {
-    const axiam_client_config_t *cfg = axiam_client_config_of(c);
-    return first_nonempty(scope ? scope->tenant_id : NULL,
-                          cfg ? cfg->tenant_id : NULL,
-                          c ? signed_in_id(c, &c->resolved_tenant_id) : NULL);
+    return axiam_mgmt_tenant_id(c, scope, NULL);
 }
 
 /* ---------------------------------------------------------------- */
@@ -428,6 +453,12 @@ axiam_mgmt_pin_t axiam_mgmt_pin_begin(axiam_client_t *c) {
 
 void axiam_mgmt_pin_end(axiam_mgmt_pin_t previous) { mgmt_pin = previous; }
 
+static axiam_error_kind_t session_changed(axiam_error_t *err) {
+    axiam_error_set(err, AXIAM_ERR_AUTH, 0,
+                    "the session changed under this call (login, logout or close)");
+    return AXIAM_ERR_AUTH;
+}
+
 /* The one request loop. At most one of `out_json` and `out_bytes` takes a 2xx body. */
 static axiam_error_kind_t send_request(axiam_client_t *c,
                                        const char *operation,
@@ -438,6 +469,7 @@ static axiam_error_kind_t send_request(axiam_client_t *c,
                                        cJSON **out_json,
                                        axiam_mgmt_bytes_t *out_bytes,
                                        int needs_no_session,
+                                       const axiam_mgmt_id_source_t *ids,
                                        axiam_error_t *err) {
 
     if (!c || !method || !path) {
@@ -485,16 +517,16 @@ static axiam_error_kind_t send_request(axiam_client_t *c,
     unsigned long sent_under = axiam_client_generation(c);
     unsigned long made_under = axiam_client_epoch(c);
     if (mgmt_pin.client == c) sent_under = mgmt_pin.generation;
+    /* §27.4 rule 3: an id of the session goes out under that session or not at all. From here
+     * on `made_under` is its epoch, which the transport compares again when it sends. */
+    if (ids && ids->session && ids->epoch != made_under) return session_changed(err);
     /* §5.2 rule 4: a password or single-use proof is never sent twice, and its 401 starts no
      * refresh (as if the one replay were already spent). */
     int replayed = anonymous || axiam_client_carries_proof(path_template, body_json);
     for (int attempt = 1; attempt <= attempts; attempt++) {
         /* §9 rules 8 and 10: not sent under another session. */
-        if ((attempt > 1 || mgmt_pin.client == c) && axiam_client_generation(c) != sent_under) {
-            axiam_error_set(err, AXIAM_ERR_AUTH, 0,
-                            "the session changed under this call (login, logout or close)");
-            return AXIAM_ERR_AUTH;
-        }
+        if ((attempt > 1 || mgmt_pin.client == c) && axiam_client_generation(c) != sent_under)
+            return session_changed(err);
         /* Rule 11: the TEMPLATE, never the substituted path. A metrics label carrying a
          * user id is an unbounded-cardinality series and, on this surface, a slow
          * identifier leak into whatever consumes the telemetry. */
@@ -597,7 +629,17 @@ axiam_error_kind_t axiam_mgmt_send(axiam_client_t *c, const char *operation, con
                                    const char *body_json, cJSON **out_json, axiam_error_t *err) {
     if (out_json) *out_json = NULL;
     return send_request(c, operation, method, path_template, path, body_json, out_json, NULL, 0,
-                        err);
+                        NULL, err);
+}
+
+axiam_error_kind_t axiam_mgmt_send_scoped(axiam_client_t *c, const axiam_mgmt_id_source_t *ids,
+                                          const char *operation, const char *method,
+                                          const char *path_template, const char *path,
+                                          const char *body_json, cJSON **out_json,
+                                          axiam_error_t *err) {
+    if (out_json) *out_json = NULL;
+    return send_request(c, operation, method, path_template, path, body_json, out_json, NULL, 0,
+                        ids, err);
 }
 
 axiam_error_kind_t axiam_mgmt_send_public(axiam_client_t *c, const char *operation,
@@ -606,20 +648,21 @@ axiam_error_kind_t axiam_mgmt_send_public(axiam_client_t *c, const char *operati
                                           cJSON **out_json, axiam_error_t *err) {
     if (out_json) *out_json = NULL;
     return send_request(c, operation, method, path_template, path, body_json, out_json, NULL, 1,
-                        err);
+                        NULL, err);
 }
 
-axiam_error_kind_t axiam_mgmt_send_bytes(axiam_client_t *c, const char *operation,
-                                         const char *method, const char *path_template,
-                                         const char *path, axiam_mgmt_bytes_t **out,
-                                         axiam_error_t *err) {
+axiam_error_kind_t axiam_mgmt_send_bytes(axiam_client_t *c, const axiam_mgmt_id_source_t *ids,
+                                         const char *operation, const char *method,
+                                         const char *path_template, const char *path,
+                                         axiam_mgmt_bytes_t **out, axiam_error_t *err) {
     axiam_mgmt_bytes_t *result = calloc(1, sizeof(*result));
     if (!result) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory");
         return AXIAM_ERR_NETWORK;
     }
     axiam_error_kind_t rc =
-        send_request(c, operation, method, path_template, path, NULL, NULL, result, 0, err);
+        send_request(c, operation, method, path_template, path, NULL, NULL, result, 0, ids,
+                     err);
     if (rc != AXIAM_OK) {
         axiam_mgmt_bytes_free(result);
         return rc;

@@ -55,6 +55,7 @@ axiam_add_test(test_session_change test_session_change.c)
 axiam_add_test(test_session_matrix test_session_matrix.c)
 # Management calls beside sign-in and sign-out on a client configured with slugs.
 axiam_add_test(test_scope_id_threads test_scope_id_threads.c)
+axiam_add_test(test_scope_id_session test_scope_id_session.c)
 axiam_add_test(test_refresh_org test_refresh_org.c)
 # CONTRACT.md §5.2 rule 1 (contract 1.51): the acting-tenant helper.
 axiam_add_test(test_acting_tenant test_acting_tenant.c)

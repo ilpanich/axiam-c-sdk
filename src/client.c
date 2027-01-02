@@ -511,7 +511,8 @@ static int needs_session(const char *url) {
            strstr(url, "/api/v1/auth/webauthn/step-up/");
 }
 
-static int exchange_under(axiam_client_t *c, unsigned long made_under,
+/* With `bound` the request goes out under the session of `made_under` only, whatever its route. */
+static int exchange_under(axiam_client_t *c, unsigned long made_under, int bound,
                           const axiam_http_request_t *req, axiam_http_response_t *resp,
                           int capture) {
     request_not_sent = 0;
@@ -529,7 +530,7 @@ static int exchange_under(axiam_client_t *c, unsigned long made_under,
     send.client = c;
     send.made_under = made_under;
     send.changing = changing;
-    send.bound = needs_session(req->url);
+    send.bound = bound || needs_session(req->url);
     send.signin = signing_in && signing_in->client == c ? signing_in : NULL;
     send.bounded = changing || send.signin || strstr(req->url, "/api/v1/auth/refresh") != NULL;
     if (changing) {
@@ -561,11 +562,11 @@ static int exchange_under(axiam_client_t *c, unsigned long made_under,
 
 int axiam_client_exchange(axiam_client_t *c, const axiam_http_request_t *req,
                           axiam_http_response_t *resp, int capture) {
-    return exchange_under(c, axiam_client_epoch(c), req, resp, capture);
+    return exchange_under(c, axiam_client_epoch(c), 0, req, resp, capture);
 }
 
 /* Perform one transport round-trip for a path. state_changing controls CSRF. */
-static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
+static int transport_once_ex(axiam_client_t *c, unsigned long made_under, int bound,
                              const char *method, const char *path,
                              const char *body, int state_changing, int replayable,
                              size_t max_response_bytes, int raw_body, int anonymous,
@@ -609,7 +610,7 @@ static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
     req.max_response_bytes = max_response_bytes;
 
     /* An anonymous answer is nobody's session: its CSRF token is not kept. */
-    int rc = exchange_under(c, made_under, &req, resp, !anonymous);
+    int rc = exchange_under(c, made_under, bound, &req, resp, !anonymous);
 
     axiam_kv_free(headers);
     free(url);
@@ -621,7 +622,7 @@ static int transport_once_ex(axiam_client_t *c, unsigned long made_under,
 static int transport_once(axiam_client_t *c, const char *method, const char *path,
                           const char *body, int state_changing,
                           axiam_http_response_t *resp) {
-    return transport_once_ex(c, axiam_client_epoch(c), method, path, body, state_changing, 0, 0, 0, 0,
+    return transport_once_ex(c, axiam_client_epoch(c), 0, method, path, body, state_changing, 0, 0, 0, 0,
                              NULL, resp);
 }
 
@@ -645,7 +646,7 @@ int axiam_client_send_raw_capped(axiam_client_t *c, unsigned long made_under,
                                  const char *method, const char *path,
                                  const char *body, size_t max_response_bytes, int raw_body, int anonymous,
                                  axiam_http_response_t *resp) {
-    return transport_once_ex(c, made_under, method, path, body, 1, 0, max_response_bytes,
+    return transport_once_ex(c, made_under, 0, method, path, body, 1, 0, max_response_bytes,
                              raw_body, anonymous, NULL, resp);
 }
 
@@ -654,7 +655,7 @@ int axiam_client_get_conditional(axiam_client_t *c, const char *path, const char
     memset(resp, 0, sizeof(*resp));
     if (!c || !path) return -1;
     if (client_is_closed(c)) return -1;   /* callers name the §18.1 rule 4 cause themselves */
-    return transport_once_ex(c, axiam_client_epoch(c), "GET", path, NULL, 0, 0, 0, 0, 0, etag, resp);
+    return transport_once_ex(c, axiam_client_epoch(c), 0, "GET", path, NULL, 0, 0, 0, 0, 0, etag, resp);
 }
 
 char *axiam_client_url(const axiam_client_t *c, const char *path) {
@@ -791,7 +792,7 @@ static axiam_error_kind_t perform_refresh(axiam_client_t *c, unsigned long epoch
     }
     axiam_http_response_t resp;
     /* Made under `epoch`: a refresh still queued when the session changes is not sent. */
-    int rc = transport_once_ex(c, epoch, "POST", "/api/v1/auth/refresh", body, 1, 0, 0, 0, 0, NULL,
+    int rc = transport_once_ex(c, epoch, 0, "POST", "/api/v1/auth/refresh", body, 1, 0, 0, 0, 0, NULL,
                                &resp);
     free(body);
     answer->status = request_not_sent ? -1 : (rc != 0 ? 0 : resp.status);
@@ -1432,17 +1433,24 @@ static void opaque_read_ksf(const cJSON *root, axiam_opaque_ksf_params_t *out) {
  *
  * Shared by both OPAQUE paths so the meaning of a failure cannot drift between
  * them. `what` names the endpoint in the malformed-response message only. */
-static axiam_error_kind_t opaque_start(axiam_client_t *client, const char *path, char *body,
+/* `made_under`: the epoch of the session an id in `body` was taken from, or NULL. */
+static axiam_error_kind_t opaque_start(axiam_client_t *client, const unsigned long *made_under,
+                                       const char *path, char *body,
                                        const char *what, cJSON **out_root, axiam_error_t *err) {
     *out_root = NULL;
     if (!body) { axiam_error_set(err, AXIAM_ERR_NETWORK, 0, "out of memory"); return AXIAM_ERR_NETWORK; }
 
     axiam_http_response_t resp;
-    int rc = transport_once(client, "POST", path, body, 1, &resp);
+    int rc = transport_once_ex(client, made_under ? *made_under : axiam_client_epoch(client),
+                               made_under != NULL, "POST", path, body, 1, 0, 0, 0, 0, NULL, &resp);
     /* The body carries KE1 or a RegistrationRequest — both derived from the
      * password, and both §23 material — so the same free_scrubbed the password
      * path uses keeps them out of freed memory. */
     free_scrubbed(body);
+    if (made_under && request_not_sent) {
+        axiam_http_response_dispose(&resp);
+        return session_changed(err);
+    }
     if (rc != 0 || resp.status == 0) {
         axiam_error_set(err, AXIAM_ERR_NETWORK, resp.transport_err,
                         resp.transport_msg ? resp.transport_msg : "network failure");
@@ -1515,7 +1523,7 @@ static axiam_error_kind_t login_opaque(axiam_client_t *client, const char *usern
     if (kind != AXIAM_OK) return kind;
 
     cJSON *started = NULL;
-    kind = opaque_start(client, PATH_OPAQUE_LOGIN_START,
+    kind = opaque_start(client, NULL, PATH_OPAQUE_LOGIN_START,
                         axiam_build_opaque_login_start_body(username_or_email, x.first_message,
                                                             client->cfg),
                         "login/start", &started, err);
@@ -1603,9 +1611,11 @@ static axiam_error_kind_t login_opaque(axiam_client_t *client, const char *usern
 }
 
 /* The shared body of the two enrolment entry points; they differ only in the tenant the
- * record is sealed against. `principal_tenant_id` is NULL for the ordinary case. */
+ * record is sealed against. `principal_tenant_id`, and `made_under`, the epoch of the session it
+ * was taken from, are NULL for the ordinary case. */
 static axiam_error_kind_t opaque_enroll(axiam_client_t *client, const char *password,
                                         const char *principal_tenant_id,
+                                        const unsigned long *made_under,
                                         axiam_opaque_enrollment_t *out,
                                         axiam_error_t *err) {
     axiam_opaque_exchange_t x;
@@ -1613,7 +1623,7 @@ static axiam_error_kind_t opaque_enroll(axiam_client_t *client, const char *pass
     if (kind != AXIAM_OK) return kind;
 
     cJSON *started = NULL;
-    kind = opaque_start(client, PATH_OPAQUE_REGISTER_START,
+    kind = opaque_start(client, made_under, PATH_OPAQUE_REGISTER_START,
                         axiam_build_opaque_register_start_body(x.first_message, client->cfg,
                                                                principal_tenant_id),
                         "register/start", &started, err);
@@ -1667,7 +1677,7 @@ axiam_error_kind_t axiam_opaque_enrollment(axiam_client_t *client, const char *p
     }
     if (client_is_closed(client)) return closed_error(err);
 
-    return opaque_enroll(client, password, NULL, out, err);
+    return opaque_enroll(client, password, NULL, NULL, out, err);
 }
 
 axiam_error_kind_t axiam_opaque_enrollment_for_self(axiam_client_t *client,
@@ -1684,7 +1694,11 @@ axiam_error_kind_t axiam_opaque_enrollment_for_self(axiam_client_t *client,
 
     pthread_mutex_lock(&client->state_mtx);
     char *principal = axiam_strdup0(client->principal_tenant_id);
+    unsigned long made_under = client->cred_epoch;
     pthread_mutex_unlock(&client->state_mtx);
+#ifdef AXIAM_TESTING
+    if (axiam_i_after_scope_id) axiam_i_after_scope_id();
+#endif
 
     if (!principal) {
         /* §5.2.2 rule 2: there is nothing to seal against before a login, and falling
@@ -1696,7 +1710,7 @@ axiam_error_kind_t axiam_opaque_enrollment_for_self(axiam_client_t *client,
         return AXIAM_ERR_NETWORK;
     }
 
-    axiam_error_kind_t kind = opaque_enroll(client, password, principal, out, err);
+    axiam_error_kind_t kind = opaque_enroll(client, password, principal, &made_under, out, err);
     free(principal);
     return kind;
 }
@@ -2315,7 +2329,7 @@ static int transport_retrying(axiam_client_t *c, unsigned long epoch, unsigned l
 
         if (refresh_mark) *refresh_mark = axiam_client_refresh_mark(c);
         /* replayable: this loop is the §16 retry, and the request is an authorization check. */
-        rc = transport_once_ex(c, epoch, "POST", path, body, 1, 1, 0, 0, 0, NULL, resp);
+        rc = transport_once_ex(c, epoch, 0, "POST", path, body, 1, 1, 0, 0, 0, NULL, resp);
 
         int transport_failed = (rc != 0);
         long status = resp->status;
@@ -2400,7 +2414,7 @@ axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *meth
     unsigned long epoch = axiam_client_epoch(c);
     unsigned long sent_under = axiam_client_generation(c);
     unsigned long mark = axiam_client_refresh_mark(c);
-    *rc = transport_once_ex(c, epoch, method, path, body, 1, 0, 0, 0, 0, NULL, resp);
+    *rc = transport_once_ex(c, epoch, 0, method, path, body, 1, 0, 0, 0, 0, NULL, resp);
     /* §5.2 rule 4: a wrong password counts against the lockout, and a single-use proof is
      * spent by the attempt: neither is sent twice, and their 401 starts no refresh. */
     if (*rc != 0 || resp->status != 401 || !needs_session(path) ||
@@ -2410,7 +2424,7 @@ axiam_error_kind_t axiam_client_send_session(axiam_client_t *c, const char *meth
     if (again == 0) return AXIAM_OK;
     axiam_http_response_dispose(resp);
     if (again < 0) return err ? err->kind : AXIAM_ERR_AUTH;
-    *rc = transport_once_ex(c, epoch, method, path, body, 1, 0, 0, 0, 0, NULL, resp);
+    *rc = transport_once_ex(c, epoch, 0, method, path, body, 1, 0, 0, 0, 0, NULL, resp);
     return AXIAM_OK;
 }
 

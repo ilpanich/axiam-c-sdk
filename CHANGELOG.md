@@ -82,6 +82,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `axiam_login_opaque()` keeps its sign-in's place in the order, so a later sign-in that was
   adopted is no longer replaced by it, and a further request of a sign-in that waits for the
   transport is not sent after a logout or a later sign-in.
+- **An id of the session goes out only under that session (§27.4 rule 3; TA-49, R-29).** A
+  management call that took its organization or tenant id from the sign-in, and was overtaken by
+  another sign-in before it was sent, named the first session's id under the second one's
+  credentials. It now fails with `AXIAM_ERR_AUTH` and sends nothing, and so does
+  `axiam_opaque_enrollment_for_self()`, whose body names the session's tenant. An id of the scope
+  or the configuration, and a refresh of the same session, are as before.
 - An access check or batch whose body cannot be built whole for lack of memory fails instead of
   being sent without its scope or subject, `axiam_login_opaque()` and `axiam_opaque_enrollment()`
   accept a NULL `err` when the server refuses the start, and the transport's copy of the client
